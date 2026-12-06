@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Espaço Aracati">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="description" content="Espaço Aracati — gestão coletiva do Centro de Artesanato de Aracati/CE. Estoque, vendas, etiquetas, vitrine, repasses e qualidade. Funciona totalmente offline.">
+<meta name="theme-color" content="#2a1d15">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+<title>Espaço Aracati · Gestão</title>
+<link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+<!-- Tela de login (login local offline) -->
+<div id="login-view" class="login-view" hidden>
+  <div class="login-card">
+    <div class="logo-block">
+      <div class="logo-mono">EA</div>
+      <h1>ESPAÇO ARACATI</h1>
+      <p class="tagline">CENTRO DE ARTESANATO · ARACATI/CE</p>
+      <div class="woven-strip" aria-hidden="true"></div>
+      <p class="slogan">Organização coletiva de quem faz artesanato</p>
+    </div>
+    <form id="login-form" autocomplete="off">
+      <label for="login-user">Usuário</label>
+      <input id="login-user" name="user" type="text" autocomplete="username" required maxlength="60" placeholder="ex.: admin">
+      <label for="login-pass">Senha</label>
+      <input id="login-pass" name="pass" type="password" autocomplete="current-password" required maxlength="128" placeholder="Sua senha">
+      <p id="login-error" class="error" role="alert" hidden></p>
+      <p id="login-lock" class="error" role="alert" hidden></p>
+      <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+    </form>
+    <p class="login-note">Sua senha fica só neste aparelho, ninguém de fora vê. Para testar: usuário <strong>admin</strong>, senha <strong>admin123</strong> — troque a senha em Configurações depois de entrar.</p>
+    <p class="login-note"><a href="#/privacidade" id="login-privacy-link">Política de privacidade e LGPD</a></p>
+  </div>
+</div>
+
+<!-- App -->
+<div id="app-view" class="app" hidden>
+  <aside class="sidebar" id="sidebar" aria-label="Menu principal">
+    <div class="logo-block">
+      <div class="logo-mono">EA</div>
+      <h1>ESPAÇO ARACATI</h1>
+      <p class="tagline">CENTRO DE ARTESANATO · ARACATI/CE</p>
+    </div>
+    <div class="woven-strip" aria-hidden="true"></div>
+    <nav id="main-nav"></nav>
+    <div class="sidebar-footer">
+      <button id="btn-install" class="btn btn-ghost" hidden>Instalar como app</button>
+      <p class="offline-badge" id="offline-badge">Sem internet? Funciona mesmo assim · dados neste aparelho</p>
+      <p class="version">v1.0.0 · funciona sem internet</p>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button id="btn-menu" class="btn btn-ghost menu-btn" aria-label="Abrir menu">☰</button>
+      <div class="topbar-title">ESPAÇO ARACATI · GESTÃO</div>
+      <div class="woven-strip top-strip" aria-hidden="true"></div>
+      <div class="topbar-right">
+        <span id="date-chip" class="date-chip"></span>
+        <span id="user-chip" class="user-chip"></span>
+        <button id="btn-logout" class="btn btn-ghost">Sair</button>
+      </div>
+    </header>
+    <main id="view" class="view" tabindex="-1"></main>
+    <footer class="footer">
+      Versão pública — os dados exibidos aqui são de demonstração para a equipe.
+      · <a href="#/privacidade">Privacidade e LGPD</a> · <a href="#/configuracoes">Configurações</a>
+    </footer>
+  </div>
+  <!-- Menu de baixo (só no celular): as ações principais sempre à vista -->
+  <nav class="bottom-nav" id="bottom-nav" aria-label="Ações principais">
+    <a class="bottom-link" href="#/" data-route="/"><span class="bottom-icon" aria-hidden="true">⌂</span><span>Início</span></a>
+    <a class="bottom-link" href="#/sales" data-route="/sales"><span class="bottom-icon" aria-hidden="true">✚</span><span>Vender</span></a>
+    <a class="bottom-link" href="#/verificar" data-route="/verificar"><span class="bottom-icon" aria-hidden="true">▦</span><span>Verificar</span></a>
+    <a class="bottom-link" href="#/inventory" data-route="/inventory"><span class="bottom-icon" aria-hidden="true">▤</span><span>Estoque</span></a>
+    <button class="bottom-link" id="btn-bottom-menu" type="button"><span class="bottom-icon" aria-hidden="true">☰</span><span>Menu</span></button>
+  </nav>
+</div>
+
+<!-- Banner de consentimento LGPD -->
+<div id="consent-banner" class="consent-banner" hidden>
+  <p>Usamos apenas os dados que você cadastra neste aparelho, para gerir o estoque, as vendas e os repasses do coletivo. Nada é enviado a servidores. <a href="#/privacidade">Saiba mais</a>.</p>
+  <button id="btn-consent" class="btn btn-primary">Entendi, concordo</button>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root" aria-live="polite"></div>
+
+<script src="assets/js/app.js"></script>
+</body>
+</html>

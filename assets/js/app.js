@@ -1,0 +1,1442 @@
+/* Espaço Aracati — v1
+   SPA offline, sem backend. Banco principal em IndexedDB (espacoAracatiDB);
+   localStorage só como fallback/migração. Login local com hash SHA-256 + salt.
+   Nenhum dado sai do aparelho. Sem dependências externas em runtime. */
+'use strict';
+
+var DB_KEY = 'ea_db_v1';
+var SESSION_KEY = 'ea_session_v1';
+var CONSENT_KEY = 'ea_consent_v1';
+var LOCK_KEY = 'ea_lock_v1';
+var MAX_ATTEMPTS = 5;
+var LOCK_MINUTES = 5;
+
+var CATEGORIES = ['Palha', 'Renda', 'Cerâmica', 'Couro', 'Madeira', 'Tecido', 'Fibras', 'Outros'];
+var NATUREZAS = ['Artesanato Tradicional Manual', 'Semi-industrial', 'Alimentício', 'Outros'];
+var LOCATIONS = ['Vitrine Principal', 'Vitrine', 'Salão 1', 'Salão 2', 'Estoque / Reserva'];
+var ABC_CLASSES = ['A', 'B', 'C'];
+var LABEL_STATUS = ['Pendente', 'Impressa', 'Colada'];
+var PAYMENTS = ['Dinheiro', 'Pix', 'Cartão', 'Outro'];
+var SKU_PREFIX = { 'Palha': 'PAL', 'Renda': 'REN', 'Cerâmica': 'CER', 'Couro': 'COU', 'Madeira': 'MAD', 'Tecido': 'TEC', 'Fibras': 'FIB', 'Outros': 'OUT' };
+
+/* ---------------- utilidades ---------------- */
+function $(sel, root) { return (root || document).querySelector(sel); }
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function brl(n) {
+  return (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+function todayISO() {
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function fmtDate(iso) {
+  if (!iso) return '—';
+  var p = iso.split('-');
+  return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
+}
+function uid(prefix) { return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function clampNum(v, min, max, def) {
+  var n = Number(v);
+  if (!isFinite(n)) return def;
+  return Math.min(max, Math.max(min, n));
+}
+function toast(msg) {
+  var root = $('#toast-root');
+  var el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  root.appendChild(el);
+  setTimeout(function () { el.remove(); }, 4000);
+}
+function download(filename, text, mime) {
+  var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function csvEscape(v) {
+  var s = String(v == null ? '' : v);
+  return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+/* ---------------- hash de senha (WebCrypto) ---------------- */
+function sha256Hex(str) {
+  var data = new TextEncoder().encode(str);
+  return crypto.subtle.digest('SHA-256', data).then(function (buf) {
+    return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  });
+}
+function makeSalt() {
+  var arr = new Uint8Array(16);
+  crypto.getRandomValues(arr);
+  return Array.from(arr).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
+
+/* ---------------- dados (seed de demonstração) ---------------- */
+function seedDB() {
+  var artisans = [
+    { id: 'art-maria', name: 'Maria do Carmo', craft: 'Palha', phone: '', since: '2021' },
+    { id: 'art-francisca', name: 'Francisca Ribeiro', craft: 'Renda', phone: '', since: '2019' },
+    { id: 'art-jose', name: 'José Alves', craft: 'Cerâmica', phone: '', since: '2020' },
+    { id: 'art-ana', name: 'Ana Beatriz', craft: 'Couro', phone: '', since: '2022' },
+    { id: 'art-raimunda', name: 'Raimunda Sousa', craft: 'Madeira', phone: '', since: '2018' },
+    { id: 'art-lucia', name: 'Lúcia Ferreira', craft: 'Tecido', phone: '', since: '2023' }
+  ];
+  function piece(sku, name, artisan, category, technique, nature, price, qty, min, loc, abc, label, desc) {
+    return { id: uid('pc'), sku: sku, name: name, artisanId: artisan, category: category, technique: technique, nature: nature, price: price, qty: qty, minQty: min, location: loc, abc: abc, labelStatus: label, description: desc || '', photo: '', createdAt: '2026-11-20', sold: 0 };
+  }
+  var pieces = [
+    piece('EA-PAL-100', 'Cesto de palha trançada', 'art-maria', 'Palha', 'Trançado de palha', 'Artesanato Tradicional Manual', 120, 18, 5, 'Vitrine Principal', 'A', 'Colada', 'Cesto médio de palha de carnaúba, trançado à mão.'),
+    piece('EA-PAL-101', 'Bolsa de palha', 'art-maria', 'Palha', 'Trançado de palha', 'Artesanato Tradicional Manual', 180, 14, 4, 'Vitrine', 'A', 'Impressa', 'Bolsa com alça de couro e forro de tecido.'),
+    piece('EA-REN-200', 'Toalha de renda', 'art-francisca', 'Renda', 'Renda de bilro', 'Artesanato Tradicional Manual', 320, 10, 3, 'Vitrine Principal', 'A', 'Colada', 'Toalha de mesa em renda de bilro.'),
+    piece('EA-REN-201', 'Vestido de renda', 'art-francisca', 'Renda', 'Renda de bilro', 'Artesanato Tradicional Manual', 480, 6, 2, 'Vitrine', 'B', 'Impressa', 'Vestido infantil em renda.'),
+    piece('EA-CER-300', 'Vaso de cerâmica', 'art-jose', 'Cerâmica', 'Modelagem em torno', 'Artesanato Tradicional Manual', 140, 22, 6, 'Salão 1', 'A', 'Colada', 'Vaso decorativo esmaltado.'),
+    piece('EA-CER-301', 'Panela de barro', 'art-jose', 'Cerâmica', 'Modelagem manual', 'Artesanato Tradicional Manual', 90, 30, 8, 'Salão 1', 'A', 'Impressa', 'Panela de barro para fogão a lenha.'),
+    piece('EA-COU-400', 'Carteira de couro', 'art-ana', 'Couro', 'Costura de couro', 'Artesanato Tradicional Manual', 210, 16, 4, 'Vitrine', 'B', 'Colada', 'Carteira em couro curtido.'),
+    piece('EA-COU-401', 'Bolsa de couro', 'art-ana', 'Couro', 'Costura de couro', 'Artesanato Tradicional Manual', 420, 9, 2, 'Vitrine Principal', 'A', 'Impressa', 'Bolsa transversal de couro.'),
+    piece('EA-MAD-500', 'Escultura em madeira', 'art-raimunda', 'Madeira', 'Entalhe', 'Artesanato Tradicional Manual', 650, 5, 1, 'Salão 2', 'C', 'Impressa', 'Escultura de jangada em madeira.'),
+    piece('EA-TEC-600', 'Rede de tecido', 'art-lucia', 'Tecido', 'Tear manual', 'Artesanato Tradicional Manual', 380, 8, 2, 'Salão 2', 'B', 'Pendente', 'Rede de descanso em algodão.'),
+    piece('EA-FIB-700', 'Chapéu de fibra', 'art-maria', 'Fibras', 'Trançado de fibra', 'Artesanato Tradicional Manual', 68, 25, 6, 'Salão 1', 'B', 'Colada', 'Chapéu de fibra de carnaúba.'),
+    piece('EA-OUT-800', 'Boneca artesanal', 'art-francisca', 'Outros', 'Costura e pintura', 'Artesanato Tradicional Manual', 90, 9, 3, 'Salão 1', 'C', 'Impressa', 'Boneca de pano com traje regional.')
+  ];
+  var sales = [
+    { id: uid('sl'), date: '2026-12-02', time: '10:24', operator: 'admin', payment: 'Dinheiro', discount: 0, items: [{ sku: 'EA-TEC-600', name: 'Rede de tecido', artisanId: 'art-lucia', price: 380, qty: 1 }], total: 380 },
+    { id: uid('sl'), date: '2026-12-04', time: '15:40', operator: 'admin', payment: 'Pix', discount: 0, items: [{ sku: 'EA-COU-401', name: 'Bolsa de couro', artisanId: 'art-ana', price: 420, qty: 1 }], total: 420 },
+    { id: uid('sl'), date: '2026-12-06', time: '09:12', operator: 'admin', payment: 'Cartão', discount: 0, items: [{ sku: 'EA-REN-200', name: 'Toalha de renda', artisanId: 'art-francisca', price: 320, qty: 1 }, { sku: 'EA-PAL-100', name: 'Cesto de palha trançada', artisanId: 'art-maria', price: 120, qty: 1 }], total: 440 }
+  ];
+  var pops = [
+    { id: 'pop-receber', title: 'Receber e conferir', desc: 'Receber as peças das artesãs, conferir quantidade, qualidade e preço.', steps: ['Conferir peças recebidas', 'Verificar defeitos e acabamento', 'Registrar entrada no estoque'] },
+    { id: 'pop-precificar', title: 'Precificar e etiquetar', desc: 'Definir o preço com a artesã, fazer a etiqueta com o código e colar na peça.', steps: ['Confirmar preço com a artesã', 'Fazer a etiqueta com o código', 'Colar etiqueta na peça'] },
+    { id: 'pop-organizar', title: 'Organizar a vitrine', desc: 'Distribuir as peças por setor respeitando o rodízio imparcial.', steps: ['Revisar rodízio da semana', 'Ajustar peças por setor', 'Fotografar vitrine para registro'] },
+    { id: 'pop-fechar', title: 'Fechar o caixa', desc: 'Conferir vendas do dia, separar repasses e fechar o caixa sem erro.', steps: ['Conferir vendas do dia', 'Separar repasses por artesã', 'Fechar o caixa e registrar'] }
+  ];
+  return {
+    version: 1,
+    artisans: artisans,
+    pieces: pieces,
+    sales: sales,
+    cycles: [],
+    pops: pops,
+    popDone: {},
+    users: [
+      { username: 'admin', role: 'admin', salt: '', hash: '', mustChange: true },
+      { username: 'operador', role: 'operador', salt: '', hash: '', mustChange: true }
+    ],
+    settings: { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará' },
+    createdAt: todayISO()
+  };
+}
+
+/* ---------------- IndexedDB (banco principal: espacoAracatiDB) ----------------
+   Object stores: pieces, artisans, sales, saleItems, users, cycles,
+   popsChecklists, settings. O localStorage fica só como fallback/migração
+   dos dados da v1 inicial (chave ea_db_v1). */
+var IDB_NAME = 'espacoAracatiDB';
+var IDB_VERSION = 1;
+var MIGRATED_KEY = 'ea_migrated_v1';
+var idbDb = null;
+var idbAvailable = false;
+
+function idbOpen() {
+  return new Promise(function (resolve, reject) {
+    if (!('indexedDB' in window)) { reject(new Error('IndexedDB indisponível')); return; }
+    var req = indexedDB.open(IDB_NAME, IDB_VERSION);
+    req.onupgradeneeded = function () {
+      var d = req.result;
+      var os;
+      if (!d.objectStoreNames.contains('pieces')) {
+        os = d.createObjectStore('pieces', { keyPath: 'id' });
+        os.createIndex('sku', 'sku', { unique: true });
+        os.createIndex('artisanId', 'artisanId', { unique: false });
+        os.createIndex('category', 'category', { unique: false });
+        os.createIndex('location', 'location', { unique: false });
+        os.createIndex('status', 'labelStatus', { unique: false });
+      }
+      if (!d.objectStoreNames.contains('artisans')) d.createObjectStore('artisans', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('sales')) {
+        os = d.createObjectStore('sales', { keyPath: 'id' });
+        os.createIndex('date', 'date', { unique: false });
+        os.createIndex('operator', 'operator', { unique: false });
+        os.createIndex('payment', 'payment', { unique: false });
+      }
+      if (!d.objectStoreNames.contains('saleItems')) {
+        os = d.createObjectStore('saleItems', { keyPath: 'id' });
+        os.createIndex('saleId', 'saleId', { unique: false });
+        os.createIndex('sku', 'sku', { unique: false });
+        os.createIndex('artisanId', 'artisanId', { unique: false });
+      }
+      if (!d.objectStoreNames.contains('users')) d.createObjectStore('users', { keyPath: 'username' });
+      if (!d.objectStoreNames.contains('cycles')) d.createObjectStore('cycles', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('popsChecklists')) d.createObjectStore('popsChecklists', { keyPath: 'date' });
+      if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
+    };
+    req.onsuccess = function () { resolve(req.result); };
+    req.onerror = function () { reject(req.error || new Error('Falha ao abrir IndexedDB')); };
+  });
+}
+function idbGetAll(store) {
+  return new Promise(function (resolve, reject) {
+    var tx = idbDb.transaction(store, 'readonly');
+    var req = tx.objectStore(store).getAll();
+    req.onsuccess = function () { resolve(req.result || []); };
+    req.onerror = function () { reject(req.error || new Error('getAll falhou: ' + store)); };
+  });
+}
+function idbPutAll(store, records) {
+  return new Promise(function (resolve, reject) {
+    var tx = idbDb.transaction(store, 'readwrite');
+    var os = tx.objectStore(store);
+    records.forEach(function (r) { os.put(r); });
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error || new Error('put falhou: ' + store)); };
+  });
+}
+function idbClear(store) {
+  return new Promise(function (resolve, reject) {
+    var tx = idbDb.transaction(store, 'readwrite');
+    tx.objectStore(store).clear();
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error || new Error('clear falhou: ' + store)); };
+  });
+}
+function idbClearAll() {
+  var stores = ['pieces', 'artisans', 'sales', 'saleItems', 'users', 'cycles', 'popsChecklists', 'settings'];
+  return Promise.all(stores.map(idbClear));
+}
+function idbReplace(store, records) {
+  return idbClear(store).then(function () { return idbPutAll(store, records); });
+}
+
+var db = null;
+var saveQueue = Promise.resolve();
+
+/* Lê o formato antigo do localStorage (v1 inicial), só para migração. */
+function readLegacyLocal() {
+  try {
+    var raw = localStorage.getItem(DB_KEY);
+    if (!raw) return null;
+    var data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.pieces) || !Array.isArray(data.artisans)) return null;
+    return data;
+  } catch (e) { return null; }
+}
+function writeLegacyLocal() {
+  try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) { /* sem espaço */ }
+}
+
+/* Remonta o estado em memória a partir dos stores (vendas + itens reunidos). */
+function assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, settings) {
+  var bySale = {};
+  items.forEach(function (it) {
+    (bySale[it.saleId] = bySale[it.saleId] || []).push({ sku: it.sku, name: it.name, artisanId: it.artisanId, price: it.price, qty: it.qty });
+  });
+  var popDone = {};
+  pops.forEach(function (r) { popDone[r.date] = r.done || {}; });
+  var st = null;
+  settings.forEach(function (s) { if (s.key === 'main') st = s.value; });
+  var seed = seedDB();
+  return {
+    version: 1,
+    artisans: artisans.length ? artisans : seed.artisans,
+    pieces: pieces,
+    sales: sales.map(function (s) {
+      return { id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, items: bySale[s.id] || [], total: s.total };
+    }),
+    cycles: cycles,
+    pops: seed.pops,
+    popDone: popDone,
+    users: users.length ? users : seed.users,
+    settings: st || seed.settings,
+    createdAt: todayISO()
+  };
+}
+
+/* Carrega do IndexedDB; migra do localStorage se o IDB estiver vazio;
+   semeia dados de demonstração se não houver nada. Retorna uma Promise. */
+function loadDB() {
+  return idbOpen().then(function (handle) {
+    idbDb = handle;
+    idbAvailable = true;
+    return Promise.all([
+      idbGetAll('pieces'), idbGetAll('artisans'), idbGetAll('sales'),
+      idbGetAll('saleItems'), idbGetAll('users'), idbGetAll('cycles'),
+      idbGetAll('popsChecklists'), idbGetAll('settings')
+    ]);
+  }).then(function (res) {
+    var pieces = res[0], artisans = res[1], sales = res[2], items = res[3];
+    var users = res[4], cycles = res[5], pops = res[6], settings = res[7];
+    if (pieces.length || artisans.length || sales.length || users.length) {
+      db = assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, settings);
+      return;
+    }
+    var legacy = readLegacyLocal();
+    if (legacy) {
+      db = legacy;
+      try { localStorage.removeItem(DB_KEY); } catch (e) {}
+      try { localStorage.setItem(MIGRATED_KEY, todayISO()); } catch (e) {}
+      return saveDB();
+    }
+    db = seedDB();
+    return saveDB();
+  }).catch(function () {
+    /* IndexedDB indisponível: fallback para localStorage. */
+    idbAvailable = false;
+    idbDb = null;
+    var legacy = readLegacyLocal();
+    db = legacy || seedDB();
+    writeLegacyLocal();
+  });
+}
+
+/* Persiste o estado inteiro no IndexedDB (vendas normalizadas: sales +
+   saleItems). Chamadas enfileiradas para não perder escrita concorrente.
+   Retorna uma Promise que resolve quando a escrita termina. */
+function writeAllToIDB() {
+  if (!idbAvailable || !idbDb) { writeLegacyLocal(); return Promise.resolve(); }
+  var saleRows = db.sales.map(function (s) {
+    return { id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, total: s.total };
+  });
+  var itemRows = [];
+  db.sales.forEach(function (s) {
+    (s.items || []).forEach(function (it, idx) {
+      itemRows.push({ id: s.id + ':' + idx, saleId: s.id, sku: it.sku, name: it.name, artisanId: it.artisanId, price: it.price, qty: it.qty });
+    });
+  });
+  var popRows = Object.keys(db.popDone).map(function (d) { return { date: d, done: db.popDone[d] }; });
+  return Promise.all([
+    idbReplace('pieces', db.pieces),
+    idbReplace('artisans', db.artisans),
+    idbReplace('sales', saleRows),
+    idbReplace('saleItems', itemRows),
+    idbReplace('users', db.users),
+    idbReplace('cycles', db.cycles),
+    idbReplace('popsChecklists', popRows),
+    idbReplace('settings', [{ key: 'main', value: db.settings }])
+  ]);
+}
+function saveDB() {
+  saveQueue = saveQueue.then(function () { return writeAllToIDB(); }).catch(function () { writeLegacyLocal(); });
+  return saveQueue;
+}
+/* Aguarda todas as escritas pendentes — usado por testes e antes de recarregar. */
+function flushDB() { return saveQueue; }
+/* Apaga tudo (IndexedDB + localStorage) — LGPD: apagar meus dados. */
+function eraseAllData() {
+  var done = (idbAvailable && idbDb) ? idbClearAll().catch(function () {}) : Promise.resolve();
+  return done.then(function () {
+    try { localStorage.removeItem(DB_KEY); localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(CONSENT_KEY); } catch (e) {}
+    clearSession();
+    location.reload();
+  });
+}
+function artisanName(id) {
+  var a = db.artisans.find(function (x) { return x.id === id; });
+  return a ? a.name : '—';
+}
+function pieceBySKU(sku) {
+  var s = String(sku || '').trim().toUpperCase();
+  return db.pieces.find(function (p) { return p.sku.toUpperCase() === s; }) || null;
+}
+function stockValue() { return db.pieces.reduce(function (t, p) { return t + p.price * p.qty; }, 0); }
+function monthRevenue(ym) {
+  return db.sales.filter(function (s) { return s.date.slice(0, 7) === ym; }).reduce(function (t, s) { return t + s.total; }, 0);
+}
+function salesOn(dateISO) { return db.sales.filter(function (s) { return s.date === dateISO; }); }
+
+/* ---------------- autenticação ---------------- */
+function currentUser() {
+  try {
+    var s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+    if (!s || !s.username) return null;
+    var u = db.users.find(function (x) { return x.username === s.username; });
+    return u ? { username: u.username, role: u.role } : null;
+  } catch (e) { return null; }
+}
+function setSession(username) { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username: username, at: Date.now() })); }
+function clearSession() { sessionStorage.removeItem(SESSION_KEY); }
+function lockInfo() {
+  try { return JSON.parse(localStorage.getItem(LOCK_KEY) || '{"attempts":0,"until":0}'); } catch (e) { return { attempts: 0, until: 0 }; }
+}
+function setLock(info) { localStorage.setItem(LOCK_KEY, JSON.stringify(info)); }
+function isAdmin() { var u = currentUser(); return u && u.role === 'admin'; }
+
+function initAuth() {
+  // Gera o hash das senhas iniciais na primeira execução (nunca armazena senha em claro).
+  var pending = db.users.filter(function (u) { return !u.hash; });
+  if (!pending.length) return Promise.resolve();
+  var jobs = pending.map(function (u) {
+    var salt = makeSalt();
+    u.salt = salt;
+    var initial = u.username === 'admin' ? 'admin123' : 'operador123';
+    return sha256Hex(salt + ':' + initial).then(function (h) { u.hash = h; });
+  });
+  return Promise.all(jobs).then(function () { saveDB(); });
+}
+
+/* ---------------- navegação ---------------- */
+var NAV = [
+  { group: 'Visão geral', items: [{ hash: '#/', label: 'Painel Geral' }] },
+  { group: 'Balcão', items: [
+    { hash: '#/verificar', label: 'Verificar código da peça' },
+    { hash: '#/repasses-do-dia', label: 'Vendas e Repasses do Dia' },
+    { hash: '#/sales', label: 'Vender' }
+  ]},
+  { group: 'Estoque', items: [
+    { hash: '#/inventory', label: 'Catálogo e Estoque' },
+    { hash: '#/labels', label: 'Central de Etiquetas' }
+  ]},
+  { group: 'Vitrine', items: [
+    { hash: '#/layout', label: 'Mapa da Loja' },
+    { hash: '#/rotation', label: 'Rodízio da Vitrine' }
+  ]},
+  { group: 'Financeiro', items: [{ hash: '#/payouts', label: 'Repasses por Artesão' }] },
+  { group: 'Qualidade', items: [{ hash: '#/pops', label: 'Rotinas e Qualidade' }] },
+  { group: 'Sistema', items: [
+    { hash: '#/configuracoes', label: 'Configurações' },
+    { hash: '#/privacidade', label: 'Privacidade e LGPD' }
+  ]}
+];
+var ROUTES = {
+  '/': renderDashboard,
+  '/verificar': renderVerificar,
+  '/repasses-do-dia': renderRepassesDia,
+  '/sales': renderSales,
+  '/inventory': renderInventory,
+  '/labels': renderLabels,
+  '/layout': renderLayout,
+  '/rotation': renderRotation,
+  '/payouts': renderPayouts,
+  '/pops': renderPops,
+  '/configuracoes': renderSettings,
+  '/privacidade': renderPrivacy
+};
+function currentRoute() {
+  var h = location.hash || '#/';
+  var path = h.slice(1).split('?')[0] || '/';
+  return ROUTES[path] ? path : '/';
+}
+function go(hash) { location.hash = hash; }
+
+/* Ajuda curta em cada tela ("O que fazer aqui"), em linguagem simples. */
+var HELP = {
+  '/': 'Aqui você vê como está a loja hoje: quanto tem em estoque, quanto vendeu no mês e o que precisa de atenção.',
+  '/verificar': 'Passo 1: digite o código que está na etiqueta da peça (exemplo: EA-PAL-100) ou toque em “Ler com a câmera” e aponte para o quadradinho da etiqueta. Passo 2: toque em “Verificar peça”.',
+  '/repasses-do-dia': 'Aqui você confere tudo que foi vendido no dia e quanto cada artesã vai receber.',
+  '/sales': 'Passo 1: escolha as peças. Passo 2: confira o carrinho. Passo 3: escolha como o cliente vai pagar e toque em “Finalizar venda”.',
+  '/inventory': 'Aqui ficam todas as peças. Toque em “+ Cadastrar peça” para colocar uma peça nova, ou em “Editar” para mudar preço e quantidade.',
+  '/labels': 'Aqui ficam as etiquetas com o código de cada peça. Toque em “Imprimir” para imprimir e depois em “Já imprimi” ou “Já colei”.',
+  '/layout': 'Aqui você vê onde cada peça está na loja: vitrine, salões ou reserva.',
+  '/rotation': 'A vitrine principal é de todo mundo. Toque em “Sortear próximo rodízio” e cada artesã ocupa o mesmo número de lugares por 7 dias.',
+  '/payouts': 'Aqui você vê quanto cada artesã vai receber no período escolhido. Não tem desconto: a artesã recebe o valor todo da venda.',
+  '/pops': 'Marque o que já foi feito hoje. Quando tudo estiver marcado, a rotina do dia está completa.',
+  '/configuracoes': 'Aqui você troca sua senha e faz uma cópia de segurança dos dados.',
+  '/privacidade': 'Aqui explicamos como seus dados são guardados e como apagar tudo, se você quiser.'
+};
+function helpBox(text) {
+  return '<div class="help-box" role="note"><strong>O que fazer aqui:</strong> ' + esc(text) + '</div>';
+}
+/* Nas telas pequenas as tabelas viram cartões: cada célula ganha o nome da
+   coluna (data-label) e a tabela ganha rolagem segura no computador. */
+function enhanceTables(root) {
+  root.querySelectorAll('table').forEach(function (table) {
+    var headers = Array.from(table.querySelectorAll('thead th')).map(function (th) { return th.textContent.trim(); });
+    table.querySelectorAll('tbody tr').forEach(function (tr) {
+      Array.from(tr.children).forEach(function (td, i) {
+        if (!td.hasAttribute('data-label')) td.setAttribute('data-label', headers[i] || '');
+        if (td.querySelector('button')) td.classList.add('cell-actions');
+      });
+    });
+    if (!table.parentElement.classList.contains('table-wrap')) {
+      var wrap = document.createElement('div');
+      wrap.className = 'table-wrap';
+      table.parentNode.insertBefore(wrap, table);
+      wrap.appendChild(table);
+    }
+  });
+}
+
+function renderNav() {
+  var nav = $('#main-nav');
+  nav.innerHTML = NAV.map(function (g) {
+    return '<div class="nav-group">' + esc(g.group) + '</div>' + g.items.map(function (it) {
+      var active = ('#' + currentRoute()) === it.hash ? ' active' : '';
+      return '<a class="nav-link' + active + '" href="' + it.hash + '">' + esc(it.label) + '</a>';
+    }).join('');
+  }).join('');
+  document.querySelectorAll('#bottom-nav .bottom-link[data-route]').forEach(function (a) {
+    a.classList.toggle('active', a.dataset.route === currentRoute());
+  });
+}
+
+function showApp() {
+  var user = currentUser();
+  $('#login-view').hidden = true;
+  $('#app-view').hidden = false;
+  $('#user-chip').textContent = user ? user.username + ' · ' + user.role : '';
+  var d = new Date();
+  $('#date-chip').textContent = d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
+  renderNav();
+  render();
+}
+function showLogin(msg) {
+  clearSession();
+  $('#app-view').hidden = true;
+  $('#login-view').hidden = false;
+  if (msg) { var e = $('#login-error'); e.textContent = msg; e.hidden = false; }
+}
+function render() {
+  renderNav();
+  var view = $('#view');
+  var fn = ROUTES[currentRoute()] || renderDashboard;
+  view.innerHTML = '';
+  fn(view);
+  var help = HELP[currentRoute()];
+  if (help) view.insertAdjacentHTML('afterbegin', helpBox(help));
+  enhanceTables(view);
+  $('#sidebar').classList.remove('open');
+  window.scrollTo(0, 0);
+}
+
+/* ---------------- modal genérico ---------------- */
+function openModal(html) {
+  var root = $('#modal-root');
+  root.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><div class="modal" role="dialog" aria-modal="true">' + html + '</div></div>';
+  $('#modal-backdrop').addEventListener('click', function (ev) { if (ev.target.id === 'modal-backdrop') closeModal(); });
+  return root;
+}
+function closeModal() { $('#modal-root').innerHTML = ''; }
+function confirmModal(title, text, onYes) {
+  openModal('<h2>' + esc(title) + '</h2><p>' + esc(text) + '</p><div class="modal-actions"><button class="btn" id="cf-no">Cancelar</button><button class="btn btn-danger" id="cf-yes">Confirmar</button></div>');
+  $('#cf-no').addEventListener('click', closeModal);
+  $('#cf-yes').addEventListener('click', function () { closeModal(); onYes(); });
+}
+
+/* ---------------- 1. Painel Geral ---------------- */
+function renderDashboard(view) {
+  var today = todayISO();
+  var ym = today.slice(0, 7);
+  var todays = salesOn(today);
+  var dayTotal = todays.reduce(function (t, s) { return t + s.total; }, 0);
+  var noPrice = db.pieces.filter(function (p) { return !p.price || p.price <= 0; }).length;
+  var noLabel = db.pieces.filter(function (p) { return p.labelStatus === 'Pendente'; }).length;
+  var vitrine = db.pieces.filter(function (p) { return p.location === 'Vitrine' || p.location === 'Vitrine Principal'; }).length;
+  var principal = db.pieces.filter(function (p) { return p.location === 'Vitrine Principal'; }).length;
+  var reserva = db.pieces.filter(function (p) { return p.location === 'Estoque / Reserva'; }).length;
+  var low = db.pieces.filter(function (p) { return p.qty <= p.minQty; });
+  var activeCycle = db.cycles.find(function (c) { return c.status === 'ativo'; });
+  var monthSales = db.sales.filter(function (s) { return s.date.slice(0, 7) === ym; });
+  var monthTotal = monthSales.reduce(function (t, s) { return t + s.total; }, 0);
+
+  view.innerHTML =
+    '<h1>Painel Geral</h1><p class="muted">Boa gestão, bom artesanato. Tudo da loja em um só lugar.</p>' +
+    '<div class="kpi-grid">' +
+    kpi('Valor em estoque', brl(stockValue()), db.pieces.length + ' tipos de peça cadastrados') +
+    kpi('Vendas do mês', brl(monthTotal), monthSales.length + ' vendas no mês') +
+    kpi('Repasses do mês', brl(monthTotal), '100% para as artesãs') +
+    kpi('Repasses do dia', brl(dayTotal), todays.length + ' vendas hoje') +
+    '</div>' +
+    '<div class="card-grid">' +
+    '<section class="card"><h2>Como está a loja hoje</h2>' +
+      '<p><strong>Caixa hoje:</strong> ' + todays.length + ' vendas · ' + brl(dayTotal) + '</p>' +
+      '<p><strong>Catálogo:</strong> ' + db.pieces.length + ' peças à venda · ' + noPrice + ' sem preço · ' + noLabel + ' sem etiqueta</p>' +
+      '<p><strong>Vitrine:</strong> ' + vitrine + ' peças na vitrine · ' + principal + ' na vitrine principal · ' + reserva + ' na reserva</p>' +
+      '<p><a class="btn btn-sm" href="#/labels">Verificar etiquetas</a></p></section>' +
+    '<section class="card"><h2>A vitrine desta semana</h2>' +
+      (activeCycle
+        ? '<p>Rodízio ativo de ' + fmtDate(activeCycle.start) + ' a ' + fmtDate(activeCycle.end) + ' — ' + activeCycle.slots + ' lugares por artesã.</p>'
+        : '<p>Nenhum rodízio ativo nesta semana.</p>') +
+      '<p><a class="btn btn-sm" href="#/rotation">Ver detalhes</a></p></section>' +
+    '<section class="card"><h2>O que precisa de atenção</h2>' +
+      (low.length
+        ? '<p><span class="badge badge-red">' + low.length + ' acabando</span></p><p>' + low.map(function (p) { return esc(p.sku) + ' — ' + esc(p.name) + ' (' + p.qty + ' un.)'; }).join('<br>') + '</p>'
+        : '<p>Tudo certo por aqui: nenhuma peça acabando.</p>') +
+      '<p><a class="btn btn-sm btn-primary" href="#/inventory">Cadastrar peça</a> <a class="btn btn-sm" href="#/verificar">Verificar código da peça</a></p></section>' +
+    '<section class="card"><h2>Repasses de hoje (' + fmtDate(today) + ')</h2>' +
+      (todays.length ? '<p>' + todays.length + ' vendas · ' + brl(dayTotal) + ' para as artesãs.</p><p><a class="btn btn-sm" href="#/repasses-do-dia">Ver repasses do dia</a></p>'
+        : '<p>Nenhuma venda registrada hoje.</p><p><a class="btn btn-sm btn-primary" href="#/sales">Registrar primeira venda</a></p>') + '</section>' +
+    '</div>' +
+    '<div class="card"><h2>Peças de cada artesã</h2>' + artisanStockTable() + '</div>' +
+    '<div class="card-grid">' +
+    '<section class="card"><h2>Peças por tipo</h2>' + categoryList() + '</section>' +
+    '<section class="card"><h2>O que vende mais e menos</h2>' + abcList() + '</section>' +
+    '</div>' +
+    '<div class="card"><h2>Regra do coletivo</h2><p>Nenhuma peça chega ao salão de vendas sem preço, artesã(o) e etiqueta impressa.</p></div>';
+}
+function kpi(label, value, sub) {
+  return '<div class="kpi"><div class="kpi-label">' + esc(label) + '</div><div class="kpi-value">' + esc(value) + '</div><div class="kpi-sub">' + esc(sub || '') + '</div></div>';
+}
+function artisanStockTable() {
+  var rows = db.artisans.map(function (a) {
+    var ps = db.pieces.filter(function (p) { return p.artisanId === a.id; });
+    var units = ps.reduce(function (t, p) { return t + p.qty; }, 0);
+    var value = ps.reduce(function (t, p) { return t + p.price * p.qty; }, 0);
+    return '<tr><td>' + esc(a.name) + '</td><td>' + esc(a.craft) + '</td><td>' + ps.length + ' tipos de peça</td><td>' + units + ' un.</td><td>' + brl(value) + '</td></tr>';
+  }).join('');
+  return '<table><thead><tr><th>Artesã(o)</th><th>Técnica</th><th>Peças</th><th>Unidades</th><th>Valor</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+function categoryList() {
+  return CATEGORIES.map(function (c) {
+    var units = db.pieces.filter(function (p) { return p.category === c; }).reduce(function (t, p) { return t + p.qty; }, 0);
+    return '<p>' + esc(c) + ' — <strong>' + units + '</strong> unidades</p>';
+  }).join('');
+}
+function abcList() {
+  return ['A', 'B', 'C'].map(function (cls) {
+    var ps = db.pieces.filter(function (p) { return p.abc === cls; });
+    var units = ps.reduce(function (t, p) { return t + p.qty; }, 0);
+    var value = ps.reduce(function (t, p) { return t + p.price * p.qty; }, 0);
+    var label = cls === 'A' ? 'Alto giro' : cls === 'B' ? 'Médio giro' : 'Baixo giro';
+    return '<p><strong>Classe ' + cls + ' · ' + label + '</strong><br>' + ps.length + ' tipos · ' + units + ' unidades · ' + brl(value) + '</p>';
+  }).join('');
+}
+
+/* ---------------- 2. Verificar código da peça ---------------- */
+function renderVerificar(view) {
+  view.innerHTML =
+    '<h1>Verificar código da peça</h1><p class="muted">Confira a peça antes de vender.</p>' +
+    '<div class="card"><div class="toolbar">' +
+      '<div class="field"><label for="sku-input">Código da peça</label><input id="sku-input" placeholder="Digite ou cole o código (ex.: EA-PAL-100)" maxlength="30" autocomplete="off"></div>' +
+      '<div class="actions"><button class="btn btn-primary" id="btn-verify">Verificar peça</button>' +
+      '<button class="btn" id="btn-scan">Ler com a câmera</button>' +
+      '<button class="btn" id="btn-paste">Colar código copiado</button></div>' +
+    '</div>' +
+    '<p class="muted">Exemplos: ' + ['EA-PAL-100', 'EA-REN-200', 'EA-CER-300', 'EA-COU-400'].map(function (s) { return '<button class="btn btn-sm sku-example" data-sku="' + s + '">' + s + '</button>'; }).join(' ') + '</p>' +
+    '<div id="scan-area"></div><div id="verify-result"></div></div>';
+
+  function doVerify(code) {
+    var p = pieceBySKU(code);
+    var res = $('#verify-result');
+    if (!p) { res.innerHTML = '<p class="error">Não achei peça com esse código “' + esc(code) + '”. Confira o código na etiqueta e tente de novo.</p>'; return; }
+    res.innerHTML = '<div class="card"><h2>Peça verificada</h2>' +
+      '<p><strong>' + esc(p.name) + '</strong> · ' + esc(p.sku) + '</p>' +
+      '<p>Artesã(o): ' + esc(artisanName(p.artisanId)) + ' · Categoria: ' + esc(p.category) + ' · Técnica: ' + esc(p.technique) + '</p>' +
+      '<p>Preço: <strong>' + brl(p.price) + '</strong> · Estoque: ' + p.qty + ' un. · Localização: ' + esc(p.location) + ' · Etiqueta: ' + esc(p.labelStatus) + '</p>' +
+      '<p><span class="badge ' + (p.qty > 0 ? 'badge-green' : 'badge-red') + '">' + (p.qty > 0 ? 'Disponível para venda' : 'Esgotado') + '</span></p>' +
+      '<p><button class="btn btn-primary" id="btn-sell" ' + (p.qty > 0 ? '' : 'disabled') + '>Vender esta peça</button></p></div>';
+    var btn = $('#btn-sell');
+    if (btn) btn.addEventListener('click', function () { sessionStorage.setItem('ea_prefill_sku', p.sku); go('#/sales'); });
+  }
+  $('#btn-verify').addEventListener('click', function () { doVerify($('#sku-input').value); });
+  $('#sku-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') doVerify(e.target.value); });
+  view.querySelectorAll('.sku-example').forEach(function (b) {
+    b.addEventListener('click', function () { $('#sku-input').value = b.dataset.sku; doVerify(b.dataset.sku); });
+  });
+  $('#btn-paste').addEventListener('click', function () {
+    if (!navigator.clipboard || !navigator.clipboard.readText) { toast('Colar não funciona aqui. Digite o código.'); return; }
+    navigator.clipboard.readText().then(function (t) { $('#sku-input').value = t.trim(); doVerify(t.trim()); }).catch(function () { toast('Não consegui ler o código copiado. Digite com o teclado.'); });
+  });
+  $('#btn-scan').addEventListener('click', function () {
+    var area = $('#scan-area');
+    area.innerHTML = '<p>Aponte a câmera para o quadradinho da etiqueta.</p><video id="scan-video" autoplay playsinline></video><p><button class="btn" id="btn-stop-scan">Parar câmera</button></p>';
+    var video = $('#scan-video');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { area.innerHTML = '<p class="error">Não consegui abrir a câmera. Digite o código com o teclado.</p>'; return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (stream) {
+      video.srcObject = stream;
+      var detector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+      var timer = null;
+      function stop() { if (timer) clearInterval(timer); stream.getTracks().forEach(function (t) { t.stop(); }); area.innerHTML = ''; }
+      $('#btn-stop-scan').addEventListener('click', stop);
+      if (!detector) { toast('A leitura pela câmera não funciona aqui. Digite o código com o teclado.'); return; }
+      timer = setInterval(function () {
+        detector.detect(video).then(function (codes) {
+          if (codes && codes.length) { var code = codes[0].rawValue; stop(); $('#sku-input').value = code; doVerify(code); }
+        }).catch(function () {});
+      }, 500);
+    }).catch(function () { area.innerHTML = '<p class="error">Não consegui abrir a câmera. Veja se você permitiu o uso da câmera e, se não der, digite o código com o teclado.</p>'; });
+  });
+}
+
+/* ---------------- 3. Vendas e Repasses do Dia ---------------- */
+function renderRepassesDia(view) {
+  var date = (location.hash.split('date=')[1] || todayISO()).slice(0, 10);
+  var todays = salesOn(date);
+  var gross = todays.reduce(function (t, s) { return t + s.total; }, 0);
+  view.innerHTML =
+    '<h1>Vendas e Repasses do Dia</h1><p class="muted">Feche o caixa sem erro — veja o que foi vendido e quanto vai para cada artesã(o).</p>' +
+    '<div class="card"><div class="toolbar">' +
+      '<div class="field"><label for="day-date">Dia</label><input id="day-date" type="date" value="' + esc(date) + '"></div>' +
+      '<div class="field"><label for="day-artisan">Vendas por artesã(o)</label><select id="day-artisan"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="day-pay">Pagamento</label><select id="day-pay"><option value="">Todas as formas</option>' + PAYMENTS.map(function (p) { return '<option>' + p + '</option>'; }).join('') + '</select></div>' +
+      '<div class="actions"><button class="btn" id="day-clear">Limpar filtros</button></div>' +
+    '</div>' +
+    '<div class="kpi-grid">' +
+    kpi('Vendas', String(todays.length), 'neste dia') +
+    kpi('Vendas brutas', brl(gross), '') +
+    kpi('Repasses', brl(gross), '100% para as artesãs') +
+    kpi('Do espaço', brl(0), 'sem comissão') +
+    '</div>' +
+    '<div id="day-body"></div></div>';
+
+  function draw() {
+    var art = $('#day-artisan').value, pay = $('#day-pay').value;
+    var list = todays.filter(function (s) {
+      if (pay && s.payment !== pay) return false;
+      if (art && !s.items.some(function (i) { return i.artisanId === art; })) return false;
+      return true;
+    });
+    var byPay = {};
+    PAYMENTS.forEach(function (p) { byPay[p] = { n: 0, total: 0 }; });
+    list.forEach(function (s) { byPay[s.payment].n += 1; byPay[s.payment].total += s.total; });
+    var byArtisan = {};
+    list.forEach(function (s) { s.items.forEach(function (i) { byArtisan[i.artisanId] = (byArtisan[i.artisanId] || 0) + i.price * i.qty; }); });
+    $('#day-body').innerHTML =
+      '<h2>Como pagaram</h2><table><thead><tr><th>Forma</th><th>Vendas</th><th>Total</th></tr></thead><tbody>' +
+      PAYMENTS.map(function (p) { return '<tr><td>' + p + '</td><td>' + byPay[p].n + '</td><td>' + brl(byPay[p].total) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      '<h2>Quanto cada artesã recebe</h2>' +
+      (Object.keys(byArtisan).length ? '<table><thead><tr><th>Artesã(o)</th><th>Repasse</th></tr></thead><tbody>' + Object.keys(byArtisan).map(function (id) { return '<tr><td>' + esc(artisanName(id)) + '</td><td>' + brl(byArtisan[id]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="empty">Nenhum repasse neste dia.</p>') +
+      '<h2>Vendas do dia</h2>' +
+      (list.length ? '<table><thead><tr><th>Hora</th><th>Itens</th><th>Pagamento</th><th>Operador</th><th>Total</th></tr></thead><tbody>' + list.map(function (s) {
+        return '<tr><td>' + esc(s.time) + '</td><td>' + s.items.map(function (i) { return esc(i.qty) + '× ' + esc(i.name) + ' (' + esc(i.sku) + ')'; }).join('<br>') + '</td><td>' + esc(s.payment) + '</td><td>' + esc(s.operator) + '</td><td>' + brl(s.total) + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma venda registrada neste dia.</p><p><a class="btn btn-primary" href="#/sales">Registrar primeira venda</a></p>');
+  }
+  $('#day-date').addEventListener('change', function (e) { go('#/repasses-do-dia?date=' + e.target.value); });
+  $('#day-artisan').addEventListener('change', draw);
+  $('#day-pay').addEventListener('change', draw);
+  $('#day-clear').addEventListener('click', function () { $('#day-artisan').value = ''; $('#day-pay').value = ''; draw(); });
+  draw();
+}
+
+/* ---------------- 4. Vender ---------------- */
+var cart = [];
+var cartPayment = 'Pix';
+var cartDiscount = 0;
+function renderSales(view) {
+  view.innerHTML =
+    '<h1>Vender</h1><p class="muted">Escolha as peças e finalize a venda.</p>' +
+    '<ol class="steps" id="pdv-steps"><li data-s="1" class="active">1. Escolha as peças</li><li data-s="2">2. Confira o carrinho</li><li data-s="3">3. Pagamento e finalizar</li></ol>' +
+    '<div class="card"><div class="toolbar">' +
+      '<div class="field"><label for="pdv-search">Buscar por código, nome ou artesã</label><input id="pdv-search" placeholder="Buscar…" autocomplete="off"></div>' +
+      '<div class="field"><label for="pdv-cat">Categoria</label><select id="pdv-cat"><option value="">Todas as categorias</option>' + CATEGORIES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="pdv-art">Artesã(o)</label><select id="pdv-art"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
+    '</div>' +
+    '<div class="tabs"><button class="tab active" id="tab-ready">Prontas para venda</button><button class="tab" id="tab-cart">Carrinho (<span id="cart-count">0</span>)</button></div>' +
+    '<div id="pdv-list"></div>' +
+    '<div id="pdv-cart" hidden></div></div>';
+
+  var prefill = sessionStorage.getItem('ea_prefill_sku');
+  if (prefill) { sessionStorage.removeItem('ea_prefill_sku'); addToCart(prefill, 1); }
+
+  function available() {
+    var q = ($('#pdv-search').value || '').toLowerCase();
+    var cat = $('#pdv-cat').value, art = $('#pdv-art').value;
+    return db.pieces.filter(function (p) {
+      if (p.qty <= 0) return false;
+      if (cat && p.category !== cat) return false;
+      if (art && p.artisanId !== art) return false;
+      if (q && (p.sku + ' ' + p.name + ' ' + artisanName(p.artisanId)).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+  }
+  function updatePdvSteps() {
+    var steps = document.querySelectorAll('#pdv-steps li');
+    if (!steps.length) return;
+    var cartVisible = !$('#pdv-cart').hidden;
+    var active = cart.length === 0 ? 1 : (cartVisible ? 3 : 2);
+    steps.forEach(function (li) {
+      var s = Number(li.dataset.s);
+      li.classList.toggle('active', s === active);
+      li.classList.toggle('done', s < active);
+    });
+  }
+  function drawList() {
+    var list = available();
+    $('#pdv-list').innerHTML = list.length
+      ? '<table><thead><tr><th>Peça</th><th>Artesã(o)</th><th>Preço</th><th>Estoque</th><th></th></tr></thead><tbody>' + list.map(function (p) {
+          return '<tr><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + brl(p.price) + '</td><td>' + p.qty + ' un.</td><td><button class="btn btn-sm btn-primary" data-add="' + esc(p.sku) + '">＋ Colocar no carrinho</button></td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<p class="empty">Nenhuma peça encontrada. Tente outra busca.</p>';
+    view.querySelectorAll('[data-add]').forEach(function (b) { b.addEventListener('click', function () { addToCart(b.dataset.add, 1); }); });
+    updatePdvSteps();
+  }
+  function cartTotal() { return cart.reduce(function (t, i) { return t + i.price * i.qty; }, 0); }
+  function drawCart() {
+    $('#cart-count').textContent = cart.reduce(function (t, i) { return t + i.qty; }, 0);
+    var sub = cartTotal();
+    var total = Math.max(0, sub - cartDiscount);
+    var user = currentUser();
+    $('#pdv-cart').innerHTML =
+      (cart.length ? '<table><thead><tr><th>Item</th><th>Preço</th><th>Qtd.</th><th>Subtotal</th><th></th></tr></thead><tbody>' + cart.map(function (i, idx) {
+        return '<tr><td>' + esc(i.name) + '<br><span class="muted">' + esc(i.sku) + '</span></td><td>' + brl(i.price) + '</td><td>' + i.qty + '</td><td>' + brl(i.price * i.qty) + '</td><td><button class="btn btn-sm" data-del="' + idx + '">Tirar</button></td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="empty">Carrinho vazio.</p>') +
+      '<h2>Pagamento</h2><div class="pay-grid">' + PAYMENTS.map(function (p) {
+        return '<button class="pay-card' + (cartPayment === p ? ' selected' : '') + '" data-pay="' + p + '">' + p + '</button>';
+      }).join('') + '</div>' +
+      '<div class="card card-spaced"><h2>Resumo da venda</h2>' +
+      '<p>Subtotal: ' + brl(sub) + '</p>' +
+      '<p><label for="pdv-discount">Desconto (R$)</label><input id="pdv-discount" type="number" min="0" step="0.01" value="' + cartDiscount + '"></p>' +
+      '<p><strong>Total: ' + brl(total) + '</strong></p>' +
+      '<p class="muted">Data: ' + fmtDate(todayISO()) + ' · Quem vendeu: ' + esc(user ? user.username : '—') + '</p>' +
+      '<p><button class="btn" id="pdv-clear">Limpar carrinho</button> <button class="btn btn-primary" id="pdv-finish" ' + (cart.length ? '' : 'disabled') + '>✓ Finalizar venda</button></p></div>';
+    view.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () { cart.splice(Number(b.dataset.del), 1); drawCart(); drawList(); }); });
+    view.querySelectorAll('[data-pay]').forEach(function (b) { b.addEventListener('click', function () { cartPayment = b.dataset.pay; drawCart(); }); });
+    $('#pdv-discount').addEventListener('change', function (e) { cartDiscount = clampNum(e.target.value, 0, sub, 0); drawCart(); });
+    $('#pdv-clear').addEventListener('click', function () { cart = []; cartDiscount = 0; drawCart(); drawList(); });
+    $('#pdv-finish').addEventListener('click', finishSale);
+    updatePdvSteps();
+  }
+  function addToCart(sku, qty) {
+    var p = pieceBySKU(sku);
+    if (!p || p.qty <= 0) { toast('Essa peça não está disponível.'); return; }
+    var inCart = cart.find(function (i) { return i.sku === p.sku; });
+    var already = inCart ? inCart.qty : 0;
+    if (already + qty > p.qty) { toast('Não tem essa quantidade no estoque. Só tem (' + p.qty + ').'); return; }
+    if (inCart) inCart.qty += qty; else cart.push({ sku: p.sku, name: p.name, artisanId: p.artisanId, price: p.price, qty: qty });
+    drawCart(); drawList();
+    toast(p.name + ' no carrinho.');
+  }
+  function finishSale() {
+    var sub = cartTotal();
+    var total = Math.max(0, sub - cartDiscount);
+    var user = currentUser();
+    var now = new Date();
+    var sale = {
+      id: uid('sl'), date: todayISO(),
+      time: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0'),
+      operator: user ? user.username : '—', payment: cartPayment, discount: cartDiscount,
+      items: cart.map(function (i) { return { sku: i.sku, name: i.name, artisanId: i.artisanId, price: i.price, qty: i.qty }; }),
+      total: total
+    };
+    cart.forEach(function (i) {
+      var p = pieceBySKU(i.sku);
+      if (p) { p.qty = Math.max(0, p.qty - i.qty); p.sold = (p.sold || 0) + i.qty; }
+    });
+    db.sales.push(sale);
+    saveDB();
+    cart = []; cartDiscount = 0;
+    toast('Venda registrada: ' + brl(total) + ' (' + sale.payment + '). Repasse de 100% para as artesãs.');
+    go('#/repasses-do-dia');
+  }
+  $('#tab-ready').addEventListener('click', function () { $('#pdv-list').hidden = false; $('#pdv-cart').hidden = true; $('#tab-ready').classList.add('active'); $('#tab-cart').classList.remove('active'); updatePdvSteps(); });
+  $('#tab-cart').addEventListener('click', function () { $('#pdv-list').hidden = true; $('#pdv-cart').hidden = false; $('#tab-cart').classList.add('active'); $('#tab-ready').classList.remove('active'); drawCart(); updatePdvSteps(); });
+  ['pdv-search', 'pdv-cat', 'pdv-art'].forEach(function (id) { $('#' + id).addEventListener('input', drawList); });
+  drawList(); drawCart();
+}
+
+/* ---------------- 5. Catálogo e Estoque ---------------- */
+function renderInventory(view) {
+  var tab = (location.hash.split('tab=')[1] || 'catalog').split('&')[0];
+  view.innerHTML =
+    '<h1>Catálogo e Estoque</h1><p class="muted">Cadastre peças, coloque preço e etiqueta e acompanhe o que vende.</p>' +
+    '<div class="kpi-grid">' +
+    kpi('Peças', String(db.pieces.length), '') +
+    kpi('Em estoque', String(db.pieces.reduce(function (t, p) { return t + p.qty; }, 0)) + ' un.', '') +
+    kpi('Vendidas', String(db.pieces.reduce(function (t, p) { return t + (p.sold || 0); }, 0)), '') +
+    kpi('Valor em estoque', brl(stockValue()), '') +
+    kpi('Sem etiqueta', String(db.pieces.filter(function (p) { return p.labelStatus === 'Pendente'; }).length), '') +
+    '</div>' +
+    '<div class="tabs"><button class="tab' + (tab === 'catalog' ? ' active' : '') + '" id="tab-cat">Catálogo</button><button class="tab' + (tab === 'alerts' ? ' active' : '') + '" id="tab-alerts">Peças acabando (' + db.pieces.filter(function (p) { return p.qty <= p.minQty; }).length + ')</button></div>' +
+    '<div id="inv-body"></div>';
+
+  $('#tab-cat').addEventListener('click', function () { go('#/inventory'); });
+  $('#tab-alerts').addEventListener('click', function () { go('#/inventory?tab=alerts'); });
+
+  if (tab === 'alerts') { renderAlerts($('#inv-body')); return; }
+
+  $('#inv-body').innerHTML =
+    '<div class="card"><div class="toolbar">' +
+      '<div class="field"><label for="inv-search">Buscar por código, nome, artesã ou técnica</label><input id="inv-search" placeholder="Buscar…" autocomplete="off"></div>' +
+      '<div class="field"><label for="inv-art">Artesã(o)</label><select id="inv-art"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="inv-cat">Categoria</label><select id="inv-cat"><option value="">Todas as categorias</option>' + CATEGORIES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="inv-status">Status</label><select id="inv-status"><option value="">Todos os status</option><option value="ok">Tudo certo</option><option value="low">Acabando</option><option value="out">Esgotado</option></select></div>' +
+      '<div class="actions"><button class="btn" id="inv-clear">Limpar filtros</button><button class="btn" id="inv-csv">⤓ Baixar planilha</button><button class="btn btn-primary" id="inv-new">+ Cadastrar peça</button></div>' +
+    '</div><div id="inv-table"></div></div>';
+
+  function draw() {
+    var q = ($('#inv-search').value || '').toLowerCase();
+    var art = $('#inv-art').value, cat = $('#inv-cat').value, st = $('#inv-status').value;
+    var list = db.pieces.filter(function (p) {
+      if (art && p.artisanId !== art) return false;
+      if (cat && p.category !== cat) return false;
+      if (st === 'ok' && p.qty <= p.minQty) return false;
+      if (st === 'low' && !(p.qty > 0 && p.qty <= p.minQty)) return false;
+      if (st === 'out' && p.qty > 0) return false;
+      if (q && (p.sku + ' ' + p.name + ' ' + artisanName(p.artisanId) + ' ' + p.technique).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    $('#inv-table').innerHTML = list.length
+      ? '<table><thead><tr><th>Peça</th><th>Tipo / Técnica</th><th>Estoque</th><th>Preço</th><th>Ritmo</th><th>Localização</th><th>Etiqueta</th><th>Status</th><th>Ações</th></tr></thead><tbody>' + list.map(function (p) {
+          var status = p.qty === 0 ? '<span class="badge badge-red">Esgotado</span>' : p.qty <= p.minQty ? '<span class="badge badge-orange">Acabando</span>' : '<span class="badge badge-green">OK</span>';
+          return '<tr><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + ' · ' + esc(artisanName(p.artisanId)) + '</span></td><td>' + esc(p.category) + '<br><span class="muted">' + esc(p.technique) + '</span></td><td>' + p.qty + ' un.<br><span class="muted">mín. ' + p.minQty + '</span></td><td>' + brl(p.price) + '</td><td>' + esc(p.abc) + '</td><td>' + esc(p.location) + '</td><td>' + esc(p.labelStatus) + '</td><td>' + status + '</td><td><button class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button> <button class="btn btn-sm" data-dup="' + esc(p.sku) + '">Copiar peça</button> <button class="btn btn-sm btn-danger" data-del="' + esc(p.sku) + '">Excluir</button></td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<p class="empty">Nenhuma peça encontrada.</p>';
+    view.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { openPieceForm(pieceBySKU(b.dataset.edit)); }); });
+    view.querySelectorAll('[data-dup]').forEach(function (b) { b.addEventListener('click', function () { duplicatePiece(b.dataset.dup); }); });
+    view.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () {
+      var p = pieceBySKU(b.dataset.del);
+      if (!isAdmin()) { toast('Somente o administrador pode excluir peças.'); return; }
+      confirmModal('Apagar peça', 'Apagar "' + p.name + '" (' + p.sku + ')? Depois não dá para voltar atrás.', function () {
+        db.pieces = db.pieces.filter(function (x) { return x.sku !== p.sku; });
+        saveDB(); toast('Peça apagada.'); render();
+      });
+    }); });
+  }
+  function duplicatePiece(sku) {
+    var p = pieceBySKU(sku);
+    if (!p) return;
+    var copy = JSON.parse(JSON.stringify(p));
+    copy.id = uid('pc');
+    copy.sku = nextSKU(p.category);
+    copy.name = p.name + ' (cópia)';
+    copy.qty = 0;
+    db.pieces.push(copy);
+    saveDB(); toast('Peça copiada como ' + copy.sku + '.'); render();
+  }
+  $('#inv-search').addEventListener('input', draw);
+  $('#inv-art').addEventListener('change', draw);
+  $('#inv-cat').addEventListener('change', draw);
+  $('#inv-status').addEventListener('change', draw);
+  $('#inv-clear').addEventListener('click', function () { $('#inv-search').value = ''; $('#inv-art').value = ''; $('#inv-cat').value = ''; $('#inv-status').value = ''; draw(); });
+  $('#inv-csv').addEventListener('click', exportPiecesCSV);
+  $('#inv-new').addEventListener('click', function () { openPieceForm(null); });
+  draw();
+}
+function renderAlerts(root) {
+  var low = db.pieces.filter(function (p) { return p.qty <= p.minQty; });
+  var out = low.filter(function (p) { return p.qty === 0; });
+  root.innerHTML = '<div class="card"><div class="kpi-grid">' +
+    kpi('Esgotado', String(out.length), '') + kpi('Acabando', String(low.length - out.length), '') + kpi('Peças acabando', String(low.length), '') +
+    '</div>' + (low.length
+      ? '<table><thead><tr><th>Peça</th><th>Artesã(o)</th><th>Estoque</th><th>Mínimo</th><th>Preço</th><th></th></tr></thead><tbody>' + low.map(function (p) {
+          return '<tr><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + p.qty + '</td><td>' + p.minQty + '</td><td>' + brl(p.price) + '</td><td><button class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button></td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<p class="empty">Nenhuma peça acabando. Tudo acima do mínimo.</p>') + '</div>';
+  root.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { openPieceForm(pieceBySKU(b.dataset.edit)); }); });
+}
+function nextSKU(category) {
+  var prefix = 'EA-' + (SKU_PREFIX[category] || 'OUT') + '-';
+  var max = 0;
+  db.pieces.forEach(function (p) {
+    if (p.sku.indexOf(prefix) === 0) { var n = parseInt(p.sku.slice(prefix.length), 10); if (isFinite(n) && n > max) max = n; }
+  });
+  return prefix + (max + 100 > 999 ? max + 1 : Math.max(max + 1, 100));
+}
+function exportPiecesCSV() {
+  var header = ['Código', 'Nome', 'Artesã(o)', 'Categoria', 'Técnica', 'Natureza', 'Preço', 'Estoque', 'Estoque mínimo', 'Localização', 'Classe ABC', 'Etiqueta'];
+  var lines = [header.map(csvEscape).join(';')];
+  db.pieces.forEach(function (p) {
+    lines.push([p.sku, p.name, artisanName(p.artisanId), p.category, p.technique, p.nature, p.price.toFixed(2).replace('.', ','), p.qty, p.minQty, p.location, p.abc, p.labelStatus].map(csvEscape).join(';'));
+  });
+  download('catalogo-espaco-aracati.csv', '\uFEFF' + lines.join('\n'), 'text/csv;charset=utf-8');
+  toast('Planilha baixada.');
+}
+function openPieceForm(existing) {
+  var p = existing || { sku: '', name: '', artisanId: '', technique: '', category: 'Palha', nature: NATUREZAS[0], price: 0, qty: 0, minQty: 0, location: 'Vitrine', abc: 'B', labelStatus: 'Pendente', description: '' };
+  var isNew = !existing;
+  var step = 1;
+  openModal('<h2>' + (isNew ? 'Nova peça' : 'Editar peça') + '</h2>' +
+    '<p class="step-indicator" id="step-indicator">Passo 1 de 3 — A peça</p>' +
+    '<ol class="steps" id="piece-steps"><li data-s="1" class="active">1. A peça</li><li data-s="2">2. Preço e quantidade</li><li data-s="3">3. Etiqueta e foto</li></ol>' +
+    '<form id="piece-form">' +
+    '<div class="form-step" data-step="1"><div class="form-grid">' +
+    '<div class="full"><label for="f-name">Nome da peça *</label><input id="f-name" required maxlength="120" placeholder="Ex.: Cesto de palha" value="' + esc(p.name) + '"></div>' +
+    '<div><label for="f-art">Quem fez? *</label><select id="f-art" required><option value="">Escolha quem fez…</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '"' + (p.artisanId === a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
+    '<div><label for="f-tech">Técnica *</label><input id="f-tech" required maxlength="80" placeholder="Ex.: Trançado de palha" value="' + esc(p.technique) + '"></div>' +
+    '<div><label for="f-cat">Tipo</label><select id="f-cat">' + CATEGORIES.map(function (c) { return '<option' + (p.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
+    '<div><label for="f-nat">Natureza</label><select id="f-nat">' + NATUREZAS.map(function (n) { return '<option' + (p.nature === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></div>' +
+    '</div></div>' +
+    '<div class="form-step" data-step="2" hidden><div class="form-grid">' +
+    '<div><label for="f-price">Preço de venda (R$) *</label><input id="f-price" type="number" min="0" step="0.01" required value="' + p.price + '"></div>' +
+    '<div><label for="f-qty">Quantas tem no estoque</label><input id="f-qty" type="number" min="0" step="1" value="' + p.qty + '"></div>' +
+    '<div><label for="f-min">Avisar quando chegar em</label><input id="f-min" type="number" min="0" step="1" value="' + p.minQty + '"></div>' +
+    '<div><label for="f-loc">Onde fica na loja</label><select id="f-loc">' + LOCATIONS.map(function (l) { return '<option' + (p.location === l ? ' selected' : '') + '>' + l + '</option>'; }).join('') + '</select></div>' +
+    '<div><label for="f-abc">Ritmo de venda</label><select id="f-abc">' + ABC_CLASSES.map(function (c) { return '<option value="' + c + '"' + (p.abc === c ? ' selected' : '') + '>' + (c === 'A' ? 'Vende muito (A)' : c === 'B' ? 'Vende médio (B)' : 'Vende pouco (C)') + '</option>'; }).join('') + '</select></div>' +
+    '</div></div>' +
+    '<div class="form-step" data-step="3" hidden><div class="form-grid">' +
+    '<div><label for="f-label">Etiqueta</label><select id="f-label">' + LABEL_STATUS.map(function (l) { var t = l === 'Pendente' ? 'Falta fazer' : l === 'Impressa' ? 'Já imprimi' : 'Já colei'; return '<option value="' + l + '"' + (p.labelStatus === l ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+    '<div><label for="f-sku">Código</label><input id="f-sku" disabled value="' + esc(isNew ? 'criado sozinho ao salvar' : p.sku) + '"></div>' +
+    '<div class="full"><label for="f-desc">Descrição (opcional)</label><textarea id="f-desc" rows="3" maxlength="500">' + esc(p.description) + '</textarea></div>' +
+    '<div class="full"><label for="f-photo">Foto da peça (opcional, até 5 MB)</label><input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp"></div>' +
+    '</div></div>' +
+    '<div class="wizard-actions"><button type="button" class="btn" id="f-cancel">Cancelar</button><button type="button" class="btn" id="f-back" hidden>← Voltar</button><button type="button" class="btn btn-primary" id="f-next">Continuar →</button><button type="submit" class="btn btn-primary" id="f-save" hidden>✓ Salvar peça</button></div></form>');
+  $('#f-cancel').addEventListener('click', closeModal);
+  function showStep(n) {
+    step = n;
+    document.querySelectorAll('#piece-form .form-step').forEach(function (el) { el.hidden = Number(el.dataset.step) !== n; });
+    document.querySelectorAll('#piece-steps li').forEach(function (li) {
+      var s = Number(li.dataset.s);
+      li.classList.toggle('active', s === n);
+      li.classList.toggle('done', s < n);
+    });
+    var names = { 1: 'Passo 1 de 3 — A peça', 2: 'Passo 2 de 3 — Preço e quantidade', 3: 'Passo 3 de 3 — Etiqueta e foto' };
+    $('#step-indicator').textContent = names[n];
+    $('#f-back').hidden = n === 1;
+    $('#f-next').hidden = n === 3;
+    $('#f-save').hidden = n !== 3;
+  }
+  function validStep(n) {
+    if (n === 1) {
+      if (!$('#f-name').value.trim()) { toast('Escreva o nome da peça para continuar.'); return false; }
+      if (!$('#f-art').value) { toast('Escolha quem fez a peça para continuar.'); return false; }
+      if (!$('#f-tech').value.trim()) { toast('Escreva a técnica para continuar. Exemplo: trançado de palha.'); return false; }
+    }
+    if (n === 2) {
+      var price = Number($('#f-price').value);
+      if (!price || price <= 0) { toast('Coloque o preço de venda para continuar. Tem que ser maior que zero.'); return false; }
+    }
+    return true;
+  }
+  $('#f-next').addEventListener('click', function () { if (validStep(step)) showStep(step + 1); });
+  $('#f-back').addEventListener('click', function () { showStep(step - 1); });
+  showStep(1);
+  $('#piece-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('#f-name').value.trim();
+    var artisanId = $('#f-art').value;
+    var technique = $('#f-tech').value.trim();
+    var price = clampNum($('#f-price').value, 0, 1000000, 0);
+    if (!name || !artisanId || !technique || price <= 0) { toast('Falta preencher alguma coisa. Confira o nome, quem fez, a técnica e o preço.'); return; }
+    var data = {
+      name: name, artisanId: artisanId, technique: technique,
+      category: $('#f-cat').value, nature: $('#f-nat').value, price: price,
+      qty: clampNum($('#f-qty').value, 0, 100000, 0), minQty: clampNum($('#f-min').value, 0, 100000, 0),
+      location: $('#f-loc').value, abc: $('#f-abc').value, labelStatus: $('#f-label').value,
+      description: $('#f-desc').value.trim()
+    };
+    var file = $('#f-photo').files[0];
+    function finish(photoData) {
+      if (isNew) {
+        var np = Object.assign({ id: uid('pc'), sku: nextSKU(data.category), photo: photoData || '', createdAt: todayISO(), sold: 0 }, data);
+        db.pieces.push(np);
+      } else {
+        Object.assign(p, data);
+        if (photoData) p.photo = photoData;
+      }
+      saveDB(); closeModal(); toast(isNew ? 'Peça cadastrada. Já aparece no catálogo.' : 'Peça atualizada.'); render();
+    }
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) { toast('A foto é grande demais. Escolha uma foto de até 5 MB.'); return; }
+      var reader = new FileReader();
+      reader.onload = function () { finish(reader.result); };
+      reader.onerror = function () { toast('Não consegui ler essa foto. Tente outra foto.'); };
+      reader.readAsDataURL(file);
+    } else { finish(existing ? existing.photo : ''); }
+  });
+}
+
+/* ---------------- 6. Central de Etiquetas ---------------- */
+function drawPseudoQR(canvas, text) {
+  // v1: matriz determinística estilo QR (não é QR válido de mercado; v2 usa biblioteca QR).
+  var size = 25, cell = Math.floor(canvas.width / size);
+  var ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000';
+  var seed = 0;
+  for (var i = 0; i < text.length; i++) seed = (seed * 31 + text.charCodeAt(i)) >>> 0;
+  function rnd() { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; }
+  function finder(x, y) {
+    ctx.fillRect(x * cell, y * cell, 7 * cell, 7 * cell);
+    ctx.fillStyle = '#fff'; ctx.fillRect((x + 1) * cell, (y + 1) * cell, 5 * cell, 5 * cell);
+    ctx.fillStyle = '#000'; ctx.fillRect((x + 2) * cell, (y + 2) * cell, 3 * cell, 3 * cell);
+  }
+  for (var y = 0; y < size; y++) for (var x = 0; x < size; x++) {
+    var inFinder = (x < 8 && y < 8) || (x >= size - 8 && y < 8) || (x < 8 && y >= size - 8);
+    if (!inFinder && rnd() > 0.52) ctx.fillRect(x * cell, y * cell, cell, cell);
+  }
+  finder(0, 0); finder(size - 7, 0); finder(0, size - 7);
+}
+function renderLabels(view) {
+  var generated = db.pieces.length;
+  var printed = db.pieces.filter(function (p) { return p.labelStatus === 'Impressa' || p.labelStatus === 'Colada'; }).length;
+  var glued = db.pieces.filter(function (p) { return p.labelStatus === 'Colada'; }).length;
+  var pending = db.pieces.filter(function (p) { return p.labelStatus === 'Pendente'; }).length;
+  view.innerHTML =
+    '<h1>Central de Etiquetas</h1><p class="muted">Imprima as etiquetas e acompanhe cada peça pelo código.</p>' +
+    '<div class="kpi-grid">' + kpi('Etiquetas prontas', String(generated), '') + kpi('Impressas', String(printed), '') + kpi('Coladas', String(glued), '') + kpi('Falta fazer', String(pending), '') + '</div>' +
+    '<div class="card"><div class="toolbar">' +
+      '<div class="field"><label for="lb-search">Buscar por código, nome ou artesã</label><input id="lb-search" placeholder="Buscar…" autocomplete="off"></div>' +
+      '<div class="field"><label for="lb-art">Artesã(o)</label><select id="lb-art"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label for="lb-status">Status</label><select id="lb-status"><option value="">Todos os status</option>' + LABEL_STATUS.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></div>' +
+      '<div class="actions"><button class="btn btn-primary" id="lb-print-all">Imprimir todas</button></div>' +
+    '</div><div id="lb-list"></div></div>';
+  function draw() {
+    var q = ($('#lb-search').value || '').toLowerCase();
+    var art = $('#lb-art').value, st = $('#lb-status').value;
+    var list = db.pieces.filter(function (p) {
+      if (art && p.artisanId !== art) return false;
+      if (st && p.labelStatus !== st) return false;
+      if (q && (p.sku + ' ' + p.name + ' ' + artisanName(p.artisanId)).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    $('#lb-list').innerHTML = list.length ? list.map(function (p) {
+      return '<div class="label-print"><canvas class="qr-canvas" width="100" height="100" data-qr="' + esc(p.sku) + '"></canvas>' +
+        '<div><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + ' · ' + esc(artisanName(p.artisanId)) + '</span><br>' + esc(p.location) + ' · ' + brl(p.price) + ' · <span class="badge">' + esc(p.labelStatus) + '</span></div>' +
+        '<div class="label-actions"><button class="btn btn-sm" data-print="' + esc(p.sku) + '">Imprimir</button>' +
+        '<button class="btn btn-sm" data-mark-printed="' + esc(p.sku) + '">Já imprimi</button>' +
+        '<button class="btn btn-sm" data-mark-glued="' + esc(p.sku) + '">Já colei</button></div></div>';
+    }).join('') : '<p class="empty">Nenhuma etiqueta ainda. Cadastre uma peça para criar a primeira.</p>';
+    view.querySelectorAll('[data-qr]').forEach(function (c) { drawPseudoQR(c, c.dataset.qr); });
+    view.querySelectorAll('[data-mark-printed]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markPrinted); p.labelStatus = 'Impressa'; saveDB(); render(); toast('Marcada como impressa.'); }); });
+    view.querySelectorAll('[data-mark-glued]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markGlued); p.labelStatus = 'Colada'; saveDB(); render(); toast('Marcada como colada.'); }); });
+    view.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });
+  }
+  $('#lb-search').addEventListener('input', draw);
+  $('#lb-art').addEventListener('change', draw);
+  $('#lb-status').addEventListener('change', draw);
+  $('#lb-print-all').addEventListener('click', function () { window.print(); });
+  draw();
+}
+
+/* ---------------- 7. Mapa da Loja ---------------- */
+function renderLayout(view) {
+  var byLoc = {};
+  LOCATIONS.forEach(function (l) { byLoc[l] = db.pieces.filter(function (p) { return p.location === l; }); });
+  var allocated = db.pieces.reduce(function (t, p) { return t + p.qty; }, 0);
+  view.innerHTML =
+    '<h1>Mapa da Loja</h1><p class="muted">Veja onde cada peça está na loja.</p>' +
+    '<p><strong>' + esc(db.settings.address) + '</strong></p>' +
+    '<div class="kpi-grid">' + kpi('Setores', '4', '1 vitrine · 2 salões · 1 estoque de apoio') + kpi('Peças alocadas', String(allocated) + ' un.', '') + kpi('Vitrine principal', String(byLoc['Vitrine Principal'].reduce(function (t, p) { return t + p.qty; }, 0)) + ' un.', '') + kpi('Reserva', String(byLoc['Estoque / Reserva'].reduce(function (t, p) { return t + p.qty; }, 0)) + ' un.', '') + '</div>' +
+    LOCATIONS.map(function (l) {
+      var ps = byLoc[l];
+      var units = ps.reduce(function (t, p) { return t + p.qty; }, 0);
+      return '<section class="sector"><h2>' + esc(l) + ' — ' + units + ' peças</h2>' +
+        (ps.length ? '<table><thead><tr><th>Peça</th><th>Artesã(o)</th><th>Estoque</th><th>Preço</th></tr></thead><tbody>' + ps.map(function (p) { return '<tr><td>' + esc(p.name) + '<br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + p.qty + '</td><td>' + brl(p.price) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma peça alocada ainda.</p>') +
+        '<p><a class="btn btn-sm" href="#/inventory">Ver no catálogo</a></p></section>';
+    }).join('') +
+    '<div class="card-grid">' +
+    '<section class="card"><h2>Como funciona o rodízio</h2><p>A vitrine principal é de todo mundo: cada ciclo dura 7 dias e cada artesã(o) ocupa o mesmo número de vagas. <a href="#/rotation">Ver rodízio</a>.</p></section>' +
+    '<section class="card"><h2>Peças de cada artesã</h2>' + artisanStockTable() + '</section>' +
+    '<section class="card"><h2>Próximos passos</h2><p>' + ['Cadastrar peças', 'Dizer onde fica cada peça', 'Fazer as etiquetas', 'Organizar o rodízio'].map(function (s, i) { return (i + 1) + '. ' + s; }).join('<br>') + '</p></section>' +
+    '<section class="card"><h2>Peças por tipo</h2>' + categoryList() + '</section>' +
+    '</div>';
+}
+
+/* ---------------- 8. Rodízio da Vitrine ---------------- */
+function renderRotation(view) {
+  var active = db.cycles.find(function (c) { return c.status === 'ativo'; });
+  var history = db.cycles.filter(function (c) { return c.status === 'encerrado'; });
+  view.innerHTML =
+    '<h1>Rodízio da Vitrine</h1><p class="muted">VITRINE IMPARCIAL — A melhor prateleira é de todo mundo.</p>' +
+    '<div class="card">' +
+    (active
+      ? '<p><span class="badge badge-green">Rodízio ativo</span> ' + fmtDate(active.start) + ' a ' + fmtDate(active.end) + ' · ' + active.slots + ' lugares por artesã.</p>' +
+        '<table><thead><tr><th>Artesã(o)</th><th>Peças na vitrine principal</th></tr></thead><tbody>' + active.allocations.map(function (a) { return '<tr><td>' + esc(artisanName(a.artisanId)) + '</td><td>' + a.skus.map(esc).join(', ') + '</td></tr>'; }).join('') + '</tbody></table>' +
+        '<p><button class="btn btn-danger" id="btn-close-cycle">Encerrar rodízio</button></p><p class="muted">Um ciclo encerrado nunca é editado. Ele fica no histórico como prova de que a vitrine foi de todo mundo.</p>'
+      : '<p>Nenhum rodízio ativo. Sorteie o próximo para ocupar a vitrine principal.</p>' +
+        '<div class="toolbar"><div class="field"><label for="rot-slots">Vagas por artesã(o)</label><select id="rot-slots"><option value="1">1 vaga</option><option value="2" selected>2 vagas</option><option value="3">3 vagas</option></select></div>' +
+        '<div class="actions"><button class="btn btn-primary" id="btn-gen-cycle">Sortear próximo rodízio</button></div></div>') +
+    '</div>' +
+    '<div class="card"><h2>Rodízios anteriores</h2><p>' + history.length + ' encerrados</p>' +
+    (history.length ? '<table><thead><tr><th>Período</th><th>Vagas</th><th>Artesãs</th></tr></thead><tbody>' + history.map(function (c) { return '<tr><td>' + fmtDate(c.start) + ' a ' + fmtDate(c.end) + '</td><td>' + c.slots + '</td><td>' + c.allocations.length + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="empty">Nenhum rodízio encerrado ainda.</p>') + '</div>';
+
+  var gen = $('#btn-gen-cycle');
+  if (gen) gen.addEventListener('click', function () {
+    var slots = Number($('#rot-slots').value);
+    var withStock = db.artisans.filter(function (a) { return db.pieces.some(function (p) { return p.artisanId === a.id && p.qty > 0; }); });
+    if (!withStock.length) { toast('Cadastre peças com estoque antes de gerar o rodízio.'); return; }
+    // Rodízio imparcial: cada artesã com estoque recebe as mesmas vagas, por ordem de menor
+    // participação nos ciclos anteriores (e, em empate, por ordem alfabética).
+    var counts = {};
+    db.cycles.forEach(function (c) { c.allocations.forEach(function (a) { counts[a.artisanId] = (counts[a.artisanId] || 0) + 1; }); });
+    var ordered = withStock.slice().sort(function (a, b) { return (counts[a.id] || 0) - (counts[b.id] || 0) || a.name.localeCompare(b.name, 'pt-BR'); });
+    var allocations = ordered.map(function (a) {
+      var ps = db.pieces.filter(function (p) { return p.artisanId === a.id && p.qty > 0; }).slice(0, slots);
+      return { artisanId: a.id, skus: ps.map(function (p) { return p.sku; }) };
+    });
+    var start = new Date();
+    var end = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    db.cycles.push({ id: uid('cy'), start: iso(start), end: iso(end), slots: slots, status: 'ativo', allocations: allocations });
+    saveDB(); toast('Rodízio sorteado: 7 dias, ' + slots + ' lugares por artesã.'); render();
+  });
+  var closeBtn = $('#btn-close-cycle');
+  if (closeBtn) closeBtn.addEventListener('click', function () {
+    confirmModal('Encerrar rodízio', 'Encerrar o rodízio? Ele fica guardado no histórico e não dá para mudar depois.', function () {
+      active.status = 'encerrado';
+      saveDB(); toast('Rodízio encerrado e guardado no histórico.'); render();
+    });
+  });
+}
+
+/* ---------------- 9. Repasses por Artesão ---------------- */
+function renderPayouts(view) {
+  var today = todayISO();
+  var endDefault = today;
+  var startDefault = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
+  var startISO = startDefault.getFullYear() + '-' + String(startDefault.getMonth() + 1).padStart(2, '0') + '-' + String(startDefault.getDate()).padStart(2, '0');
+  view.innerHTML =
+    '<h1>Repasses por Artesão</h1><p class="muted">Quanto cada artesã(o) recebe pelas vendas do período. Sem desconto: a artesã recebe o valor todo da venda.</p>' +
+    '<div class="card"><div class="toolbar">' +
+      '<div class="field"><label for="pay-period">Período</label><select id="pay-period"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="month">Este mês</option></select></div>' +
+      '<div class="field"><label for="pay-from">De</label><input id="pay-from" type="date" value="' + startISO + '"></div>' +
+      '<div class="field"><label for="pay-to">Até</label><input id="pay-to" type="date" value="' + endDefault + '"></div>' +
+    '</div><div id="pay-body"></div></div>';
+  function draw() {
+    var from = $('#pay-from').value, to = $('#pay-to').value;
+    var list = db.sales.filter(function (s) { return s.date >= from && s.date <= to; });
+    var gross = list.reduce(function (t, s) { return t + s.total; }, 0);
+    var pieces = list.reduce(function (t, s) { return t + s.items.reduce(function (a, i) { return a + i.qty; }, 0); }, 0);
+    var byArtisan = {};
+    list.forEach(function (s) { s.items.forEach(function (i) { if (!byArtisan[i.artisanId]) byArtisan[i.artisanId] = { pieces: 0, total: 0 }; byArtisan[i.artisanId].pieces += i.qty; byArtisan[i.artisanId].total += i.price * i.qty; }); });
+    var withSales = Object.keys(byArtisan).length;
+    $('#pay-body').innerHTML =
+      '<div class="kpi-grid">' + kpi('Peças vendidas', String(pieces), '') + kpi('Total das vendas', brl(gross), '') + kpi('Artesãs com vendas', String(withSales), '') + kpi('Venda média', brl(list.length ? gross / list.length : 0), list.length + ' vendas') + '</div>' +
+      '<h2>Quanto cada artesã vai receber</h2>' +
+      (withSales ? '<table><thead><tr><th>Artesã(o)</th><th>Peças</th><th>Total vendido</th><th>Vai receber (tudo)</th></tr></thead><tbody>' + Object.keys(byArtisan).map(function (id) {
+        return '<tr><td>' + esc(artisanName(id)) + '</td><td>' + byArtisan[id].pieces + '</td><td>' + brl(byArtisan[id].total) + '</td><td><strong>' + brl(byArtisan[id].total) + '</strong></td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma venda no período.</p>');
+  }
+  $('#pay-period').addEventListener('change', function (e) {
+    var v = e.target.value;
+    var end = new Date();
+    var start = new Date();
+    if (v === '7') start.setDate(start.getDate() - 6);
+    else if (v === '30') start.setDate(start.getDate() - 29);
+    else { start.setDate(1); }
+    function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+    $('#pay-from').value = iso(start); $('#pay-to').value = iso(end);
+    draw();
+  });
+  $('#pay-from').addEventListener('change', draw);
+  $('#pay-to').addEventListener('change', draw);
+  draw();
+}
+
+/* ---------------- 10. POPs e Qualidade ---------------- */
+function renderPops(view) {
+  var today = todayISO();
+  var done = db.popDone[today] || {};
+  var totalSteps = db.pops.reduce(function (t, p) { return t + p.steps.length; }, 0);
+  var doneSteps = db.pops.reduce(function (t, p) { return t + p.steps.filter(function (s, i) { return done[p.id + ':' + i]; }).length; }, 0);
+  var pct = totalSteps ? Math.round(doneSteps / totalSteps * 100) : 0;
+  var historyCount = Object.keys(db.popDone).filter(function (d) {
+    var dd = db.popDone[d];
+    return Object.keys(dd).some(function (k) { return dd[k]; });
+  }).length;
+  view.innerHTML =
+    '<h1>Rotinas e Qualidade</h1><p class="muted">O passo a passo do dia a dia para a loja funcionar bem. São quatro rotinas.</p>' +
+    '<div class="card"><h2>Quanto já foi feito hoje — ' + pct + '%</h2>' +
+    '<div class="progress"><div class="progress-fill" id="pops-progress"></div></div>' +
+    '<p class="muted">' + doneSteps + ' de ' + totalSteps + ' etapas do checklist marcadas hoje (' + fmtDate(today) + ').</p></div>' +
+    db.pops.map(function (pop) {
+      return '<section class="card"><h2>' + esc(pop.title) + '</h2><p class="muted">' + esc(pop.desc) + '</p>' +
+        pop.steps.map(function (s, i) {
+          var key = pop.id + ':' + i;
+          return '<label class="check-item"><input type="checkbox" data-pop="' + pop.id + '" data-step="' + i + '"' + (done[key] ? ' checked' : '') + '> <span>' + esc(s) + '</span></label>';
+        }).join('') + '</section>';
+    }).join('') +
+    '<div class="card"><h2>Dias anteriores</h2><p>' + historyCount + ' dias com checklist registrado.</p>' +
+    (historyCount ? '<table><thead><tr><th>Data</th><th>Etapas concluídas</th></tr></thead><tbody>' + Object.keys(db.popDone).sort().reverse().map(function (d) {
+      var n = Object.keys(db.popDone[d]).filter(function (k) { return db.popDone[d][k]; }).length;
+      return '<tr><td>' + fmtDate(d) + '</td><td>' + n + ' / ' + totalSteps + '</td></tr>';
+    }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma rotina concluída ainda.</p>') + '</div>';
+
+  view.querySelectorAll('[data-pop]').forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      if (!db.popDone[today]) db.popDone[today] = {};
+      db.popDone[today][cb.dataset.pop + ':' + cb.dataset.step] = cb.checked;
+      saveDB();
+      render();
+      if (pct === 100 || doneSteps + (cb.checked ? 1 : -1) === totalSteps) toast('Rotina diária concluída. Parabéns à equipe!');
+    });
+  });
+  var pf = document.getElementById('pops-progress');
+  if (pf) pf.style.width = pct + '%';
+}
+
+/* ---------------- Configurações ---------------- */
+function renderSettings(view) {
+  var user = currentUser();
+  view.innerHTML =
+    '<h1>Configurações</h1><p class="muted">Conta, segurança e dados do coletivo. Tudo fica neste aparelho.</p>' +
+    '<div class="card-grid">' +
+    '<section class="card"><h2>Minha conta</h2><p>Usuário: <strong>' + esc(user.username) + '</strong><br>Papel: ' + esc(user.role) + '</p>' +
+    '<form id="pass-form"><label for="pass-current">Senha atual</label><input id="pass-current" type="password" required maxlength="128" autocomplete="current-password">' +
+    '<label for="pass-new">Nova senha (mín. 8 caracteres)</label><input id="pass-new" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<label for="pass-confirm">Confirmar nova senha</label><input id="pass-confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<p><button class="btn btn-primary" type="submit">Trocar senha</button></p></form></section>' +
+    '<section class="card"><h2>Cópia de segurança</h2><p>Baixe uma cópia de tudo (peças, vendas, rodízios e rotinas) ou recupere uma cópia que você baixou antes.</p>' +
+    '<p><button class="btn" id="btn-backup">Baixar cópia de segurança</button></p>' +
+    '<p><label for="restore-file">Recuperar cópia de segurança</label><input id="restore-file" type="file" accept="application/json,.json"></p>' +
+    '<p><button class="btn" id="btn-reset-demo">Voltar aos dados de exemplo</button></p></section>' +
+    '<section class="card"><h2>Dados e LGPD</h2><p><a class="btn" href="#/privacidade">Ver política de privacidade</a></p>' +
+    '<p><button class="btn" id="btn-export-data">Baixar meus dados</button></p>' +
+    '<p><button class="btn btn-danger" id="btn-erase">Apagar todos os meus dados</button></p></section>' +
+    (isAdmin() ? '<section class="card"><h2>Quem pode entrar (admin)</h2>' + db.users.map(function (u) { return '<p>' + esc(u.username) + ' · ' + esc(u.role) + '</p>'; }).join('') +
+    '<p class="muted">Na próxima versão será possível criar novos usuários. Por enquanto, use as contas de exemplo.</p></section>' : '') +
+    '</div>';
+
+  $('#pass-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var cur = $('#pass-current').value, nw = $('#pass-new').value, cf = $('#pass-confirm').value;
+    if (nw.length < 8) { toast('A nova senha precisa ter 8 letras ou números, no mínimo.'); return; }
+    if (nw !== cf) { toast('As duas senhas novas não são iguais. Digite de novo.'); return; }
+    var u = db.users.find(function (x) { return x.username === user.username; });
+    sha256Hex(u.salt + ':' + cur).then(function (h) {
+      if (h !== u.hash) { toast('A senha atual não confere. Digite de novo com calma.'); return; }
+      var salt = makeSalt();
+      sha256Hex(salt + ':' + nw).then(function (h2) {
+        u.salt = salt; u.hash = h2; u.mustChange = false;
+        saveDB(); toast('Senha trocada. Guarde a nova senha em um lugar seguro.');
+        e.target.reset();
+      });
+    });
+  });
+  $('#btn-backup').addEventListener('click', function () { download('backup-espaco-aracati-' + todayISO() + '.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); toast('Cópia de segurança baixada.'); });
+  $('#btn-export-data').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); toast('Seus dados foram baixados.'); });
+  $('#restore-file').addEventListener('change', function (e) {
+    var file = e.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var raw = JSON.parse(reader.result);
+        var data = raw && raw.data ? raw.data : raw;
+        if (!data || !Array.isArray(data.pieces) || !Array.isArray(data.artisans) || !Array.isArray(data.sales)) throw new Error('formato inválido');
+        confirmModal('Recuperar cópia de segurança', 'Trocar todos os dados de agora pelos dados do arquivo?', function () {
+          var keepUsers = db.users;
+          db = data;
+          if (!db.popDone) db.popDone = {};
+          if (!Array.isArray(db.cycles)) db.cycles = [];
+          if (!db.settings) db.settings = seedDB().settings;
+          if (!Array.isArray(db.users) || !db.users.length) db.users = keepUsers;
+          if (!Array.isArray(db.pops) || !db.pops.length) db.pops = seedDB().pops;
+          saveDB(); toast('Cópia recuperada. Seus dados voltaram.'); render();
+        });
+      } catch (err) { toast('Esse arquivo não é uma cópia válida. Escolha o arquivo que você baixou antes.'); }
+    };
+    reader.readAsText(file);
+  });
+  $('#btn-reset-demo').addEventListener('click', function () {
+    confirmModal('Voltar aos dados de exemplo', 'Voltar aos dados de exemplo? As peças e vendas que você cadastrou serão apagadas.', function () {
+      var users = db.users;
+      db = seedDB(); db.users = users; saveDB(); toast('Dados de exemplo de volta.'); render();
+    });
+  });
+  $('#btn-erase').addEventListener('click', function () {
+    confirmModal('Apagar todos os dados', 'Apagar TUDO que está neste aparelho (peças, vendas, rodízios e conta)? Depois não dá para voltar atrás.', function () {
+      eraseAllData();
+    });
+  });
+}
+
+/* ---------------- Privacidade e LGPD ---------------- */
+function renderPrivacy(view) {
+  view.innerHTML =
+    '<h1>Privacidade e LGPD</h1><p class="muted">Lei Geral de Proteção de Dados (Lei nº 13.709/2018).</p>' +
+    '<div class="card"><h2>Como tratamos seus dados</h2>' +
+    '<p><strong>Onde ficam os dados:</strong> somente neste aparelho, no banco de dados do navegador. Nada é enviado para outro lugar, não usamos rastreadores nem propaganda.</p>' +
+    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Banco IndexedDB, nome <code>espacoAracatiDB</code>. Sem servidores e sem envio de dados.</p></details>' +
+    '<p><strong>O que guardamos:</strong> apenas o necessário para gerir o coletivo — nome e técnica das artesãs, peças, preços, vendas e repasses. Não pedimos CPF, endereço ou dados sensíveis.</p>' +
+    '<p><strong>Por que guardamos:</strong> para a loja funcionar — estoque, vendas e repasses — e porque a equipe concordou.</p>' +
+    '<p><strong>Quem acessa:</strong> quem usa este aparelho com login. A conta de administrador gerencia acessos; o operador não pode excluir peças.</p>' +
+    '<p><strong>Por quanto tempo:</strong> até você apagar ou voltar aos dados de exemplo. Você pode baixar ou apagar tudo quando quiser, abaixo.</p>' +
+    '<p><strong>Seus direitos:</strong> ver, corrigir ou apagar seus dados quando quiser. Fale com a administração do Espaço Aracati.</p>' +
+    '<p><strong>Sua senha:</strong> fica guardada de forma protegida neste aparelho — só um código, nunca a senha escrita. Ela protege o acesso neste aparelho, mas não substitui a senha de um sistema com servidor, se um dia houver.</p>' +
+    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Senha guardada como hash SHA-256 com salt. Base legal: art. 7º, I e V, LGPD.</p></details></div>' +
+    '<div class="card"><h2>Seus dados</h2>' +
+    '<p><button class="btn" id="pr-export">Baixar meus dados</button> <button class="btn btn-danger" id="pr-erase">Apagar todos os meus dados</button></p></div>';
+  $('#pr-export').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); toast('Seus dados foram baixados.'); });
+  $('#pr-erase').addEventListener('click', function () {
+    confirmModal('Apagar todos os dados', 'Apagar TUDO que está neste aparelho? Depois não dá para voltar atrás.', function () {
+      eraseAllData();
+    });
+  });
+}
+
+/* ---------------- login, init, PWA ---------------- */
+function bindLogin() {
+  $('#login-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var username = $('#login-user').value.trim().toLowerCase();
+    var pass = $('#login-pass').value;
+    var errEl = $('#login-error'), lockEl = $('#login-lock');
+    errEl.hidden = true; lockEl.hidden = true;
+    var lock = lockInfo();
+    if (lock.until && Date.now() < lock.until) {
+      lockEl.textContent = 'Muitas tentativas erradas. Espere ' + Math.ceil((lock.until - Date.now()) / 60000) + ' minuto(s) e tente de novo.';
+      lockEl.hidden = false;
+      return;
+    }
+    var u = db.users.find(function (x) { return x.username === username; });
+    if (!u) {
+      registerFail();
+      errEl.textContent = 'Usuário ou senha não conferem. Confira e tente de novo.';
+      errEl.hidden = false;
+      return;
+    }
+    sha256Hex(u.salt + ':' + pass).then(function (h) {
+      if (h !== u.hash) {
+        registerFail();
+        errEl.textContent = 'Usuário ou senha não conferem. Confira e tente de novo.';
+        errEl.hidden = false;
+        return;
+      }
+      setLock({ attempts: 0, until: 0 });
+      setSession(u.username);
+      if (u.mustChange) toast('Essa é a senha de exemplo. Troque sua senha em Configurações.');
+      showApp();
+    });
+  });
+  $('#login-privacy-link').addEventListener('click', function (e) {
+    e.preventDefault();
+    openModal('<h2>Privacidade (resumo)</h2><p>Os dados ficam somente neste aparelho e não são enviados a servidores. Após entrar, veja a política completa em Privacidade e LGPD.</p><div class="modal-actions"><button class="btn btn-primary" id="pr-close">Fechar</button></div>');
+    $('#pr-close').addEventListener('click', closeModal);
+  });
+}
+function registerFail() {
+  var lock = lockInfo();
+  lock.attempts += 1;
+  if (lock.attempts >= MAX_ATTEMPTS) { lock.until = Date.now() + LOCK_MINUTES * 60 * 1000; lock.attempts = 0; }
+  setLock(lock);
+}
+function bindShell() {
+  $('#btn-logout').addEventListener('click', function () { clearSession(); cart = []; showLogin(); });
+  $('#btn-menu').addEventListener('click', function () { $('#sidebar').classList.toggle('open'); });
+  $('#btn-bottom-menu').addEventListener('click', function () { $('#sidebar').classList.toggle('open'); });
+  document.querySelectorAll('#bottom-nav .bottom-link[data-route]').forEach(function (a) {
+    a.addEventListener('click', function () { $('#sidebar').classList.remove('open'); });
+  });
+  window.addEventListener('hashchange', function () { if (currentUser()) render(); });
+  window.addEventListener('online', function () { $('#offline-badge').textContent = 'Com internet · dados neste aparelho'; });
+  window.addEventListener('offline', function () { $('#offline-badge').textContent = 'Sem internet · dados neste aparelho'; });
+  var deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredPrompt = e;
+    $('#btn-install').hidden = false;
+  });
+  $('#btn-install').addEventListener('click', function () {
+    if (!deferredPrompt) { toast('Para instalar, use o menu do navegador: “Instalar app” ou “Adicionar à tela inicial”.'); return; }
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(function () { deferredPrompt = null; $('#btn-install').hidden = true; });
+  });
+}
+function showConsentIfNeeded() {
+  if (!localStorage.getItem(CONSENT_KEY)) {
+    var banner = $('#consent-banner');
+    banner.hidden = false;
+    $('#btn-consent').addEventListener('click', function () {
+      localStorage.setItem(CONSENT_KEY, todayISO());
+      banner.hidden = true;
+    });
+  }
+}
+document.addEventListener('DOMContentLoaded', function () {
+  loadDB().then(function () { return initAuth(); }).then(function () {
+    bindLogin();
+    bindShell();
+    showConsentIfNeeded();
+    if (currentUser()) showApp(); else showLogin();
+  }).catch(function () {
+    bindLogin();
+    bindShell();
+    showLogin('Não foi possível abrir o banco de dados. Tente recarregar a página.');
+  });
+});
+/* Gancho de teste (somente leitura/escrita do próprio aparelho). */
+window.__espacoAracati = { flush: flushDB };
+
+/* Registro do service worker (aqui, em arquivo externo, e não inline no
+   HTML, porque o CSP do app bloqueia scripts e estilos inline). */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
