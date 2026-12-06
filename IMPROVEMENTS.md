@@ -1,3 +1,42 @@
+# Merge v3.1.1 reaplicada (2026-12-06)
+
+A v3.1.1 do AntiGravity estava só no clone (base `c6b6cfc`) e ficou para trás:
+depois dela vieram Pedidos (v3.2), liquid glass (v3.3) e a galeria clara.
+Ela foi reaplicada por merge de 3 vias sobre a versão atual — nada do que
+veio depois foi perdido: Pedidos (`orders`, IndexedDB v2), `sw.js` v8 com
+`landing.html` no cache e a landing continuam intactos. Conflitos resolvidos
+a favor da versão atual estão descritos no relatório do merge. Abaixo, as
+notas originais da v3.1.1, seguidas das notas das versões anteriores.
+
+## Correção encontrada na verificação do merge (2026-12-06)
+
+- **Perda das vendas de demonstração no primeiro carregamento (corrigido):** o
+  `saveDB()` inicial era interrompido pelo reload do service worker
+  (controllerchange) e as 3 vendas de demonstração (R$ 1.240,00) sumiam, porque
+  o `idbReplace` limpava o store numa transação e gravava noutra — um reload
+  entre as duas deixava o store vazio. Agora o `idbReplace` limpa e grava na
+  mesma transação (atômico: ou grava tudo ou não grava nada) e o reload do
+  `controllerchange` espera as gravações pendentes terminarem (máx. 3 s).
+  O mesmo valia para qualquer `saveDB()` durante uma atualização do app.
+
+---
+
+# Melhorias — v3.1.1 (Revisão completa, 2026-12-06)
+
+Revisão integral em cima da v3.1 (`c6b6cfc`), conferindo as 10 frentes do
+ciclo e corrigindo falhas reais encontradas no código, no celular, na
+acessibilidade, na segurança, no PWA e no acabamento visual.
+
+## O que foi corrigido e elevado nesta revisão (v3.1.1)
+
+- **PWA (Service Worker v5):** corrigido bug crítico em `sw.js` onde `self.skipWaiting()` rodava automaticamente no `install` e impedia o banner `#update-banner` de aparecer; adicionada pílula `#topbar-offline` visível no celular quando cai a internet (mesmo com o menu lateral fechado); adicionado evento `appinstalled`.
+- **Mobile primeiro:** corrigido bug em que `enhanceTables()` não rodava de novo após buscar, filtrar ou abrir o carrinho no PDV (quebrando os cartões mobile); adicionados backdrop, botão fechar, `aria-expanded` e `Esc` na gaveta lateral; movido `.update-banner` acima da barra inferior (`≤820 px`); card de gestão de usuários em largura total (`.card-full`).
+- **Acessibilidade (WCAG 2.2 AA):** corrigido contraste dos botões primários no modo escuro (era 3,22:1, agora ≥ 4,93:1); adicionados focus trap, `aria-labelledby` e restauração de foco em modais; removido `<h1>` duplicado da barra lateral; adicionados `aria-current="page"` no menu inferior, `aria-current="step"` nos fluxos guiados, `role="tablist"`/`aria-selected` nas abas, `aria-pressed` e marcador visual `✓` nas formas de pagamento, `role="progressbar"` nas rotinas, e associação de erros de formulário (`aria-invalid` + `aria-describedby` + foco automático).
+- **Design artesanal (Ateliê Editorial Aracati — padrão MotionSites):** tipografia serifada com tracking editorial e `tabular-nums` em todos os valores; herói do Painel em duas colunas com selo de repasse 100% artesanal; faixa tecida multicolorida com trama diagonal sutil; sombras em camadas com brilho de borda superior; animações curtas de 150–260 ms com curva `cubic-bezier(.22, 1, .36, 1)` e zero glassmorphism/gradiente roxo.
+- **Fotos, Artesãs, PDV, QR e Backup:** trava de salvamento e status durante compressão de foto + rejeição de imagem corrompida; busca, filtro por técnica e KPIs em `#/artesaos`; stepper `−`/`+` (44 px), barra rápida do carrinho e rateio proporcional de desconto nos repasses no PDV; centralização exata do QR Code no canvas, impressão das etiquetas filtradas e linha de corte térmica 72 mm; botão "Mostrar/Ocultar" nos campos de senha; endurecimento de `sanitizeBackup`, `cleanPhoto`, `csvEscape` e sessão 12 h (detalhes em `SECURITY.md`).
+
+---
+
 # Melhorias — v3.1 (Parte 2, 2026-12-06)
 
 Sessão de melhorias no app inteiro, em cima da v3 (fotos nas peças).

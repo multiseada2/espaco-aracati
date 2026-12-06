@@ -1,7 +1,15 @@
-# Segurança — Espaço Aracati (v3.1)
+# Segurança — Espaço Aracati (v3.1.1)
 
 Documento de auditoria do clone do Espaço Aracati. Linguagem simples primeiro,
-detalhes técnicos depois. Última revisão: v3.1.0 (2026-12-06).
+detalhes técnicos depois. Última revisão: v3.1.1 (2026-12-06).
+
+## Reforços da revisão v3.1.1 (2026-12-06)
+
+- **Foto da peça mais rígida:** `photoSrc` e `cleanPhoto` agora aceitam só `data:image/(jpeg|jpg|png|webp);base64,...` ou caminhos `assets/img/*.jpg|png|webp` — bloqueia `data:image/svg+xml` em backups restaurados. Imagens corrompidas são recusadas na hora do envio em vez de salvar dado quebrado.
+- **Validação de backup endurecida (`sanitizeBackup`):** `popDone` agora é sanitizado chave por chave (apenas `pop-*:índice` com valor booleano, bloqueando chaves arbitrárias / prototype pollution); peças, artesãs e usuários são deduplicados por `id`/`sku`/`username` (evita erro de índice único no IndexedDB); o restore exige ao menos um admin ativo para não trancar a equipe para fora; limite de 20 MB no arquivo e prévia com contagem antes de confirmar.
+- **CSV sem injeção de fórmula (reforçado):** além de `=`, `+`, `-`, `@` (com ou sem espaço antes), também neutraliza `\t` e `\r` iniciais e trata `\r` corretamente no escape de aspas. Exportação segura adicionada também em Repasses do Dia e Repasses por Artesão.
+- **Autenticação e sessão endurecidas:** comparação de hash em tempo constante (`timingSafeEqual`), bloqueio de contorno de troca obrigatória (`mustChange`) ao navegar por hash, verificação de expiração da sessão (12 h) ao retornar para a aba (`visibilitychange`) e guarda `isAdmin()` em todos os manipuladores de gestão de usuários.
+- **Service Worker seguro para o balcão (v5):** removido `skipWaiting()` automático no `install` — a versão nova agora aguarda o clique em "Atualizar agora" (evita recarregar o app no meio de uma venda).
 
 ## O que mudou na v3 (2026-12-06)
 

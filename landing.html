@@ -71,6 +71,12 @@ a{color:inherit;text-decoration:none}
   background:radial-gradient(70% 50% at 50% 0%, rgba(255,255,255,.35), rgba(255,255,255,.08) 55%, rgba(255,255,255,0) 78%)}
 .frame .nofoto{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   font-family:Gloock,serif;font-size:22px;color:rgba(46,32,22,.5);text-align:center;padding:12px}
+/* recorte sem fundo: a peça fica direto sobre o palco, sem moldura de
+   foto (a moldura só faz sentido com a foto com fundo); a sombra de
+   contato (.piece::after) continua assentando a peça na cena */
+.frame.cut{background:transparent;border:0;outline:0;box-shadow:none;overflow:visible}
+.frame.cut img{object-fit:contain}
+.frame.cut .glow{display:none}
 .piece::after{content:'';position:absolute;left:9%;right:9%;bottom:-5px;height:12px;pointer-events:none;
   background:radial-gradient(closest-side, rgba(93,64,36,.28), rgba(93,64,36,.10) 60%, rgba(93,64,36,0));
   border-radius:50%}
@@ -235,8 +241,9 @@ a{color:inherit;text-decoration:none}
     max-height:calc(45vh - 12px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
   #card .copy{grid-column:1 / -1}
   #card .rows{grid-column:1 / -1;margin-top:6px}
+  /* na vista aberta do celular o card mostra TODOS os dados (artesã,
+     técnica, categoria, setor, estoque), como no desktop */
   #card .r{font-size:12px;padding:5px 0}
-  #card .rk-categoria,#card .rk-setor{display:none}
   #card .price{margin-top:6px;font-size:36px}
   #card .price small{font-size:11px}
   #want{margin-top:6px;height:44px;font-size:13px;width:auto;padding:0 18px;justify-self:end}
@@ -351,6 +358,17 @@ var PHOTOS = {
   'EA-COU-400': 'assets/img/ea-cou-400.jpg', 'EA-COU-401': 'assets/img/ea-cou-401.jpg',
   'EA-MAD-500': 'assets/img/ea-mad-500.jpg', 'EA-TEC-600': 'assets/img/ea-tec-600.jpg',
   'EA-FIB-700': 'assets/img/ea-fib-700.jpg', 'EA-OUT-800': 'assets/img/ea-out-800.jpg'
+};
+/* recortes sem fundo (remoção de fundo no Canva, PNG com transparência,
+   aparados na peça): a peça fica direto sobre o palco creme / dentro do
+   arco, sem moldura. Os JPGs originais continuam intactos como fallback. */
+var PHOTOS_CUT = {
+  'EA-PAL-100': 'assets/img/ea-pal-100-cut.png', 'EA-PAL-101': 'assets/img/ea-pal-101-cut.png',
+  'EA-REN-200': 'assets/img/ea-ren-200-cut.png', 'EA-REN-201': 'assets/img/ea-ren-201-cut.png',
+  'EA-CER-300': 'assets/img/ea-cer-300-cut.png', 'EA-CER-301': 'assets/img/ea-cer-301-cut.png',
+  'EA-COU-400': 'assets/img/ea-cou-400-cut.png', 'EA-COU-401': 'assets/img/ea-cou-401-cut.png',
+  'EA-MAD-500': 'assets/img/ea-mad-500-cut.png', 'EA-TEC-600': 'assets/img/ea-tec-600-cut.png',
+  'EA-FIB-700': 'assets/img/ea-fib-700-cut.png', 'EA-OUT-800': 'assets/img/ea-out-800-cut.png'
 };
 var DEFAULT_SETTINGS = { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará' };
 
@@ -552,6 +570,47 @@ function buildSRList() {
 
 /* ---------------- fileira ---------------- */
 function photoOf(p) { return p.photo || PHOTOS[p.sku] || ''; }
+/* recorte sem fundo: só vale quando a peça usa a foto de demonstração —
+   foto enviada pelo lojista no admin não tem recorte e continua
+   emoldurada. Se o PNG faltar ou falhar ao carregar, volta a foto. */
+function cutOf(p) {
+  if (!p) return '';
+  if (p.photo && p.photo !== PHOTOS[p.sku]) return '';
+  return PHOTOS_CUT[p.sku] || '';
+}
+function displayPhotoOf(p) { return cutOf(p) || photoOf(p); }
+/* fallback do recorte (um só ouvinte, em captura, no #row): se o PNG
+   recortado faltar ou falhar (ainda não subido para o GitHub, por
+   exemplo), a peça volta para a foto original emoldurada, sem quebrar
+   a fileira nem a vista aberta. O erro de <img> não borbulha, mas a
+   fase de captura o alcança em todas as cópias da fileira — inclusive
+   nas recriadas pelos rebuilds, onde o ouvinte por imagem perdia a
+   corrida. O marcador data-fb evita trocar duas vezes. */
+rowEl.addEventListener('error', function (ev) {
+  var imEl = ev.target;
+  if (!imEl || imEl.tagName !== 'IMG' || imEl.dataset.fb) return;
+  var fr = imEl.closest ? imEl.closest('.frame') : null;
+  if (!fr || !fr.classList.contains('cut')) return;
+  var pieceEl = imEl.closest ? imEl.closest('.piece') : null;
+  var p = null;
+  if (pieceEl && pieceEl.dataset.sku) {
+    for (var i = 0; i < allPieces.length; i++) { if (allPieces[i].sku === pieceEl.dataset.sku) { p = allPieces[i]; break; } }
+  }
+  if (!p) return;
+  imEl.dataset.fb = '1';
+  fr.classList.remove('cut');
+  imEl.src = photoOf(p);
+  imEl.addEventListener('load', function onOrigLoad() {
+    imEl.removeEventListener('load', onOrigLoad);
+    if (state === 'row') { measureRow(); layoutRow(); }
+    else if (flyNode && flyNode.img === imEl && openPiece) {
+      var r = plinthRect(openPiece);
+      setNodeRect(flyNode, r);
+      positionShadow(r);
+      fitTitle();
+    }
+  });
+}, true);
 function buildRow() {
   rowEl.innerHTML = '';
   nodes = [];
@@ -566,8 +625,8 @@ function buildRow() {
       el.dataset.sku = p.sku;
       var st = stockOf(p);
       if (st.key === 'out') el.classList.add('soldout');
-      var src = photoOf(p);
-      el.innerHTML = '<div class="spin"><div class="frame">' +
+      var src = displayPhotoOf(p), cut = !!cutOf(p);
+      el.innerHTML = '<div class="spin"><div class="frame' + (cut ? ' cut' : '') + '">' +
         (src ? '<img src="' + esc(src) + '" alt="' + esc(p.name) + '" draggable="false">' : '<div class="nofoto">sem foto</div>') +
         '<div class="glow"></div></div></div>' +
         '<div class="cap"><span class="nm">' + esc(p.name) + '</span>' +
@@ -646,7 +705,7 @@ function roomMap() {
   var sc = Math.max(W / 1024, H / 688) * 1.05;
   var fx = mobile ? 0.61 : 0.5;
   var ox = (W - 1024 * sc) * fx;
-  var oy = (H - 688 * sc) * 0.5 - (mobile ? H * 0.06 : 0); /* no celular a sala sobe um pouco, para o vaso não colar na folha */
+  var oy = (H - 688 * sc) * 0.5 - (mobile ? H * 0.12 : 0); /* no celular a sala sobe mais, para o vaso maior não colar na folha do card */
   function R(x, y, w, h) { return { x: ox + x * sc, y: oy + y * sc, w: w * sc, h: h * sc }; }
   return {
     sc: sc, ox: ox, oy: oy,
@@ -662,7 +721,7 @@ function layoutRoom() {
   if (mobile) {
     /* no celular o arco é centralizado atrás do plinto, enquadrando o vaso,
        em vez de vazar pela borda esquerda como uma mancha */
-    var vaseH = 213 * m.sc * (FH / 377) * 1.25;
+    var vaseH = 213 * m.sc * (FH / 377) * 1.5;
     var aw = Math.min(W * 0.8, 340);
     var ah = vaseH + 130;
     arch.style.left = (m.plinthTop.x - aw / 2) + 'px';
@@ -683,12 +742,31 @@ function layoutRoom() {
 }
 function plinthRect(p) {
   var m = roomMap();
-  var h = 213 * m.sc * (FH / 377) * (mobile ? 1.25 : 1); /* vaso maior no celular */
+  /* peça maior na vista aberta: ×1,55 no desktop e ×1,5 no celular
+     (antes ×1 e ×1,25) — o recorte sem fundo aguenta crescer sem moldura */
+  var h = 213 * m.sc * (FH / 377) * (mobile ? 1.5 : 1.55);
   var aspect = 1;
   if (flyNode && flyNode.img && flyNode.img.naturalWidth) aspect = flyNode.img.naturalWidth / flyNode.img.naturalHeight;
   else if (p) { var im = null; nodes.forEach(function (nd) { if (!im && nd.p === p && nd.img) im = nd.img; }); if (im && im.naturalWidth) aspect = im.naturalWidth / im.naturalHeight; }
   var w = h * aspect;
-  return { x: m.plinthTop.x - w / 2, y: m.plinthTop.y - h, w: w, h: h, m: m };
+  /* peças largas (jangada, chapéu, bolsa de couro) não podem vazar da
+     tela nem entrar por baixo do card: limita a largura e recalcula a
+     altura pela proporção — a peça continua grande, mas inteira à vista */
+  var maxW;
+  if (mobile) maxW = W * 0.92;
+  else {
+    var ui = Math.max(0.72, Math.min(W / 1440, 1.1));
+    var cardLeft = W - 286 * ui; /* card: right 15 + largura 271 */
+    maxW = 2 * Math.min(m.plinthTop.x - 16, cardLeft - 16 - m.plinthTop.x);
+  }
+  if (w > maxW) { w = maxW; h = w / aspect; }
+  /* no celular o centro do plinto fica à direita do centro da tela: só
+     limitar a largura não basta — a peça larga ainda vazaria pela
+     direita. Desloca o retângulo para dentro da tela (a peça continua
+     sobre o plinto, que é largo) em vez de encolher mais */
+  var vx = m.plinthTop.x - w / 2;
+  if (mobile) vx = Math.max(8, Math.min(vx, W - 8 - w));
+  return { x: vx, y: m.plinthTop.y - h, w: w, h: h, m: m };
 }
 
 /* ---------------- medidas ---------------- */
@@ -1150,7 +1228,7 @@ function enter() {
 }
 function preloadImages() {
   var srcs = [];
-  viewPieces.forEach(function (p) { var s = photoOf(p); if (s) srcs.push(s); });
+  viewPieces.forEach(function (p) { var s = displayPhotoOf(p); if (s) srcs.push(s); });
   var done = 0;
   return new Promise(function (resolve) {
     if (!srcs.length) { resolve(); return; }

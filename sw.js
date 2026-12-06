@@ -24,19 +24,34 @@ var ASSETS = [
   './assets/img/ea-mad-500.jpg',
   './assets/img/ea-tec-600.jpg',
   './assets/img/ea-fib-700.jpg',
-  './assets/img/ea-out-800.jpg'
+  './assets/img/ea-out-800.jpg',
+  './assets/img/ea-pal-100-cut.png',
+  './assets/img/ea-pal-101-cut.png',
+  './assets/img/ea-ren-200-cut.png',
+  './assets/img/ea-ren-201-cut.png',
+  './assets/img/ea-cer-300-cut.png',
+  './assets/img/ea-cer-301-cut.png',
+  './assets/img/ea-cou-400-cut.png',
+  './assets/img/ea-cou-401-cut.png',
+  './assets/img/ea-mad-500-cut.png',
+  './assets/img/ea-tec-600-cut.png',
+  './assets/img/ea-fib-700-cut.png',
+  './assets/img/ea-out-800-cut.png'
 ];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
     /* Instalação tolerante: cada arquivo é guardado por conta própria.
        Se uma foto de demonstração ainda não existir, só ela fica de fora
-       — o resto do cache (e o offline) continua funcionando. */
+       — o resto do cache (e o offline) continua funcionando.
+       Não chama skipWaiting() aqui de propósito: quando já existe uma versão
+       aberta no balcão, o app mostra o aviso de nova versão e só atualiza
+       quando a pessoa tocar em "Atualizar agora" (mensagem 'skipWaiting'). */
     caches.open(CACHE).then(function (cache) {
       return Promise.all(ASSETS.map(function (url) {
         return cache.add(url).catch(function () { /* arquivo ausente: ignora */ });
       }));
-    }).then(function () { return self.skipWaiting(); })
+    })
   );
 });
 

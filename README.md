@@ -7,6 +7,14 @@ Aracati/CE), reconstruído como app estático e totalmente offline.
 > original. Os dados que vêm com ele são de **demonstração** e ficam só no
 > aparelho de quem usa. Não há servidor, conta em nuvem ou envio de dados.
 
+## O que mudou na v3.1.1 — Revisão e acabamento (2026-12-06)
+
+- **PWA e offline:** corrigido o fluxo de atualização do service worker (`sw.js` v5) para exibir o banner "Tem uma versão nova do app pronta" sem recarregar no meio do atendimento; indicador offline agora aparece também na barra superior no celular.
+- **Design artesanal e modo escuro acessível:** direção *Ateliê Editorial Aracati* com tipografia serifada de alto contraste, algarismos tabulares, herói do painel com selo de 100% repasse, faixa tecida com trama sutil, animações de estúdio (150–260 ms) e contraste WCAG AA (≥ 4,5:1) corrigido no modo escuro.
+- **Acessibilidade (WCAG 2.2 AA):** focus trap e restauração de foco em modais, gaveta mobile com fundo clicável e tecla `Esc`, um único `<h1>` por página, estados ARIA completos e erros de formulário ligados aos campos.
+- **Usabilidade no balcão:** busca e filtro por técnica em Artesãs, botões `−`/`+` (44 px) e barra rápida do carrinho no PDV, botão "Mostrar/Ocultar" nos campos de senha, QR Code centralizado com impressão das etiquetas filtradas, e exportação CSV também em Repasses.
+- **Segurança e backup:** validação mais rígida de fotos (bloqueia SVG em backups), sanitização completa de `popDone` e deduplicação no restore com prévia antes de confirmar, comparação de hash em tempo constante e checagem de sessão de 12 h ao voltar para a aba.
+
 ## O que mudou na v3.1 — Parte 2 (2026-12-06)
 
 - **Artesãs e artesãos:** tela própria (`#/artesaos`) para cadastrar, editar e excluir quem faz as peças. Excluir é só para admin e só quando a pessoa não tem peça nem venda.

@@ -33,7 +33,10 @@
       <label for="login-user">Usuário</label>
       <input id="login-user" name="user" type="text" autocomplete="username" required maxlength="60" placeholder="ex.: admin">
       <label for="login-pass">Senha</label>
-      <input id="login-pass" name="pass" type="password" autocomplete="current-password" required maxlength="128" placeholder="Sua senha">
+      <div class="pass-wrap">
+        <input id="login-pass" name="pass" type="password" autocomplete="current-password" required maxlength="128" placeholder="Sua senha">
+        <button type="button" class="btn btn-ghost pass-toggle" data-toggle-pass="login-pass" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button>
+      </div>
       <p id="login-error" class="error" role="alert" hidden></p>
       <p id="login-lock" class="error" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary btn-block" id="login-submit">Entrar</button>
@@ -46,30 +49,33 @@
 
 <!-- App -->
 <div id="app-view" class="app" hidden>
+  <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
   <aside class="sidebar" id="sidebar" aria-label="Menu principal">
     <div class="logo-block">
-      <div class="logo-mono">EA</div>
-      <h1>ESPAÇO ARACATI</h1>
+      <button type="button" id="btn-close-menu" class="btn btn-ghost sidebar-close" aria-label="Fechar menu"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <div class="logo-mono" aria-hidden="true">EA</div>
+      <div class="sidebar-brand">ESPAÇO ARACATI</div>
       <p class="tagline">CENTRO DE ARTESANATO · ARACATI/CE</p>
     </div>
     <div class="woven-strip" aria-hidden="true"></div>
-    <nav id="main-nav"></nav>
+    <nav id="main-nav" aria-label="Páginas do painel"></nav>
     <div class="sidebar-footer">
-      <button id="btn-install" class="btn btn-ghost" hidden>Instalar como app</button>
+      <button type="button" id="btn-install" class="btn btn-ghost btn-install" hidden>Instalar como app</button>
       <p class="offline-badge" id="offline-badge" aria-live="polite">Com internet · dados neste aparelho</p>
-      <p class="version">v3.1.0 · funciona sem internet</p>
+      <p class="version">v3.1.1 · funciona sem internet</p>
     </div>
   </aside>
   <div class="main">
     <header class="topbar">
-      <button id="btn-menu" class="btn btn-ghost menu-btn" aria-label="Abrir menu"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <button type="button" id="btn-menu" class="btn btn-ghost menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="sidebar"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="topbar-title">ESPAÇO ARACATI · GESTÃO</div>
       <div class="woven-strip top-strip" aria-hidden="true"></div>
       <div class="topbar-right">
-        <button id="btn-theme" class="btn btn-ghost theme-btn" data-theme-toggle aria-label="Mudar para modo escuro" title="Claro / escuro"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4 6.5 6.5 0 0 0 20 13.5Z"/></svg></button>
+        <span id="topbar-offline" class="topbar-offline" role="status" aria-live="polite" hidden>Offline</span>
+        <button type="button" id="btn-theme" class="btn btn-ghost theme-btn" data-theme-toggle aria-label="Mudar para modo escuro" title="Claro / escuro"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4 6.5 6.5 0 0 0 20 13.5Z"/></svg></button>
         <span id="date-chip" class="date-chip"></span>
         <span id="user-chip" class="user-chip"></span>
-        <button id="btn-logout" class="btn btn-ghost">Sair</button>
+        <button type="button" id="btn-logout" class="btn btn-ghost">Sair</button>
       </div>
     </header>
     <main id="view" class="view" tabindex="-1"></main>
@@ -84,20 +90,20 @@
     <a class="bottom-link" href="#/sales" data-route="/sales"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg></span><span>Vender</span></a>
     <a class="bottom-link" href="#/verificar" data-route="/verificar"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M4 12h16"/></svg></span><span>Verificar</span></a>
     <a class="bottom-link" href="#/inventory" data-route="/inventory"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-4 9 4v8l-9 4-9-4V8Z"/><path d="M3 8l9 4 9-4M12 12v8"/></svg></span><span>Estoque</span></a>
-    <button class="bottom-link" id="btn-bottom-menu" type="button"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><span>Menu</span></button>
+    <button class="bottom-link" id="btn-bottom-menu" type="button" aria-expanded="false" aria-controls="sidebar"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><span>Menu</span></button>
   </nav>
 </div>
 
 <!-- Banner de consentimento LGPD -->
-<div id="consent-banner" class="consent-banner" hidden>
+<div id="consent-banner" class="consent-banner" role="region" aria-label="Aviso de privacidade e LGPD" hidden>
   <p>Usamos apenas os dados que você cadastra neste aparelho, para gerir o estoque, as vendas e os repasses do coletivo. Nada é enviado a servidores. <a href="#/privacidade">Saiba mais</a>.</p>
-  <button id="btn-consent" class="btn btn-primary">Entendi, concordo</button>
+  <button type="button" id="btn-consent" class="btn btn-primary">Entendi, concordo</button>
 </div>
 
 <!-- Aviso de nova versão do app (service worker) -->
-<div id="update-banner" class="update-banner" hidden>
+<div id="update-banner" class="update-banner" role="region" aria-label="Atualização disponível" hidden>
   <p><strong>Tem uma versão nova do app pronta.</strong> Atualize para usar as novidades — seus dados não mudam.</p>
-  <p><button id="btn-update-app" class="btn btn-primary">Atualizar agora</button> <button id="btn-update-later" class="btn">Depois</button></p>
+  <p><button type="button" id="btn-update-app" class="btn btn-primary">Atualizar agora</button> <button type="button" id="btn-update-later" class="btn">Depois</button></p>
 </div>
 <!-- Folha de impressão térmica (só aparece ao imprimir) -->
 <div id="print-sheet" aria-hidden="true"></div>

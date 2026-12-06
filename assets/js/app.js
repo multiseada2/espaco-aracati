@@ -63,19 +63,19 @@ function icon(name) {
   if (!ICONS[name]) return '';
   return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
 }
-/* ---------------- fotos das peças (v3) ----------------
-   A foto fica no campo `photo` da peça: ou uma foto enviada (data URL,
-   comprimida no navegador) ou uma foto de demonstração que já vem com o
-   app (`assets/img/...`). Qualquer outro valor é ignorado e vira o
-   marcador "sem foto". O endereço da foto nunca vai para o HTML sem
-   passar por `esc()`. Se a imagem não carregar (arquivo ausente, por
-   exemplo), o marcador aparece no lugar — o ouvinte global abaixo cuida
-   disso, porque a CSP do app bloqueia o atributo `onerror` no HTML. */
+/* ---------------- fotos das peças (v3.1.1) ----------------
+   A foto fica no campo `photo` da peça: ou uma foto enviada (data URL
+   JPEG/PNG/WebP em base64, comprimida no navegador) ou uma foto de
+   demonstração que já vem com o app (`assets/img/...`). Qualquer outro
+   valor (como SVG ou javascript:) é ignorado e vira o marcador "sem foto".
+   O endereço da foto nunca vai para o HTML sem passar por `esc()`. */
 var PHOTO_PLACEHOLDER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.5 10a2 2 0 0 1-2 1.8h-9A2 2 0 0 1 5.5 19L4 9Z"/><path d="M8.5 9V7a4 4 0 0 1 7 0v2"/><path d="M4 13.5h16M8.5 9l1 11M15.5 9l-1 11"/></svg>';
+var PHOTO_DATA_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
+var PHOTO_ASSET_RE = /^assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i;
 function photoSrc(piece) {
   var v = piece && typeof piece.photo === 'string' ? piece.photo.trim() : '';
-  if (v.indexOf('data:image/') === 0) return v;
-  if (/^assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i.test(v)) return v;
+  if (PHOTO_DATA_RE.test(v)) return v;
+  if (PHOTO_ASSET_RE.test(v)) return v;
   return '';
 }
 function photoPlaceholderHTML(cls) {
@@ -85,7 +85,8 @@ function photoHTML(piece, cls) {
   var src = photoSrc(piece);
   var c = 'piece-photo' + (cls ? ' ' + cls : '');
   if (!src) return photoPlaceholderHTML(c);
-  return '<img class="' + esc(c) + '" src="' + esc(src) + '" alt="Foto de ' + esc(piece && piece.name ? piece.name : 'peça') + '" loading="lazy" decoding="async">';
+  var img = '<img class="' + esc(c) + '" src="' + esc(src) + '" alt="Foto de ' + esc(piece && piece.name ? piece.name : 'peça') + '" loading="lazy" decoding="async">';
+  return cls === 'photo-thumb' ? '<span class="photo-frame">' + img + '</span>' : img;
 }
 /* Se uma foto não carregar, troca pela marca "sem foto" sem quebrar a tela. */
 document.addEventListener('error', function (e) {
@@ -100,25 +101,34 @@ document.addEventListener('error', function (e) {
   }
 }, true);
 /* Reduz a foto para no máximo 800 px no lado maior e salva como JPEG
-   (qualidade 0,8), para a foto não pesar no banco de dados. Se não der
-   para reduzir (navegador antigo), usa a foto como ela veio. */
-function compressPhotoDataURL(dataUrl, done) {
+   (qualidade 0,8), para a foto não pesar no banco de dados. Se o arquivo
+   não for uma imagem legível, chama onError em vez de salvar dado quebrado. */
+function compressPhotoDataURL(dataUrl, done, onError) {
   try {
     var img = new Image();
     img.onload = function () {
       try {
         var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        if (!w || !h) { if (onError) onError(); return; }
         var scale = Math.min(1, 800 / Math.max(w, h));
         var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
         var canvas = document.createElement('canvas');
         canvas.width = cw; canvas.height = ch;
-        canvas.getContext('2d').drawImage(img, 0, 0, cw, ch);
-        done(canvas.toDataURL('image/jpeg', 0.8));
-      } catch (e) { done(dataUrl); }
+        var ctx = canvas.getContext('2d');
+        if (!ctx) { done(dataUrl, { width: w, height: h }); return; }
+        ctx.drawImage(img, 0, 0, cw, ch);
+        var out = canvas.toDataURL('image/jpeg', 0.8);
+        done(PHOTO_DATA_RE.test(out) ? out : dataUrl, { width: cw, height: ch });
+      } catch (e) { if (onError) onError(); else done(dataUrl, null); }
     };
-    img.onerror = function () { done(dataUrl); };
+    img.onerror = function () { if (onError) onError(); };
     img.src = dataUrl;
-  } catch (e) { done(dataUrl); }
+  } catch (e) { if (onError) onError(); }
+}
+function approxDataUrlKB(dataUrl) {
+  if (!dataUrl || dataUrl.indexOf('base64,') === -1) return 0;
+  var b64 = dataUrl.split('base64,')[1] || '';
+  return Math.max(1, Math.round((b64.length * 3 / 4) / 1024));
 }
 function brl(n) {
   return (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -173,10 +183,51 @@ function download(filename, text, mime) {
 }
 function csvEscape(v) {
   var s = String(v == null ? '' : v);
-  /* Injeção de fórmula em planilha: célula que começa com = + - @ (ou com
-     espaço/tab antes deles) pode virar fórmula ao abrir no Excel/Sheets. */
-  if (/^[\s]*[=+\-@]/.test(s)) s = "'" + s;
-  return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  /* Injeção de fórmula em planilha: célula que começa com = + - @ (mesmo com
+     espaço antes) ou com tab/quebra de linha pode virar fórmula no Excel/Sheets. */
+  if (/^[\s]*[=+\-@]|^[\t\r]/.test(s)) s = "'" + s;
+  return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function timingSafeEqual(a, b) {
+  var s1 = String(a || ''), s2 = String(b || '');
+  if (s1.length !== s2.length) return false;
+  var diff = 0;
+  for (var i = 0; i < s1.length; i++) diff |= s1.charCodeAt(i) ^ s2.charCodeAt(i);
+  return diff === 0;
+}
+function passFieldHTML(id, labelText, attrs) {
+  return '<label for="' + id + '">' + labelText + '</label><div class="pass-wrap">' +
+    '<input id="' + id + '" type="password" ' + (attrs || '') + '>' +
+    '<button type="button" class="btn btn-ghost pass-toggle" data-toggle-pass="' + id + '" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button></div>';
+}
+function clearFieldErrors(form) {
+  if (!form) return;
+  form.querySelectorAll('[aria-invalid]').forEach(function (el) {
+    el.removeAttribute('aria-invalid');
+    el.removeAttribute('aria-describedby');
+  });
+}
+function markFieldError(input, errEl, msg) {
+  if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+  if (input) {
+    input.setAttribute('aria-invalid', 'true');
+    if (errEl && errEl.id) input.setAttribute('aria-describedby', errEl.id);
+    input.focus();
+  }
+}
+/* Rateia o desconto da venda proporcionalmente entre os itens para que
+   os repasses das artesãs somem sempre 100% do valor efetivamente pago. */
+function saleArtisanTotals(sale) {
+  var out = {};
+  var items = (sale && sale.items) || [];
+  var sub = items.reduce(function (t, i) { return t + i.price * i.qty; }, 0);
+  var factor = (sub > 0 && sale.total >= 0) ? (sale.total / sub) : 1;
+  items.forEach(function (i) {
+    if (!out[i.artisanId]) out[i.artisanId] = { pieces: 0, total: 0 };
+    out[i.artisanId].pieces += i.qty;
+    out[i.artisanId].total += i.price * i.qty * factor;
+  });
+  return out;
 }
 
 /* ---------------- hash de senha (WebCrypto) ----------------
@@ -208,10 +259,10 @@ function makeSalt() {
 function verifyPassword(user, pass) {
   if (!user || !user.hash) return Promise.resolve(false);
   if (user.hashAlgo === 'pbkdf2') {
-    return hashPassword(pass, user.salt).then(function (h) { return h === user.hash; });
+    return hashPassword(pass, user.salt).then(function (h) { return timingSafeEqual(h, user.hash); });
   }
   return sha256Hex(user.salt + ':' + pass).then(function (h) {
-    if (h !== user.hash) return false;
+    if (!timingSafeEqual(h, user.hash)) return false;
     var salt = makeSalt();
     return hashPassword(pass, salt).then(function (h2) {
       user.salt = salt; user.hash = h2; user.hashAlgo = 'pbkdf2';
@@ -372,8 +423,22 @@ function idbClearAll() {
   var stores = ['pieces', 'artisans', 'sales', 'saleItems', 'users', 'cycles', 'popsChecklists', 'settings', 'orders'];
   return Promise.all(stores.map(idbClear));
 }
+/* Substitui o conteúdo de um store numa ÚNICA transação (limpa e grava
+   juntas): se a página recarregar no meio — ex.: o service worker assume
+   o controle e recarrega na primeira abertura — a transação é abortada e
+   o conteúdo antigo continua intacto, nunca fica um store vazio pela
+   metade. Antes eram duas transações (clear e depois put) e um reload
+   entre elas apagava o store (as 3 vendas de demonstração sumiam). */
 function idbReplace(store, records) {
-  return idbClear(store).then(function () { return idbPutAll(store, records); });
+  return new Promise(function (resolve, reject) {
+    var tx = idbDb.transaction(store, 'readwrite');
+    var os = tx.objectStore(store);
+    os.clear();
+    records.forEach(function (r) { os.put(r); });
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error || new Error('replace falhou: ' + store)); };
+    tx.onabort = function () { reject(tx.error || new Error('replace abortado: ' + store)); };
+  });
 }
 /* Grava ou atualiza UM registro só (sem apagar os outros do store).
    Usado para pedidos: a landing pode gravar um pedido enquanto o admin
@@ -702,40 +767,62 @@ function enhanceTables(root) {
   });
 }
 
+function setSidebarOpen(open) {
+  var sb = $('#sidebar');
+  var bd = $('#sidebar-backdrop');
+  if (!sb) return;
+  sb.classList.toggle('open', !!open);
+  if (bd) bd.hidden = !open;
+  ['#btn-menu', '#btn-bottom-menu'].forEach(function (sel) {
+    var b = $(sel);
+    if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+}
+
 function renderNav() {
   var nav = $('#main-nav');
+  var route = currentRoute();
   var pendingOrders = (db && db.orders ? db.orders : []).filter(function (o) { return o.status === 'pendente'; }).length;
   nav.innerHTML = NAV.map(function (g) {
     return '<div class="nav-group">' + esc(g.group) + '</div>' + g.items.map(function (it) {
-      var active = ('#' + currentRoute()) === it.hash ? ' active' : '';
+      var active = ('#' + route) === it.hash ? ' active' : '';
       var badge = '';
       if (it.badge === 'orders' && pendingOrders > 0) badge = ' <span class="nav-badge" aria-label="' + pendingOrders + ' pedidos pendentes">' + pendingOrders + '</span>';
       return '<a class="nav-link' + active + '" href="' + it.hash + '"' + (active ? ' aria-current="page"' : '') + '>' + icon(it.icon) + esc(it.label) + badge + '</a>';
     }).join('');
   }).join('');
   document.querySelectorAll('#bottom-nav .bottom-link[data-route]').forEach(function (a) {
-    a.classList.toggle('active', a.dataset.route === currentRoute());
+    var isActive = a.dataset.route === route;
+    a.classList.toggle('active', isActive);
+    if (isActive) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   });
 }
 
 function showApp() {
   var user = currentUser();
+  if (!user) { showLogin(); return; }
   $('#login-view').hidden = true;
   $('#app-view').hidden = false;
-  $('#user-chip').textContent = user ? user.username + ' · ' + user.role : '';
+  $('#user-chip').textContent = user.username + ' · ' + user.role;
   var d = new Date();
   $('#date-chip').textContent = d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
   renderNav();
   render();
-  if (user && user.mustChange) showMustChangeModal();
+  if (user.mustChange) showMustChangeModal();
 }
 function showLogin(msg) {
   clearSession();
+  closeModal();
+  setSidebarOpen(false);
   $('#app-view').hidden = true;
   $('#login-view').hidden = false;
-  if (msg) { var e = $('#login-error'); e.textContent = msg; e.hidden = false; }
+  var errEl = $('#login-error');
+  if (msg) { errEl.textContent = msg; errEl.hidden = false; } else { errEl.hidden = true; }
 }
 function render() {
+  var user = currentUser();
+  if (!user) { showLogin('Sua sessão expirou depois de 12 horas. Entre de novo para continuar.'); return; }
   renderNav();
   var view = $('#view');
   var fn = ROUTES[currentRoute()] || renderDashboard;
@@ -744,61 +831,116 @@ function render() {
   var help = HELP[currentRoute()];
   if (help) view.insertAdjacentHTML('afterbegin', helpBox(help));
   enhanceTables(view);
-  $('#sidebar').classList.remove('open');
+  setSidebarOpen(false);
   window.scrollTo(0, 0);
   /* Animação de entrada da tela (respeita quem prefere sem animação). */
   view.classList.remove('view-enter');
   void view.offsetWidth;
   view.classList.add('view-enter');
+  if (user.mustChange && !$('#mc-form')) showMustChangeModal();
 }
 
-/* ---------------- modal genérico ---------------- */
+/* ---------------- modal genérico (foco preso e restaurado, WCAG) ---------------- */
+var modalLastFocused = null;
+function modalFocusables(modal) {
+  return Array.from(modal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')).filter(function (el) {
+    return !el.hidden && !el.closest('[hidden]') && el.offsetParent !== null;
+  });
+}
 function openModal(html, opts) {
   var root = $('#modal-root');
-  root.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><div class="modal" role="dialog" aria-modal="true">' + html + '</div></div>';
+  if (!root.innerHTML && document.activeElement && document.activeElement !== document.body) {
+    modalLastFocused = document.activeElement;
+  }
+  root.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><div class="modal" role="dialog" aria-modal="true" tabindex="-1">' + html + '</div></div>';
   var dismissable = !opts || opts.dismissable !== false;
   root.dataset.dismissable = dismissable ? '1' : '0';
+  document.body.classList.add('modal-open');
   if (dismissable) {
     $('#modal-backdrop').addEventListener('click', function (ev) { if (ev.target.id === 'modal-backdrop') closeModal(); });
   }
-  /* Foco vai para dentro da janela (teclado e leitor de tela) e Esc fecha,
-     exceto na troca obrigatória de senha, que só libera depois da troca. */
   var modal = root.querySelector('.modal');
-  var focusable = modal.querySelector('input, select, textarea, button:not([disabled])');
-  if (focusable) focusable.focus();
+  var title = modal.querySelector('h2');
+  if (title) {
+    if (!title.id) title.id = 'modal-title';
+    modal.setAttribute('aria-labelledby', title.id);
+  }
+  var items = modalFocusables(modal);
+  if (items.length) items[0].focus();
+  else modal.focus();
   return root;
 }
 document.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape' && $('#modal-root').innerHTML && $('#modal-root').dataset.dismissable === '1') closeModal();
+  var root = $('#modal-root');
+  if (root && root.innerHTML) {
+    if (e.key === 'Escape' && root.dataset.dismissable === '1') {
+      e.preventDefault();
+      closeModal();
+      return;
+    }
+    if (e.key === 'Tab') {
+      var modal = root.querySelector('.modal');
+      if (!modal) return;
+      var items = modalFocusables(modal);
+      if (!items.length) { e.preventDefault(); modal.focus(); return; }
+      var first = items[0], last = items[items.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === modal)) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault(); first.focus();
+      }
+    }
+    return;
+  }
+  if (e.key === 'Escape' && $('#sidebar') && $('#sidebar').classList.contains('open')) {
+    setSidebarOpen(false);
+    var mBtn = $('#btn-menu');
+    if (mBtn && mBtn.offsetParent !== null) mBtn.focus();
+  }
 });
-function closeModal() { $('#modal-root').innerHTML = ''; }
+function closeModal() {
+  var root = $('#modal-root');
+  if (root) root.innerHTML = '';
+  document.body.classList.remove('modal-open');
+  if (modalLastFocused && document.contains(modalLastFocused)) {
+    try { modalLastFocused.focus(); } catch (e) {}
+  }
+  modalLastFocused = null;
+}
 
-/* Troca obrigatória da senha de exemplo: enquanto a senha for a de
-   demonstração, o app só libera o uso depois da troca (ou de sair).
-   A janela não fecha tocando fora dela. */
+/* Troca obrigatória da senha de exemplo ou temporária: enquanto mustChange
+   estiver ativo, o app só libera o uso depois da troca (ou de sair). */
 function showMustChangeModal() {
   if ($('#mc-form')) return;
   var user = currentUser();
   if (!user) return;
-  openModal('<h2>Troque a senha de exemplo</h2>' +
-    '<p>Você entrou com a senha de exemplo (<strong>' + esc(user.username === 'admin' ? 'admin123' : 'operador123') + '</strong>). Ela é pública — qualquer pessoa que conhece o app pode entrar com ela. Crie uma senha só sua para continuar.</p>' +
-    '<form id="mc-form"><label for="mc-current">Senha atual (a de exemplo)</label><input id="mc-current" type="password" required maxlength="128" autocomplete="current-password">' +
-    '<label for="mc-new">Nova senha (mín. 8 caracteres)</label><input id="mc-new" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
-    '<label for="mc-confirm">Repita a nova senha</label><input id="mc-confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+  var isDemo = user.username === 'admin' || user.username === 'operador';
+  var intro = isDemo
+    ? 'Você entrou com uma senha de exemplo ou temporária. Crie agora uma senha só sua (no mínimo 8 letras ou números) para proteger este aparelho.'
+    : 'A administração criou uma senha temporária para <strong>' + esc(user.username) + '</strong>. Crie agora uma senha só sua para continuar.';
+  openModal('<h2>Crie sua nova senha</h2>' +
+    '<p>' + intro + '</p>' +
+    '<form id="mc-form">' +
+    passFieldHTML('mc-current', 'Senha atual', 'required maxlength="128" autocomplete="current-password"') +
+    passFieldHTML('mc-new', 'Nova senha (mín. 8 caracteres)', 'required minlength="8" maxlength="128" autocomplete="new-password"') +
+    passFieldHTML('mc-confirm', 'Repita a nova senha', 'required minlength="8" maxlength="128" autocomplete="new-password"') +
     '<p id="mc-error" class="error" role="alert" hidden></p>' +
     '<div class="modal-actions"><button type="button" class="btn" id="mc-exit">Sair</button><button type="submit" class="btn btn-primary">Trocar senha e continuar</button></div></form>', { dismissable: false });
   $('#mc-exit').addEventListener('click', function () { closeModal(); clearSession(); showLogin(); });
   $('#mc-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    var cur = $('#mc-current').value, nw = $('#mc-new').value, cf = $('#mc-confirm').value;
+    var form = e.target;
+    clearFieldErrors(form);
+    var curEl = $('#mc-current'), nwEl = $('#mc-new'), cfEl = $('#mc-confirm');
+    var cur = curEl.value, nw = nwEl.value, cf = cfEl.value;
     var errEl = $('#mc-error');
     errEl.hidden = true;
-    if (nw.length < 8) { errEl.textContent = 'A nova senha precisa ter 8 letras ou números, no mínimo.'; errEl.hidden = false; return; }
-    if (nw !== cf) { errEl.textContent = 'As duas senhas novas não são iguais. Digite de novo.'; errEl.hidden = false; return; }
-    if (nw === cur) { errEl.textContent = 'A nova senha precisa ser diferente da atual.'; errEl.hidden = false; return; }
+    if (nw.length < 8) { markFieldError(nwEl, errEl, 'A nova senha precisa ter 8 letras ou números, no mínimo.'); return; }
+    if (nw !== cf) { markFieldError(cfEl, errEl, 'As duas senhas novas não são iguais. Digite de novo.'); return; }
+    if (nw === cur) { markFieldError(nwEl, errEl, 'A nova senha precisa ser diferente da atual.'); return; }
     var u = db.users.find(function (x) { return x.username === user.username; });
     verifyPassword(u, cur).then(function (ok) {
-      if (!ok) { errEl.textContent = 'A senha atual não confere. Digite de novo com calma.'; errEl.hidden = false; return; }
+      if (!ok) { markFieldError(curEl, errEl, 'A senha atual não confere. Digite de novo com calma.'); return; }
       var salt = makeSalt();
       return hashPassword(nw, salt).then(function (h2) {
         u.salt = salt; u.hash = h2; u.hashAlgo = 'pbkdf2'; u.mustChange = false;
@@ -808,7 +950,7 @@ function showMustChangeModal() {
   });
 }
 function confirmModal(title, text, onYes) {
-  openModal('<h2>' + esc(title) + '</h2><p>' + esc(text) + '</p><div class="modal-actions"><button class="btn" id="cf-no">Cancelar</button><button class="btn btn-danger" id="cf-yes">Confirmar</button></div>');
+  openModal('<h2>' + esc(title) + '</h2><p>' + esc(text) + '</p><div class="modal-actions"><button type="button" class="btn" id="cf-no">Cancelar</button><button type="button" class="btn btn-danger" id="cf-yes">Confirmar</button></div>');
   $('#cf-no').addEventListener('click', closeModal);
   $('#cf-yes').addEventListener('click', function () { closeModal(); onYes(); });
 }
@@ -845,7 +987,7 @@ function backupReminderHTML() {
   var last = lastBackupDate();
   var txt = last ? 'A última cópia de segurança foi em ' + fmtDate(last) + ' — já faz ' + daysSinceBackup() + ' dias.' : 'Você ainda não fez uma cópia de segurança dos dados.';
   return '<section class="card backup-reminder" id="backup-reminder" aria-label="Lembrete de cópia de segurança"><h2>Faça uma cópia de segurança</h2><p>' + esc(txt) + ' Se este aparelho quebrar, a cópia é o jeito de recuperar peças, vendas e repasses.</p>' +
-    '<p><button class="btn btn-primary" id="btn-backup-now">Fazer cópia agora</button> <button class="btn" id="btn-backup-later">Lembrar depois</button></p></section>';
+    '<p><button type="button" class="btn btn-primary" id="btn-backup-now">' + icon('download') + ' Fazer cópia agora</button> <button type="button" class="btn" id="btn-backup-later">Lembrar depois</button></p></section>';
 }
 function bindBackupReminder() {
   var now = $('#btn-backup-now');
@@ -869,17 +1011,19 @@ function renderDashboard(view) {
   var activeCycle = db.cycles.find(function (c) { return c.status === 'ativo'; });
   var monthSales = db.sales.filter(function (s) { return s.date.slice(0, 7) === ym; });
   var monthTotal = monthSales.reduce(function (t, s) { return t + s.total; }, 0);
+  var totalUnits = db.pieces.reduce(function (t, p) { return t + p.qty; }, 0);
 
   view.innerHTML =
     backupReminderHTML() +
-    '<header class="hero"><p class="page-kicker">Centro de Artesanato · Aracati/CE</p>' +
+    '<header class="hero"><div><p class="page-kicker">Centro de Artesanato · Aracati/CE</p>' +
     '<h1>Painel Geral</h1><p class="hero-sub">Boa gestão, bom artesanato. Tudo da loja em um só lugar.</p>' +
-    '<p class="hero-actions"><a class="btn btn-primary" href="#/sales">Vender</a> <a class="btn" href="#/inventory">Cadastrar peça</a> <a class="btn" href="#/verificar">Verificar código</a></p></header>' +
+    '<p class="hero-actions"><a class="btn btn-primary" href="#/sales">' + icon('bag') + ' Vender</a> <a class="btn" href="#/inventory">' + icon('plus') + ' Cadastrar peça</a> <a class="btn" href="#/verificar">' + icon('scan') + ' Verificar código</a></p></div>' +
+    '<aside class="hero-stamp" aria-label="Resumo do coletivo"><div class="hero-stamp-label">Repasse coletivo</div><div class="hero-stamp-num">100% artesanal</div><p class="hero-stamp-sub">' + db.artisans.length + ' artesãs(os) · ' + totalUnits + ' un. em estoque</p></aside></header>' +
     '<div class="kpi-grid">' +
-    kpi('Valor em estoque', brl(stockValue()), db.pieces.length + ' tipos de peça cadastrados') +
-    kpi('Vendas do mês', brl(monthTotal), monthSales.length + ' vendas no mês') +
+    kpi('Valor em estoque', brl(stockValue()), db.pieces.length + (db.pieces.length === 1 ? ' tipo de peça cadastrado' : ' tipos de peça cadastrados')) +
+    kpi('Vendas do mês', brl(monthTotal), monthSales.length + (monthSales.length === 1 ? ' venda no mês' : ' vendas no mês')) +
     kpi('Repasses do mês', brl(monthTotal), '100% para as artesãs') +
-    kpi('Repasses do dia', brl(dayTotal), todays.length + ' vendas hoje') +
+    kpi('Repasses do dia', brl(dayTotal), todays.length + (todays.length === 1 ? ' venda hoje' : ' vendas hoje')) +
     '</div>' +
     '<div class="card-grid">' +
     '<section class="card"><h2>Como está a loja hoje</h2>' +
@@ -955,12 +1099,12 @@ function renderVerificar(view) {
     '<h1>Verificar código da peça</h1><p class="muted">Confira a peça antes de vender.</p>' +
     '<div class="card"><div class="toolbar">' +
       '<div class="field"><label for="sku-input">Código da peça</label><input id="sku-input" placeholder="Digite ou cole o código (ex.: EA-PAL-100)" maxlength="30" autocomplete="off"></div>' +
-      '<div class="actions"><button class="btn btn-primary" id="btn-verify">Verificar peça</button>' +
-      '<button class="btn" id="btn-scan">Ler com a câmera</button>' +
-      '<button class="btn" id="btn-paste">Colar código copiado</button></div>' +
+      '<div class="actions"><button type="button" class="btn btn-primary" id="btn-verify">Verificar peça</button>' +
+      '<button type="button" class="btn" id="btn-scan">' + icon('scan') + ' Ler com a câmera</button>' +
+      '<button type="button" class="btn" id="btn-paste">Colar código copiado</button></div>' +
     '</div>' +
-    '<p class="muted">Exemplos: ' + ['EA-PAL-100', 'EA-REN-200', 'EA-CER-300', 'EA-COU-400'].map(function (s) { return '<button class="btn btn-sm sku-example" data-sku="' + s + '">' + s + '</button>'; }).join(' ') + '</p>' +
-    '<div id="scan-area"></div><div id="verify-result"></div></div>';
+    '<p class="muted">Exemplos: ' + ['EA-PAL-100', 'EA-REN-200', 'EA-CER-300', 'EA-COU-400'].map(function (s) { return '<button type="button" class="btn btn-sm sku-example" data-sku="' + s + '">' + s + '</button>'; }).join(' ') + '</p>' +
+    '<div id="scan-area"></div><div id="verify-result" aria-live="polite"></div></div>';
 
   function doVerify(code) {
     var p = pieceBySKU(code);
@@ -1007,6 +1151,15 @@ function renderVerificar(view) {
 }
 
 /* ---------------- 3. Vendas e Repasses do Dia ---------------- */
+function exportPayoutsCSV(byArtisan, filename) {
+  var header = ['Artesã(o)', 'Peças vendidas', 'Repasse (100%)'];
+  var lines = [header.map(csvEscape).join(';')];
+  Object.keys(byArtisan).forEach(function (id) {
+    lines.push([artisanName(id), byArtisan[id].pieces, byArtisan[id].total.toFixed(2).replace('.', ',')].map(csvEscape).join(';'));
+  });
+  download(filename, '\uFEFF' + lines.join('\n'), 'text/csv;charset=utf-8');
+  toast('Planilha de repasses baixada.');
+}
 function renderRepassesDia(view) {
   var date = (location.hash.split('date=')[1] || todayISO()).slice(0, 10);
   var todays = salesOn(date);
@@ -1017,7 +1170,7 @@ function renderRepassesDia(view) {
       '<div class="field"><label for="day-date">Dia</label><input id="day-date" type="date" value="' + esc(date) + '"></div>' +
       '<div class="field"><label for="day-artisan">Vendas por artesã(o)</label><select id="day-artisan"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="day-pay">Pagamento</label><select id="day-pay"><option value="">Todas as formas</option>' + PAYMENTS.map(function (p) { return '<option>' + p + '</option>'; }).join('') + '</select></div>' +
-      '<div class="actions"><button class="btn" id="day-clear">Limpar filtros</button></div>' +
+      '<div class="actions"><button type="button" class="btn" id="day-clear">Limpar filtros</button><button type="button" class="btn" id="day-csv">' + icon('download') + ' Baixar planilha</button></div>' +
     '</div>' +
     '<div class="kpi-grid">' +
     kpi('Vendas', String(todays.length), 'neste dia') +
@@ -1027,6 +1180,7 @@ function renderRepassesDia(view) {
     '</div>' +
     '<div id="day-body"></div></div>';
 
+  var lastByArtisan = {};
   function draw() {
     var art = $('#day-artisan').value, pay = $('#day-pay').value;
     var list = todays.filter(function (s) {
@@ -1036,23 +1190,43 @@ function renderRepassesDia(view) {
     });
     var byPay = {};
     PAYMENTS.forEach(function (p) { byPay[p] = { n: 0, total: 0 }; });
-    list.forEach(function (s) { byPay[s.payment].n += 1; byPay[s.payment].total += s.total; });
+    list.forEach(function (s) {
+      if (!byPay[s.payment]) byPay[s.payment] = { n: 0, total: 0 };
+      byPay[s.payment].n += 1; byPay[s.payment].total += s.total;
+    });
     var byArtisan = {};
-    list.forEach(function (s) { s.items.forEach(function (i) { byArtisan[i.artisanId] = (byArtisan[i.artisanId] || 0) + i.price * i.qty; }); });
-    $('#day-body').innerHTML =
+    list.forEach(function (s) {
+      var perArt = saleArtisanTotals(s);
+      Object.keys(perArt).forEach(function (id) {
+        if (art && id !== art) return;
+        if (!byArtisan[id]) byArtisan[id] = { pieces: 0, total: 0 };
+        byArtisan[id].pieces += perArt[id].pieces;
+        byArtisan[id].total += perArt[id].total;
+      });
+    });
+    lastByArtisan = byArtisan;
+    var body = $('#day-body');
+    body.innerHTML =
       '<h2>Como pagaram</h2><table><thead><tr><th>Forma</th><th>Vendas</th><th>Total</th></tr></thead><tbody>' +
       PAYMENTS.map(function (p) { return '<tr><td>' + p + '</td><td>' + byPay[p].n + '</td><td>' + brl(byPay[p].total) + '</td></tr>'; }).join('') + '</tbody></table>' +
       '<h2>Quanto cada artesã recebe</h2>' +
-      (Object.keys(byArtisan).length ? '<table><thead><tr><th>Artesã(o)</th><th>Repasse</th></tr></thead><tbody>' + Object.keys(byArtisan).map(function (id) { return '<tr><td>' + esc(artisanName(id)) + '</td><td>' + brl(byArtisan[id]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="empty">Nenhum repasse neste dia.</p>') +
+      (Object.keys(byArtisan).length ? '<table><thead><tr><th>Artesã(o)</th><th>Peças</th><th>Repasse (100%)</th></tr></thead><tbody>' + Object.keys(byArtisan).map(function (id) { return '<tr><td>' + esc(artisanName(id)) + '</td><td>' + byArtisan[id].pieces + '</td><td><strong>' + brl(byArtisan[id].total) + '</strong></td></tr>'; }).join('') + '</tbody></table>' : '<p class="empty">Nenhum repasse neste dia.</p>') +
       '<h2>Vendas do dia</h2>' +
       (list.length ? '<table><thead><tr><th>Hora</th><th>Itens</th><th>Pagamento</th><th>Operador</th><th>Total</th></tr></thead><tbody>' + list.map(function (s) {
         return '<tr><td>' + esc(s.time) + '</td><td>' + s.items.map(function (i) { return esc(i.qty) + '× ' + esc(i.name) + ' (' + esc(i.sku) + ')'; }).join('<br>') + '</td><td>' + esc(s.payment) + '</td><td>' + esc(s.operator) + '</td><td>' + brl(s.total) + '</td></tr>';
-      }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma venda registrada neste dia.</p><p><a class="btn btn-primary" href="#/sales">Registrar primeira venda</a></p>');
+      }).join('') + '</tbody></table>' : '<div class="empty-state"><p>' + (todays.length ? 'Nenhuma venda com estes filtros.' : 'Nenhuma venda registrada neste dia.') + '</p>' + (todays.length ? '<button type="button" class="btn" id="day-empty-clear">Limpar filtros</button>' : '<a class="btn btn-primary" href="#/sales">Registrar primeira venda</a>') + '</div>');
+    enhanceTables(body);
+    var ec = $('#day-empty-clear');
+    if (ec) ec.addEventListener('click', function () { $('#day-artisan').value = ''; $('#day-pay').value = ''; draw(); });
   }
   $('#day-date').addEventListener('change', function (e) { go('#/repasses-do-dia?date=' + e.target.value); });
   $('#day-artisan').addEventListener('change', draw);
   $('#day-pay').addEventListener('change', draw);
   $('#day-clear').addEventListener('click', function () { $('#day-artisan').value = ''; $('#day-pay').value = ''; draw(); });
+  $('#day-csv').addEventListener('click', function () {
+    if (!Object.keys(lastByArtisan).length) { toast('Nenhum repasse neste filtro para baixar.'); return; }
+    exportPayoutsCSV(lastByArtisan, 'repasses-dia-' + date + '.csv');
+  });
   draw();
 }
 
@@ -1063,13 +1237,14 @@ var cartDiscount = 0;
 function renderSales(view) {
   view.innerHTML =
     '<h1>Vender</h1><p class="muted">Escolha as peças e finalize a venda.</p>' +
-    '<ol class="steps" id="pdv-steps"><li data-s="1" class="active">1. Escolha as peças</li><li data-s="2">2. Confira o carrinho</li><li data-s="3">3. Pagamento e finalizar</li></ol>' +
+    '<ol class="steps" id="pdv-steps"><li data-s="1" class="active" aria-current="step">1. Escolha as peças</li><li data-s="2">2. Confira o carrinho</li><li data-s="3">3. Pagamento e finalizar</li></ol>' +
     '<div class="card"><div class="toolbar">' +
       '<div class="field"><label for="pdv-search">Buscar por código, nome ou artesã</label><input id="pdv-search" placeholder="Buscar…" autocomplete="off"></div>' +
       '<div class="field"><label for="pdv-cat">Categoria</label><select id="pdv-cat"><option value="">Todas as categorias</option>' + CATEGORIES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="pdv-art">Artesã(o)</label><select id="pdv-art"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
     '</div>' +
-    '<div class="tabs"><button class="tab active" id="tab-ready">Prontas para venda</button><button class="tab" id="tab-cart">Carrinho (<span id="cart-count">0</span>)</button></div>' +
+    '<div class="tabs" role="tablist" aria-label="Etapas da venda"><button type="button" class="tab active" role="tab" aria-selected="true" id="tab-ready">Prontas para venda</button><button type="button" class="tab" role="tab" aria-selected="false" id="tab-cart">Carrinho (<span id="cart-count">0</span>)</button></div>' +
+    '<div id="pdv-cart-bar"></div>' +
     '<div id="pdv-list"></div>' +
     '<div id="pdv-cart" hidden></div></div>';
 
@@ -1087,6 +1262,18 @@ function renderSales(view) {
       return true;
     });
   }
+  function openCartTab() {
+    $('#pdv-list').hidden = true; $('#pdv-cart').hidden = false;
+    $('#tab-cart').classList.add('active'); $('#tab-cart').setAttribute('aria-selected', 'true');
+    $('#tab-ready').classList.remove('active'); $('#tab-ready').setAttribute('aria-selected', 'false');
+    drawCart(); updatePdvSteps();
+  }
+  function openReadyTab() {
+    $('#pdv-list').hidden = false; $('#pdv-cart').hidden = true;
+    $('#tab-ready').classList.add('active'); $('#tab-ready').setAttribute('aria-selected', 'true');
+    $('#tab-cart').classList.remove('active'); $('#tab-cart').setAttribute('aria-selected', 'false');
+    drawCartBar(); updatePdvSteps();
+  }
   function updatePdvSteps() {
     var steps = document.querySelectorAll('#pdv-steps li');
     if (!steps.length) return;
@@ -1096,42 +1283,87 @@ function renderSales(view) {
       var s = Number(li.dataset.s);
       li.classList.toggle('active', s === active);
       li.classList.toggle('done', s < active);
+      if (s === active) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
     });
+  }
+  function drawCartBar() {
+    var bar = $('#pdv-cart-bar');
+    if (!bar) return;
+    var count = cart.reduce(function (t, i) { return t + i.qty; }, 0);
+    if (!count || !$('#pdv-cart').hidden) { bar.innerHTML = ''; return; }
+    bar.innerHTML = '<div class="cart-bar" role="status"><span><strong>' + count + ' ' + (count === 1 ? 'peça' : 'peças') + ' no carrinho</strong> · Subtotal: ' + brl(cartTotal()) + '</span>' +
+      '<button type="button" class="btn btn-primary btn-sm" id="btn-go-cart">Ir para o carrinho ' + icon('chevRight') + '</button></div>';
+    var g = $('#btn-go-cart');
+    if (g) g.addEventListener('click', openCartTab);
   }
   function drawList() {
     var list = available();
-    $('#pdv-list').innerHTML = list.length
-      ? '<table><thead><tr><th>Foto</th><th>Peça</th><th>Artesã(o)</th><th>Preço</th><th>Estoque</th><th></th></tr></thead><tbody>' + list.map(function (p) {
-          return '<tr><td>' + photoHTML(p, 'photo-thumb') + '</td><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + brl(p.price) + '</td><td>' + p.qty + ' un.</td><td><button class="btn btn-sm btn-primary" data-add="' + esc(p.sku) + '">' + icon('plus') + ' Colocar no carrinho</button></td></tr>';
+    var hasFilter = !!($('#pdv-search').value || $('#pdv-cat').value || $('#pdv-art').value);
+    var box = $('#pdv-list');
+    box.innerHTML = list.length
+      ? '<table><thead><tr><th>Foto</th><th>Peça</th><th>Artesã(o)</th><th>Preço</th><th>Estoque</th><th>Ações</th></tr></thead><tbody>' + list.map(function (p) {
+          return '<tr><td>' + photoHTML(p, 'photo-thumb') + '</td><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + brl(p.price) + '</td><td>' + p.qty + ' un.</td><td><button type="button" class="btn btn-sm btn-primary" data-add="' + esc(p.sku) + '">' + icon('plus') + ' Colocar no carrinho</button></td></tr>';
         }).join('') + '</tbody></table>'
-      : '<p class="empty">Nenhuma peça encontrada. Tente outra busca.</p>';
-    view.querySelectorAll('[data-add]').forEach(function (b) { b.addEventListener('click', function () { addToCart(b.dataset.add, 1); }); });
+      : '<div class="empty-state"><p>' + (hasFilter ? 'Nenhuma peça encontrada com estes filtros.' : 'Nenhuma peça com estoque disponível para venda.') + '</p>' +
+        (hasFilter ? '<button type="button" class="btn" id="pdv-empty-clear">Limpar filtros</button>' : '<a class="btn btn-primary" href="#/inventory">Ir para o catálogo</a>') + '</div>';
+    enhanceTables(box);
+    box.querySelectorAll('[data-add]').forEach(function (b) { b.addEventListener('click', function () { addToCart(b.dataset.add, 1); }); });
+    var ec = $('#pdv-empty-clear');
+    if (ec) ec.addEventListener('click', function () { $('#pdv-search').value = ''; $('#pdv-cat').value = ''; $('#pdv-art').value = ''; drawList(); });
+    drawCartBar();
     updatePdvSteps();
   }
   function cartTotal() { return cart.reduce(function (t, i) { return t + i.price * i.qty; }, 0); }
   function drawCart() {
     $('#cart-count').textContent = cart.reduce(function (t, i) { return t + i.qty; }, 0);
     var sub = cartTotal();
+    if (cartDiscount > sub) cartDiscount = sub;
     var total = Math.max(0, sub - cartDiscount);
     var user = currentUser();
-    $('#pdv-cart').innerHTML =
-      (cart.length ? '<table><thead><tr><th>Item</th><th>Preço</th><th>Qtd.</th><th>Subtotal</th><th></th></tr></thead><tbody>' + cart.map(function (i, idx) {
-        return '<tr><td>' + photoHTML(pieceBySKU(i.sku) || { photo: '' }, 'photo-thumb') + esc(i.name) + '<br><span class="muted">' + esc(i.sku) + '</span></td><td>' + brl(i.price) + '</td><td>' + i.qty + '</td><td>' + brl(i.price * i.qty) + '</td><td><button class="btn btn-sm" data-del="' + idx + '">Tirar</button></td></tr>';
-      }).join('') + '</tbody></table>' : '<p class="empty">Carrinho vazio.</p>') +
-      '<h2>Pagamento</h2><div class="pay-grid">' + PAYMENTS.map(function (p) {
-        return '<button class="pay-card' + (cartPayment === p ? ' selected' : '') + '" data-pay="' + p + '">' + p + '</button>';
+    var box = $('#pdv-cart');
+    box.innerHTML =
+      (cart.length ? '<table><thead><tr><th>Item</th><th>Preço</th><th>Quantidade</th><th>Subtotal</th><th>Ações</th></tr></thead><tbody>' + cart.map(function (i, idx) {
+        var piece = pieceBySKU(i.sku);
+        var maxQty = piece ? piece.qty : i.qty;
+        return '<tr><td>' + photoHTML(piece || { photo: '' }, 'photo-thumb') + '<div><strong>' + esc(i.name) + '</strong><br><span class="muted">' + esc(i.sku) + '</span></div></td><td>' + brl(i.price) + '</td>' +
+          '<td><div class="qty-stepper"><button type="button" class="btn btn-qty" data-dec="' + idx + '" aria-label="Diminuir quantidade de ' + esc(i.name) + '">−</button><span class="qty-num">' + i.qty + '</span><button type="button" class="btn btn-qty" data-inc="' + idx + '" aria-label="Aumentar quantidade de ' + esc(i.name) + '"' + (i.qty >= maxQty ? ' disabled' : '') + '>+</button></div></td>' +
+          '<td><strong>' + brl(i.price * i.qty) + '</strong></td><td><button type="button" class="btn btn-sm btn-danger" data-del="' + idx + '">Tirar</button></td></tr>';
+      }).join('') + '</tbody></table>' : '<div class="empty-state"><p>Carrinho vazio. Escolha as peças na aba "Prontas para venda".</p><button type="button" class="btn btn-primary" id="pdv-back-list">Escolher peças</button></div>') +
+      '<h2>Forma de pagamento</h2><div class="pay-grid" role="group" aria-label="Forma de pagamento">' + PAYMENTS.map(function (p) {
+        var sel = cartPayment === p;
+        return '<button type="button" class="pay-card' + (sel ? ' selected' : '') + '" data-pay="' + p + '" aria-pressed="' + (sel ? 'true' : 'false') + '">' + p + '</button>';
       }).join('') + '</div>' +
       '<div class="card card-spaced"><h2>Resumo da venda</h2>' +
-      '<p>Subtotal: ' + brl(sub) + '</p>' +
-      '<p><label for="pdv-discount">Desconto (R$)</label><input id="pdv-discount" type="number" min="0" step="0.01" value="' + cartDiscount + '"></p>' +
-      '<p><strong>Total: ' + brl(total) + '</strong></p>' +
-      '<p class="muted">Data: ' + fmtDate(todayISO()) + ' · Quem vendeu: ' + esc(user ? user.username : '—') + '</p>' +
-      '<p><button class="btn" id="pdv-clear">Limpar carrinho</button> <button class="btn btn-primary" id="pdv-finish" ' + (cart.length ? '' : 'disabled') + '>' + icon('check') + ' Finalizar venda</button></p></div>';
-    view.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () { cart.splice(Number(b.dataset.del), 1); drawCart(); drawList(); }); });
-    view.querySelectorAll('[data-pay]').forEach(function (b) { b.addEventListener('click', function () { cartPayment = b.dataset.pay; drawCart(); }); });
+      '<p>Subtotal: <strong>' + brl(sub) + '</strong></p>' +
+      '<p><label for="pdv-discount">Desconto (R$)</label><input id="pdv-discount" type="number" min="0" max="' + sub + '" step="0.01" value="' + cartDiscount + '"></p>' +
+      '<p><strong>Total a pagar: ' + brl(total) + '</strong></p>' +
+      '<p class="muted">Data: ' + fmtDate(todayISO()) + ' · Quem vendeu: ' + esc(user ? user.username : '—') + ' · 100% repassado às artesãs</p>' +
+      '<p><button type="button" class="btn" id="pdv-clear"' + (cart.length ? '' : ' disabled') + '>Limpar carrinho</button> <button type="button" class="btn btn-primary" id="pdv-finish" ' + (cart.length ? '' : 'disabled') + '>' + icon('check') + ' Finalizar venda</button></p></div>';
+    enhanceTables(box);
+    var backBtn = $('#pdv-back-list');
+    if (backBtn) backBtn.addEventListener('click', openReadyTab);
+    box.querySelectorAll('[data-dec]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var idx = Number(b.dataset.dec);
+        if (cart[idx].qty > 1) cart[idx].qty -= 1; else cart.splice(idx, 1);
+        drawCart(); drawList();
+      });
+    });
+    box.querySelectorAll('[data-inc]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var idx = Number(b.dataset.inc);
+        var p = pieceBySKU(cart[idx].sku);
+        if (p && cart[idx].qty < p.qty) { cart[idx].qty += 1; drawCart(); drawList(); }
+        else toast('Não tem mais unidades dessa peça no estoque.');
+      });
+    });
+    box.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () { cart.splice(Number(b.dataset.del), 1); drawCart(); drawList(); }); });
+    box.querySelectorAll('[data-pay]').forEach(function (b) { b.addEventListener('click', function () { cartPayment = b.dataset.pay; drawCart(); }); });
     $('#pdv-discount').addEventListener('change', function (e) { cartDiscount = clampNum(e.target.value, 0, sub, 0); drawCart(); });
     $('#pdv-clear').addEventListener('click', function () { cart = []; cartDiscount = 0; drawCart(); drawList(); });
     $('#pdv-finish').addEventListener('click', finishSale);
+    drawCartBar();
     updatePdvSteps();
   }
   function addToCart(sku, qty) {
@@ -1139,13 +1371,15 @@ function renderSales(view) {
     if (!p || p.qty <= 0) { toast('Essa peça não está disponível.'); return; }
     var inCart = cart.find(function (i) { return i.sku === p.sku; });
     var already = inCart ? inCart.qty : 0;
-    if (already + qty > p.qty) { toast('Não tem essa quantidade no estoque. Só tem (' + p.qty + ').'); return; }
+    if (already + qty > p.qty) { toast('Não tem essa quantidade no estoque. Só tem ' + p.qty + '.'); return; }
     if (inCart) inCart.qty += qty; else cart.push({ sku: p.sku, name: p.name, artisanId: p.artisanId, price: p.price, qty: qty });
     drawCart(); drawList();
     toast(p.name + ' no carrinho.');
   }
   function finishSale() {
+    if (!cart.length) return;
     var sub = cartTotal();
+    cartDiscount = clampNum(cartDiscount, 0, sub, 0);
     var total = Math.max(0, sub - cartDiscount);
     var user = currentUser();
     var now = new Date();
@@ -1166,8 +1400,8 @@ function renderSales(view) {
     toast('Venda registrada: ' + brl(total) + ' (' + sale.payment + '). Repasse de 100% para as artesãs.');
     go('#/repasses-do-dia');
   }
-  $('#tab-ready').addEventListener('click', function () { $('#pdv-list').hidden = false; $('#pdv-cart').hidden = true; $('#tab-ready').classList.add('active'); $('#tab-cart').classList.remove('active'); updatePdvSteps(); });
-  $('#tab-cart').addEventListener('click', function () { $('#pdv-list').hidden = true; $('#pdv-cart').hidden = false; $('#tab-cart').classList.add('active'); $('#tab-ready').classList.remove('active'); drawCart(); updatePdvSteps(); });
+  $('#tab-ready').addEventListener('click', openReadyTab);
+  $('#tab-cart').addEventListener('click', openCartTab);
   ['pdv-search', 'pdv-cat', 'pdv-art'].forEach(function (id) { $('#' + id).addEventListener('input', drawList); });
   drawList(); drawCart();
 }
@@ -1334,7 +1568,7 @@ function renderInventory(view) {
     kpi('Valor em estoque', brl(stockValue()), '') +
     kpi('Sem etiqueta', String(db.pieces.filter(function (p) { return p.labelStatus === 'Pendente'; }).length), '') +
     '</div>' +
-    '<div class="tabs"><button class="tab' + (tab === 'catalog' ? ' active' : '') + '" id="tab-cat">Catálogo</button><button class="tab' + (tab === 'alerts' ? ' active' : '') + '" id="tab-alerts">Peças acabando (' + db.pieces.filter(function (p) { return p.qty <= p.minQty; }).length + ')</button></div>' +
+    '<div class="tabs" role="tablist" aria-label="Visualização do estoque"><button type="button" class="tab' + (tab === 'catalog' ? ' active' : '') + '" role="tab" aria-selected="' + (tab === 'catalog' ? 'true' : 'false') + '" id="tab-cat">Catálogo</button><button type="button" class="tab' + (tab === 'alerts' ? ' active' : '') + '" role="tab" aria-selected="' + (tab === 'alerts' ? 'true' : 'false') + '" id="tab-alerts">Peças acabando (' + db.pieces.filter(function (p) { return p.qty <= p.minQty; }).length + ')</button></div>' +
     '<div id="inv-body"></div>';
 
   $('#tab-cat').addEventListener('click', function () { go('#/inventory'); });
@@ -1348,12 +1582,13 @@ function renderInventory(view) {
       '<div class="field"><label for="inv-art">Artesã(o)</label><select id="inv-art"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="inv-cat">Categoria</label><select id="inv-cat"><option value="">Todas as categorias</option>' + CATEGORIES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="inv-status">Status</label><select id="inv-status"><option value="">Todos os status</option><option value="ok">Tudo certo</option><option value="low">Acabando</option><option value="out">Esgotado</option></select></div>' +
-      '<div class="actions"><button class="btn" id="inv-clear">Limpar filtros</button><button class="btn" id="inv-csv">' + icon('download') + ' Baixar planilha</button><button class="btn btn-primary" id="inv-new">' + icon('plus') + ' Cadastrar peça</button></div>' +
+      '<div class="actions"><button type="button" class="btn" id="inv-clear">Limpar filtros</button><button type="button" class="btn" id="inv-csv">' + icon('download') + ' Baixar planilha</button><button type="button" class="btn btn-primary" id="inv-new">' + icon('plus') + ' Cadastrar peça</button></div>' +
     '</div><div id="inv-table"></div></div>';
 
   function draw() {
     var q = ($('#inv-search').value || '').toLowerCase();
     var art = $('#inv-art').value, cat = $('#inv-cat').value, st = $('#inv-status').value;
+    var hasFilter = !!(q || art || cat || st);
     var list = db.pieces.filter(function (p) {
       if (art && p.artisanId !== art) return false;
       if (cat && p.category !== cat) return false;
@@ -1363,15 +1598,22 @@ function renderInventory(view) {
       if (q && (p.sku + ' ' + p.name + ' ' + artisanName(p.artisanId) + ' ' + p.technique).toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
-    $('#inv-table').innerHTML = list.length
+    var tbl = $('#inv-table');
+    tbl.innerHTML = list.length
       ? '<table><thead><tr><th>Foto</th><th>Peça</th><th>Tipo / Técnica</th><th>Estoque</th><th>Preço</th><th>Ritmo</th><th>Localização</th><th>Etiqueta</th><th>Status</th><th>Ações</th></tr></thead><tbody>' + list.map(function (p) {
           var status = p.qty === 0 ? '<span class="badge badge-red">Esgotado</span>' : p.qty <= p.minQty ? '<span class="badge badge-orange">Acabando</span>' : '<span class="badge badge-green">OK</span>';
-          return '<tr><td>' + photoHTML(p, 'photo-thumb') + '</td><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + ' · ' + esc(artisanName(p.artisanId)) + '</span></td><td>' + esc(p.category) + '<br><span class="muted">' + esc(p.technique) + '</span></td><td>' + p.qty + ' un.<br><span class="muted">mín. ' + p.minQty + '</span></td><td>' + brl(p.price) + '</td><td>' + esc(p.abc) + '</td><td>' + esc(p.location) + '</td><td>' + esc(p.labelStatus) + '</td><td>' + status + '</td><td><button class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button> <button class="btn btn-sm" data-dup="' + esc(p.sku) + '">Copiar peça</button> <button class="btn btn-sm btn-danger" data-del="' + esc(p.sku) + '">Excluir</button></td></tr>';
+          return '<tr><td>' + photoHTML(p, 'photo-thumb') + '</td><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + ' · ' + esc(artisanName(p.artisanId)) + '</span></td><td>' + esc(p.category) + '<br><span class="muted">' + esc(p.technique) + '</span></td><td>' + p.qty + ' un.<br><span class="muted">mín. ' + p.minQty + '</span></td><td>' + brl(p.price) + '</td><td>' + esc(p.abc) + '</td><td>' + esc(p.location) + '</td><td>' + esc(p.labelStatus) + '</td><td>' + status + '</td><td><button type="button" class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button> <button type="button" class="btn btn-sm" data-dup="' + esc(p.sku) + '">Copiar peça</button> <button type="button" class="btn btn-sm btn-danger" data-del="' + esc(p.sku) + '">Excluir</button></td></tr>';
         }).join('') + '</tbody></table>'
-      : '<p class="empty">Nenhuma peça encontrada.</p>';
-    view.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { openPieceForm(pieceBySKU(b.dataset.edit)); }); });
-    view.querySelectorAll('[data-dup]').forEach(function (b) { b.addEventListener('click', function () { duplicatePiece(b.dataset.dup); }); });
-    view.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () {
+      : '<div class="empty-state"><p>' + (hasFilter ? 'Nenhuma peça encontrada com estes filtros.' : 'Nenhuma peça cadastrada ainda.') + '</p>' +
+        (hasFilter ? '<button type="button" class="btn" id="inv-empty-clear">Limpar filtros</button>' : '<button type="button" class="btn btn-primary" id="inv-empty-new">' + icon('plus') + ' Cadastrar primeira peça</button>') + '</div>';
+    enhanceTables(tbl);
+    var ec = $('#inv-empty-clear');
+    if (ec) ec.addEventListener('click', function () { $('#inv-search').value = ''; $('#inv-art').value = ''; $('#inv-cat').value = ''; $('#inv-status').value = ''; draw(); });
+    var en = $('#inv-empty-new');
+    if (en) en.addEventListener('click', function () { openPieceForm(null); });
+    tbl.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { openPieceForm(pieceBySKU(b.dataset.edit)); }); });
+    tbl.querySelectorAll('[data-dup]').forEach(function (b) { b.addEventListener('click', function () { duplicatePiece(b.dataset.dup); }); });
+    tbl.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () {
       var p = pieceBySKU(b.dataset.del);
       if (!isAdmin()) { toast('Somente o administrador pode excluir peças.'); return; }
       confirmModal('Apagar peça', 'Apagar "' + p.name + '" (' + p.sku + ')? Depois não dá para voltar atrás.', function () {
@@ -1406,10 +1648,11 @@ function renderAlerts(root) {
   root.innerHTML = '<div class="card"><div class="kpi-grid">' +
     kpi('Esgotado', String(out.length), '') + kpi('Acabando', String(low.length - out.length), '') + kpi('Peças acabando', String(low.length), '') +
     '</div>' + (low.length
-      ? '<table><thead><tr><th>Foto</th><th>Peça</th><th>Artesã(o)</th><th>Estoque</th><th>Mínimo</th><th>Preço</th><th></th></tr></thead><tbody>' + low.map(function (p) {
-          return '<tr><td>' + photoHTML(p, 'photo-thumb') + '</td><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + p.qty + '</td><td>' + p.minQty + '</td><td>' + brl(p.price) + '</td><td><button class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button></td></tr>';
+      ? '<table><thead><tr><th>Foto</th><th>Peça</th><th>Artesã(o)</th><th>Estoque</th><th>Mínimo</th><th>Preço</th><th>Ações</th></tr></thead><tbody>' + low.map(function (p) {
+          return '<tr><td>' + photoHTML(p, 'photo-thumb') + '</td><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + p.qty + '</td><td>' + p.minQty + '</td><td>' + brl(p.price) + '</td><td><button type="button" class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button></td></tr>';
         }).join('') + '</tbody></table>'
       : '<p class="empty">Nenhuma peça acabando. Tudo acima do mínimo.</p>') + '</div>';
+  enhanceTables(root);
   root.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { openPieceForm(pieceBySKU(b.dataset.edit)); }); });
 }
 function nextSKU(category) {
@@ -1433,14 +1676,13 @@ function openPieceForm(existing) {
   var p = existing || { sku: '', name: '', artisanId: '', technique: '', category: 'Palha', nature: NATUREZAS[0], price: 0, qty: 0, minQty: 0, location: 'Vitrine', abc: 'B', labelStatus: 'Pendente', description: '' };
   var isNew = !existing;
   var step = 1;
-  /* Foto atual da peça (data URL ou caminho assets/img/...). Começa com
-     a foto que a peça já tem (ou vazia, se é peça nova) e só muda quando
-     a pessoa escolhe outra foto ou remove a atual. */
+  var photoBusy = false;
   var currentPhoto = existing ? (existing.photo || '') : '';
+  var currentPhotoMeta = '';
   openModal('<h2>' + (isNew ? 'Nova peça' : 'Editar peça') + '</h2>' +
     '<p class="step-indicator" id="step-indicator">Passo 1 de 3 — A peça</p>' +
-    '<ol class="steps" id="piece-steps"><li data-s="1" class="active">1. A peça</li><li data-s="2">2. Preço e quantidade</li><li data-s="3">3. Etiqueta e foto</li></ol>' +
-    '<form id="piece-form">' +
+    '<ol class="steps" id="piece-steps"><li data-s="1" class="active" aria-current="step">1. A peça</li><li data-s="2">2. Preço e quantidade</li><li data-s="3">3. Etiqueta e foto</li></ol>' +
+    '<form id="piece-form" novalidate>' +
     '<div class="form-step" data-step="1"><div class="form-grid">' +
     '<div class="full"><label for="f-name">Nome da peça *</label><input id="f-name" required maxlength="120" placeholder="Ex.: Cesto de palha" value="' + esc(p.name) + '"></div>' +
     '<div><label for="f-art">Quem fez? *</label><select id="f-art" required><option value="">Escolha quem fez…</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '"' + (p.artisanId === a.id ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
@@ -1461,7 +1703,8 @@ function openPieceForm(existing) {
     '<div class="full"><label for="f-desc">Descrição (opcional)</label><textarea id="f-desc" rows="3" maxlength="500">' + esc(p.description) + '</textarea></div>' +
     '<div class="full photo-box"><span class="photo-label">Foto da peça (opcional, até 5 MB)</span>' +
     '<div id="photo-preview"></div>' +
-    '<p class="muted">Uma foto ajuda a reconhecer a peça na hora de vender. Pode ser JPG, PNG ou WebP.</p>' +
+    '<p id="photo-status" class="photo-status" role="status" aria-live="polite" hidden></p>' +
+    '<p class="muted">Uma foto ajuda a reconhecer a peça na hora de vender. Pode ser JPG, PNG ou WebP (reduzida automaticamente para caber leve no aparelho).</p>' +
     '<div class="photo-actions" id="photo-actions"><button type="button" class="btn" id="f-photo-add">Adicionar foto</button>' +
     '<button type="button" class="btn" id="f-photo-change" hidden>Trocar foto</button>' +
     '<button type="button" class="btn btn-danger" id="f-photo-remove" hidden>Remover foto</button></div>' +
@@ -1470,37 +1713,62 @@ function openPieceForm(existing) {
     '<input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp" hidden>' +
     '<p id="photo-error" class="error" role="alert" hidden></p></div>' +
     '</div></div>' +
+    '<p id="piece-error" class="error" role="alert" hidden></p>' +
     '<div class="wizard-actions"><button type="button" class="btn" id="f-cancel">Cancelar</button><button type="button" class="btn" id="f-back" hidden>' + icon('chevLeft') + ' Voltar</button><button type="button" class="btn btn-primary" id="f-next">Continuar ' + icon('chevRight') + '</button><button type="submit" class="btn btn-primary" id="f-save" hidden>' + icon('check') + ' Salvar peça</button></div></form>');
   $('#f-cancel').addEventListener('click', closeModal);
   function showStep(n) {
     step = n;
+    var err = $('#piece-error');
+    if (err) err.hidden = true;
+    clearFieldErrors($('#piece-form'));
     document.querySelectorAll('#piece-form .form-step').forEach(function (el) { el.hidden = Number(el.dataset.step) !== n; });
     document.querySelectorAll('#piece-steps li').forEach(function (li) {
       var s = Number(li.dataset.s);
       li.classList.toggle('active', s === n);
       li.classList.toggle('done', s < n);
+      if (s === n) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
     });
     var names = { 1: 'Passo 1 de 3 — A peça', 2: 'Passo 2 de 3 — Preço e quantidade', 3: 'Passo 3 de 3 — Etiqueta e foto' };
     $('#step-indicator').textContent = names[n];
     $('#f-back').hidden = n === 1;
     $('#f-next').hidden = n === 3;
     $('#f-save').hidden = n !== 3;
+    if (n === 3) refreshPhotoUI();
   }
   function validStep(n) {
+    var form = $('#piece-form');
+    var err = $('#piece-error');
+    clearFieldErrors(form);
+    err.hidden = true;
     if (n === 1) {
-      if (!$('#f-name').value.trim()) { toast('Escreva o nome da peça para continuar.'); return false; }
-      if (!$('#f-art').value) { toast('Escolha quem fez a peça para continuar.'); return false; }
-      if (!$('#f-tech').value.trim()) { toast('Escreva a técnica para continuar. Exemplo: trançado de palha.'); return false; }
+      if (!$('#f-name').value.trim()) { markFieldError($('#f-name'), err, 'Escreva o nome da peça para continuar.'); return false; }
+      if (!$('#f-art').value) { markFieldError($('#f-art'), err, 'Escolha quem fez a peça para continuar.'); return false; }
+      if (!$('#f-tech').value.trim()) { markFieldError($('#f-tech'), err, 'Escreva a técnica para continuar. Exemplo: trançado de palha.'); return false; }
     }
     if (n === 2) {
       var price = Number($('#f-price').value);
-      if (!price || price <= 0) { toast('Coloque o preço de venda para continuar. Tem que ser maior que zero.'); return false; }
+      if (!isFinite(price) || price <= 0) { markFieldError($('#f-price'), err, 'Coloque o preço de venda para continuar. Tem que ser maior que zero.'); return false; }
     }
     return true;
   }
   $('#f-next').addEventListener('click', function () { if (validStep(step)) showStep(step + 1); });
   $('#f-back').addEventListener('click', function () { showStep(step - 1); });
-  /* --- foto da peça: miniatura, adicionar/trocar/remover --- */
+  /* --- foto da peça: miniatura, otimização, adicionar/trocar/remover --- */
+  function setPhotoBusy(busy) {
+    photoBusy = busy;
+    var saveBtn = $('#f-save');
+    if (saveBtn) {
+      saveBtn.disabled = busy;
+      saveBtn.innerHTML = busy ? 'Otimizando foto…' : (icon('check') + ' Salvar peça');
+    }
+    var st = $('#photo-status');
+    if (st) {
+      if (busy) { st.textContent = 'Otimizando foto para caber leve no aparelho…'; st.hidden = false; }
+      else if (currentPhotoMeta) { st.textContent = currentPhotoMeta; st.hidden = false; }
+      else { st.hidden = true; }
+    }
+  }
   function refreshPhotoUI() {
     var preview = $('#photo-preview');
     if (preview) preview.innerHTML = currentPhoto ? photoHTML({ name: ($('#f-name').value || 'peça'), photo: currentPhoto }, 'photo-preview-img') : '';
@@ -1510,6 +1778,7 @@ function openPieceForm(existing) {
     $('#f-photo-remove').hidden = !has;
     $('#photo-confirm').hidden = true;
     $('#photo-actions').hidden = false;
+    setPhotoBusy(photoBusy);
   }
   function showPhotoError(msg) {
     var el = $('#photo-error');
@@ -1531,15 +1800,27 @@ function openPieceForm(existing) {
       showPhotoError('A foto é grande demais. Escolha uma foto de até 5 MB.');
       return;
     }
+    setPhotoBusy(true);
     var reader = new FileReader();
     reader.onload = function () {
-      compressPhotoDataURL(reader.result, function (dataUrl) {
+      compressPhotoDataURL(reader.result, function (dataUrl, dims) {
         currentPhoto = dataUrl;
+        var kb = approxDataUrlKB(dataUrl);
+        currentPhotoMeta = 'Foto otimizada' + (kb ? ' (' + kb + ' KB' + (dims ? ' · ' + dims.width + '×' + dims.height : '') + ')' : '') + '.';
+        photoBusy = false;
         refreshPhotoUI();
         toast('Foto pronta.');
+      }, function () {
+        photoBusy = false;
+        setPhotoBusy(false);
+        showPhotoError('Esse arquivo não pôde ser aberto como imagem. Escolha outra foto JPG, PNG ou WebP.');
       });
     };
-    reader.onerror = function () { showPhotoError('Não consegui ler essa foto. Tente outra foto.'); };
+    reader.onerror = function () {
+      photoBusy = false;
+      setPhotoBusy(false);
+      showPhotoError('Não consegui ler essa foto. Tente outra foto.');
+    };
     reader.readAsDataURL(file);
   }
   $('#f-photo-add').addEventListener('click', function () { $('#f-photo').click(); });
@@ -1551,25 +1832,31 @@ function openPieceForm(existing) {
   $('#f-photo-remove').addEventListener('click', function () {
     $('#photo-actions').hidden = true;
     $('#photo-confirm').hidden = false;
+    $('#f-photo-confirm-yes').focus();
   });
   $('#f-photo-confirm-no').addEventListener('click', function () {
     $('#photo-confirm').hidden = true;
     $('#photo-actions').hidden = false;
+    $('#f-photo-remove').focus();
   });
   $('#f-photo-confirm-yes').addEventListener('click', function () {
     currentPhoto = '';
+    currentPhotoMeta = '';
     refreshPhotoUI();
+    $('#f-photo-add').focus();
     toast('Foto removida. Salve a peça para confirmar.');
   });
   refreshPhotoUI();
   showStep(1);
   $('#piece-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    if (photoBusy) { toast('Espere um instante: a foto ainda está sendo otimizada.'); return; }
+    if (!validStep(1)) { showStep(1); validStep(1); return; }
+    if (!validStep(2)) { showStep(2); validStep(2); return; }
     var name = $('#f-name').value.trim();
     var artisanId = $('#f-art').value;
     var technique = $('#f-tech').value.trim();
     var price = clampNum($('#f-price').value, 0, 1000000, 0);
-    if (!name || !artisanId || !technique || price <= 0) { toast('Falta preencher alguma coisa. Confira o nome, quem fez, a técnica e o preço.'); return; }
     var data = {
       name: name, artisanId: artisanId, technique: technique,
       category: $('#f-cat').value, nature: $('#f-nat').value, price: price,
@@ -1577,7 +1864,6 @@ function openPieceForm(existing) {
       location: $('#f-loc').value, abc: $('#f-abc').value, labelStatus: $('#f-label').value,
       description: $('#f-desc').value.trim()
     };
-    /* A foto já foi lida e comprimida quando foi escolhida (passo 3). */
     function finish(photoData) {
       if (isNew) {
         var np = Object.assign({ id: uid('pc'), sku: nextSKU(data.category), photo: photoData || '', createdAt: todayISO(), sold: 0 }, data);
@@ -1592,38 +1878,72 @@ function openPieceForm(existing) {
   });
 }
 
-/* ---------------- Artesãs e artesãos (v3.1) ----------------
-   Gestão completa: listar, cadastrar, editar e excluir. Cadastrar e
-   editar são para quem está logado (admin ou operador); excluir é só
-   para admin, e só quando a pessoa não tem peça nem venda registrada —
-   apagar alguém com peça deixaria a peça sem dono. */
+/* ---------------- Artesãs e artesãos (v3.1.1) ----------------
+   Gestão completa: listar com busca e filtro, cadastrar, editar e excluir.
+   Cadastrar e editar são para quem está logado (admin ou operador); excluir
+   é só para admin, e só quando a pessoa não tem peça nem venda registrada. */
 function renderArtisans(view) {
+  var totalUnits = db.pieces.reduce(function (t, p) { return t + p.qty; }, 0);
   view.innerHTML =
-    '<h1>Artesãs e artesãos</h1><p class="muted">Quem faz as peças do coletivo.</p>' +
-    '<div class="card"><p><button class="btn btn-primary" id="btn-new-artisan">' + icon('plus') + ' Cadastrar artesã(o)</button></p>' +
-    '<div id="art-list"></div></div>';
+    '<h1>Artesãs e artesãos</h1><p class="muted">Quem faz as peças do coletivo. Cada venda é 100% repassada para quem produziu.</p>' +
+    '<div class="kpi-grid">' +
+    kpi('Artesãs(os)', String(db.artisans.length), 'no coletivo') +
+    kpi('Peças cadastradas', String(db.pieces.length), totalUnits + ' unidades') +
+    kpi('Valor em estoque', brl(stockValue()), '100% do coletivo') +
+    '</div>' +
+    '<div class="card"><div class="toolbar">' +
+      '<div class="field"><label for="art-search">Buscar por nome ou técnica</label><input id="art-search" placeholder="Buscar…" autocomplete="off"></div>' +
+      '<div class="field"><label for="art-craft">Técnica principal</label><select id="art-craft"><option value="">Todas as técnicas</option>' + CATEGORIES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></div>' +
+      '<div class="actions"><button type="button" class="btn" id="art-clear">Limpar filtros</button><button type="button" class="btn btn-primary" id="btn-new-artisan">' + icon('plus') + ' Cadastrar artesã(o)</button></div>' +
+    '</div><div id="art-list"></div></div>';
   function draw() {
-    var rows = db.artisans.map(function (a) {
+    var q = ($('#art-search').value || '').toLowerCase();
+    var craft = $('#art-craft').value;
+    var hasFilter = !!(q || craft);
+    var list = db.artisans.filter(function (a) {
+      if (craft && a.craft !== craft) return false;
+      if (q && (a.name + ' ' + (a.craft || '') + ' ' + (a.since || '')).toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    var rows = list.map(function (a) {
       var ps = db.pieces.filter(function (p) { return p.artisanId === a.id; });
       var units = ps.reduce(function (t, p) { return t + p.qty; }, 0);
       var value = ps.reduce(function (t, p) { return t + p.price * p.qty; }, 0);
-      return '<tr><td><strong>' + esc(a.name) + '</strong></td><td>' + esc(a.craft || '—') + '</td><td>' + esc(a.phone || '—') + '</td><td>' + esc(a.since || '—') + '</td><td>' + ps.length + ' tipos · ' + units + ' un.</td><td>' + brl(value) + '</td><td><button class="btn btn-sm" data-art-edit="' + esc(a.id) + '">Editar</button> <button class="btn btn-sm btn-danger" data-art-del="' + esc(a.id) + '">Excluir</button></td></tr>';
+      return '<tr><td><strong>' + esc(a.name) + '</strong></td><td>' + esc(a.craft || '—') + '</td><td>' + esc(a.phone || '—') + '</td><td>' + esc(a.since || '—') + '</td><td>' + ps.length + ' tipos · ' + units + ' un.</td><td>' + brl(value) + '</td><td><button type="button" class="btn btn-sm" data-art-edit="' + esc(a.id) + '">Editar</button> <button type="button" class="btn btn-sm btn-danger" data-art-del="' + esc(a.id) + '">Excluir</button></td></tr>';
     }).join('');
-    $('#art-list').innerHTML = db.artisans.length
+    var box = $('#art-list');
+    box.innerHTML = list.length
       ? '<table><thead><tr><th>Nome</th><th>Técnica</th><th>Telefone</th><th>Desde</th><th>Peças</th><th>Valor em estoque</th><th>Ações</th></tr></thead><tbody>' + rows + '</tbody></table>'
-      : '<p class="empty">Nenhuma artesã cadastrada ainda.</p>';
-    view.querySelectorAll('[data-art-edit]').forEach(function (b) { b.addEventListener('click', function () { openArtisanForm(db.artisans.find(function (x) { return x.id === b.dataset.artEdit; })); }); });
-    view.querySelectorAll('[data-art-del]').forEach(function (b) { b.addEventListener('click', function () {
+      : '<div class="empty-state"><p>' + (hasFilter ? 'Nenhuma artesã(o) encontrada(o) com estes filtros.' : 'Nenhuma artesã(o) cadastrada(o) ainda.') + '</p>' +
+        (hasFilter ? '<button type="button" class="btn" id="art-empty-clear">Limpar filtros</button>' : '<button type="button" class="btn btn-primary" id="art-empty-new">' + icon('plus') + ' Cadastrar primeira artesã(o)</button>') + '</div>';
+    enhanceTables(box);
+    var ec = $('#art-empty-clear');
+    if (ec) ec.addEventListener('click', function () { $('#art-search').value = ''; $('#art-craft').value = ''; draw(); });
+    var en = $('#art-empty-new');
+    if (en) en.addEventListener('click', function () { openArtisanForm(null); });
+    box.querySelectorAll('[data-art-edit]').forEach(function (b) { b.addEventListener('click', function () { openArtisanForm(db.artisans.find(function (x) { return x.id === b.dataset.artEdit; })); }); });
+    box.querySelectorAll('[data-art-del]').forEach(function (b) { b.addEventListener('click', function () {
       var a = db.artisans.find(function (x) { return x.id === b.dataset.artDel; });
+      if (!a) return;
       if (!isAdmin()) { toast('Somente o administrador pode excluir artesãs.'); return; }
-      var used = db.pieces.some(function (p) { return p.artisanId === a.id; }) || db.sales.some(function (s) { return s.items.some(function (i) { return i.artisanId === a.id; }); });
-      if (used) { toast('Não dá para excluir ' + a.name + ': ela(e) ainda tem peças ou vendas registradas.'); return; }
+      var pieceCount = db.pieces.filter(function (p) { return p.artisanId === a.id; }).length;
+      var saleCount = db.sales.filter(function (s) { return s.items.some(function (i) { return i.artisanId === a.id; }); }).length;
+      if (pieceCount || saleCount) {
+        var parts = [];
+        if (pieceCount) parts.push(pieceCount + ' peça(s) no catálogo');
+        if (saleCount) parts.push(saleCount + ' venda(s) registrada(s)');
+        toast('Não dá para excluir ' + a.name + ': ela(e) ainda tem ' + parts.join(' e ') + '.');
+        return;
+      }
       confirmModal('Excluir artesã(o)', 'Excluir "' + a.name + '"? Depois não dá para voltar atrás.', function () {
         db.artisans = db.artisans.filter(function (x) { return x.id !== a.id; });
         saveDB(); toast('Artesã(o) excluída(o).'); render();
       });
     }); });
   }
+  $('#art-search').addEventListener('input', draw);
+  $('#art-craft').addEventListener('change', draw);
+  $('#art-clear').addEventListener('click', function () { $('#art-search').value = ''; $('#art-craft').value = ''; draw(); });
   $('#btn-new-artisan').addEventListener('click', function () { openArtisanForm(null); });
   draw();
 }
@@ -1631,19 +1951,22 @@ function openArtisanForm(existing) {
   var a = existing || { name: '', craft: 'Palha', phone: '', since: '' };
   var isNew = !existing;
   openModal('<h2>' + (isNew ? 'Cadastrar artesã(o)' : 'Editar artesã(o)') + '</h2>' +
-    '<form id="art-form"><label for="a-name">Nome *</label><input id="a-name" required maxlength="120" placeholder="Ex.: Maria do Carmo" value="' + esc(a.name) + '">' +
+    '<form id="art-form" novalidate><label for="a-name">Nome *</label><input id="a-name" required maxlength="120" placeholder="Ex.: Maria do Carmo" value="' + esc(a.name) + '">' +
     '<label for="a-craft">Técnica principal</label><select id="a-craft">' + CATEGORIES.map(function (c) { return '<option' + (a.craft === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
     '<label for="a-phone">Telefone (opcional)</label><input id="a-phone" type="tel" maxlength="40" placeholder="Ex.: (88) 99999-9999" value="' + esc(a.phone || '') + '">' +
-    '<label for="a-since">Faz artesanato desde (ano, opcional)</label><input id="a-since" maxlength="10" placeholder="Ex.: 2021" value="' + esc(a.since || '') + '">' +
+    '<label for="a-since">Faz artesanato desde (ano, opcional)</label><input id="a-since" inputmode="numeric" maxlength="4" placeholder="Ex.: 2021" value="' + esc(a.since || '') + '">' +
     '<p class="muted">O telefone e o ano são opcionais. Não cadastre CPF, endereço ou outro dado sensível aqui.</p>' +
+    '<p id="art-error" class="error" role="alert" hidden></p>' +
     '<div class="modal-actions"><button type="button" class="btn" id="a-cancel">Cancelar</button><button type="submit" class="btn btn-primary">' + (isNew ? 'Cadastrar' : 'Salvar') + '</button></div></form>');
   $('#a-cancel').addEventListener('click', closeModal);
   $('#art-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    var form = e.target, err = $('#art-error');
+    clearFieldErrors(form); err.hidden = true;
     var name = $('#a-name').value.trim();
-    if (!name) { toast('Escreva o nome para continuar.'); return; }
+    if (!name) { markFieldError($('#a-name'), err, 'Escreva o nome para continuar.'); return; }
     var since = $('#a-since').value.trim();
-    if (since && !/^\d{4}$/.test(since)) { toast('O ano precisa ter 4 números. Exemplo: 2021. Ou deixe em branco.'); return; }
+    if (since && !/^\d{4}$/.test(since)) { markFieldError($('#a-since'), err, 'O ano precisa ter 4 números. Exemplo: 2021. Ou deixe em branco.'); return; }
     var data = { name: name, craft: $('#a-craft').value, phone: $('#a-phone').value.trim().slice(0, 40), since: since };
     if (isNew) db.artisans.push(Object.assign({ id: uid('art') }, data));
     else Object.assign(a, data);
@@ -1652,11 +1975,10 @@ function openArtisanForm(existing) {
 }
 
 /* ---------------- 6. Central de Etiquetas ---------------- */
-/* QR de verdade (v3.1): biblioteca qrcode-generator (MIT, Kazuhiko Arase),
-   vendada em assets/js/qrcode-generator.js — nada externo, funciona
-   offline. Gera o QR do código da peça (ex.: EA-PAL-100) com correção
-   de erro nível M, legível por qualquer leitor de QR. Se a biblioteca
-   não carregar por algum motivo, cai para a matriz antiga (só visual). */
+/* QR de verdade (v3.1.1): biblioteca qrcode-generator (MIT, Kazuhiko Arase),
+   vendada em assets/js/qrcode-generator.js — nada externo, funciona offline.
+   Desenhado no canvas centralizado com margem de silêncio (quiet zone >= 4
+   módulos) e correção de erro nível M, legível por qualquer leitor de QR. */
 function drawQR(canvas, text) {
   try {
     if (typeof qrcode === 'function') {
@@ -1668,16 +1990,15 @@ function drawQR(canvas, text) {
       var total = n + quiet * 2;
       var cell = Math.max(1, Math.floor(canvas.width / total));
       var size = cell * total;
+      var offset = Math.max(0, Math.floor((canvas.width - size) / 2));
       var ctx = canvas.getContext('2d');
       if (!ctx) return false;
       ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = '#000';
       for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
-        if (qr.isDark(y, x)) ctx.fillRect((x + quiet) * cell, (y + quiet) * cell, cell, cell);
+        if (qr.isDark(y, x)) ctx.fillRect(offset + (x + quiet) * cell, offset + (y + quiet) * cell, cell, cell);
       }
-      /* Centraliza o desenho quando sobra borda (canvas maior que o QR). */
-      if (size < canvas.width) { /* desenho já começa na margem quiet; ok */ }
       return true;
     }
   } catch (e) { /* cai para o desenho antigo abaixo */ }
@@ -1709,41 +2030,57 @@ function renderLabels(view) {
   var printed = db.pieces.filter(function (p) { return p.labelStatus === 'Impressa' || p.labelStatus === 'Colada'; }).length;
   var glued = db.pieces.filter(function (p) { return p.labelStatus === 'Colada'; }).length;
   var pending = db.pieces.filter(function (p) { return p.labelStatus === 'Pendente'; }).length;
+  var filteredSkus = [];
   view.innerHTML =
     '<h1>Central de Etiquetas</h1><p class="muted">Imprima as etiquetas e acompanhe cada peça pelo código.</p>' +
     '<div class="kpi-grid">' + kpi('Etiquetas prontas', String(generated), '') + kpi('Impressas', String(printed), '') + kpi('Coladas', String(glued), '') + kpi('Falta fazer', String(pending), '') + '</div>' +
-    '<p class="muted">O quadradinho de cada etiqueta é um QR de verdade: aponte a câmera de qualquer celular e ele lê o código da peça. A impressão sai no formato de etiqueta térmica (papel estreito, sem cor).</p>' +
+    '<p class="muted">O quadradinho de cada etiqueta é um QR de verdade: aponte a câmera de qualquer celular e ele lê o código da peça. A impressão sai no formato de etiqueta térmica (72 mm, preto e branco, sem menu).</p>' +
     '<div class="card"><div class="toolbar">' +
       '<div class="field"><label for="lb-search">Buscar por código, nome ou artesã</label><input id="lb-search" placeholder="Buscar…" autocomplete="off"></div>' +
       '<div class="field"><label for="lb-art">Artesã(o)</label><select id="lb-art"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label for="lb-status">Status</label><select id="lb-status"><option value="">Todos os status</option>' + LABEL_STATUS.map(function (s) { return '<option>' + s + '</option>'; }).join('') + '</select></div>' +
-      '<div class="actions"><button class="btn btn-primary" id="lb-print-all">Imprimir todas</button></div>' +
+      '<div class="field"><label for="lb-status">Status</label><select id="lb-status"><option value="">Todos os status</option>' + LABEL_STATUS.map(function (s) { return '<option value="' + s + '">' + (s === 'Pendente' ? 'Pendente (falta fazer)' : s) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="actions"><button type="button" class="btn" id="lb-clear">Limpar filtros</button><button type="button" class="btn btn-primary" id="lb-print-all">' + icon('print') + ' Imprimir todas</button></div>' +
     '</div><div id="lb-list"></div></div>';
+  function labelBadge(st) {
+    var cls = st === 'Colada' ? 'badge-green' : st === 'Pendente' ? 'badge-orange' : '';
+    return '<span class="badge ' + cls + '">' + esc(st) + '</span>';
+  }
   function draw() {
     var q = ($('#lb-search').value || '').toLowerCase();
     var art = $('#lb-art').value, st = $('#lb-status').value;
+    var hasFilter = !!(q || art || st);
     var list = db.pieces.filter(function (p) {
       if (art && p.artisanId !== art) return false;
       if (st && p.labelStatus !== st) return false;
       if (q && (p.sku + ' ' + p.name + ' ' + artisanName(p.artisanId)).toLowerCase().indexOf(q) === -1) return false;
       return true;
     });
+    filteredSkus = list.map(function (p) { return p.sku; });
+    var printAllBtn = $('#lb-print-all');
+    if (printAllBtn) {
+      printAllBtn.disabled = !list.length;
+      printAllBtn.innerHTML = icon('print') + (hasFilter ? ' Imprimir filtradas (' + list.length + ')' : ' Imprimir todas (' + list.length + ')');
+    }
     $('#lb-list').innerHTML = list.length ? list.map(function (p) {
-      return '<div class="label-print">' + photoHTML(p, 'photo-thumb') + '<canvas class="qr-canvas" width="100" height="100" data-qr="' + esc(p.sku) + '"></canvas>' +
-        '<div><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + ' · ' + esc(artisanName(p.artisanId)) + '</span><br>' + esc(p.location) + ' · ' + brl(p.price) + ' · <span class="badge">' + esc(p.labelStatus) + '</span></div>' +
-        '<div class="label-actions"><button class="btn btn-sm" data-print="' + esc(p.sku) + '">Imprimir</button>' +
-        '<button class="btn btn-sm" data-mark-printed="' + esc(p.sku) + '">Já imprimi</button>' +
-        '<button class="btn btn-sm" data-mark-glued="' + esc(p.sku) + '">Já colei</button></div></div>';
-    }).join('') : '<p class="empty">Nenhuma etiqueta ainda. Cadastre uma peça para criar a primeira.</p>';
+      return '<div class="label-print">' + photoHTML(p, 'photo-thumb') + '<canvas class="qr-canvas" width="100" height="100" role="img" aria-label="QR Code do código ' + esc(p.sku) + '" data-qr="' + esc(p.sku) + '"></canvas>' +
+        '<div><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + ' · ' + esc(artisanName(p.artisanId)) + '</span><br>' + esc(p.location) + ' · ' + brl(p.price) + ' · ' + labelBadge(p.labelStatus) + '</div>' +
+        '<div class="label-actions"><button type="button" class="btn btn-sm btn-primary" data-print="' + esc(p.sku) + '">' + icon('print') + ' Imprimir</button>' +
+        '<button type="button" class="btn btn-sm" data-mark-printed="' + esc(p.sku) + '">Já imprimi</button>' +
+        '<button type="button" class="btn btn-sm" data-mark-glued="' + esc(p.sku) + '">Já colei</button></div></div>';
+    }).join('') : '<div class="empty-state"><p>' + (hasFilter ? 'Nenhuma etiqueta encontrada com estes filtros.' : 'Nenhuma etiqueta ainda. Cadastre uma peça para criar a primeira.') + '</p>' +
+      (hasFilter ? '<button type="button" class="btn" id="lb-empty-clear">Limpar filtros</button>' : '<a class="btn btn-primary" href="#/inventory">Cadastrar primeira peça</a>') + '</div>';
     view.querySelectorAll('[data-qr]').forEach(function (c) { drawQR(c, c.dataset.qr); });
     view.querySelectorAll('[data-mark-printed]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markPrinted); p.labelStatus = 'Impressa'; saveDB(); render(); toast('Marcada como impressa.'); }); });
     view.querySelectorAll('[data-mark-glued]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markGlued); p.labelStatus = 'Colada'; saveDB(); render(); toast('Marcada como colada.'); }); });
     view.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { printLabels([b.dataset.print]); }); });
+    var ec = $('#lb-empty-clear');
+    if (ec) ec.addEventListener('click', function () { $('#lb-search').value = ''; $('#lb-art').value = ''; $('#lb-status').value = ''; draw(); });
   }
   $('#lb-search').addEventListener('input', draw);
   $('#lb-art').addEventListener('change', draw);
   $('#lb-status').addEventListener('change', draw);
-  $('#lb-print-all').addEventListener('click', function () { printLabels(db.pieces.map(function (p) { return p.sku; })); });
+  $('#lb-clear').addEventListener('click', function () { $('#lb-search').value = ''; $('#lb-art').value = ''; $('#lb-status').value = ''; draw(); });
+  $('#lb-print-all').addEventListener('click', function () { printLabels(filteredSkus); });
   draw();
 }
 
@@ -1753,7 +2090,7 @@ function renderLabels(view) {
    O CSS de @media print esconde o resto do app e mostra só essa folha.
    Depois de imprimir, a folha é limpa. */
 function printLabelHTML(p) {
-  return '<div class="print-label"><canvas class="qr-canvas print-qr" width="200" height="200" data-qr="' + esc(p.sku) + '"></canvas>' +
+  return '<div class="print-label"><canvas class="qr-canvas print-qr" width="220" height="220" role="img" aria-label="QR Code ' + esc(p.sku) + '" data-qr="' + esc(p.sku) + '"></canvas>' +
     '<p class="print-name">' + esc(p.name) + '</p>' +
     '<p class="print-sku">' + esc(p.sku) + '</p>' +
     '<p class="print-meta">' + esc(artisanName(p.artisanId)) + ' · ' + brl(p.price) + '</p>' +
@@ -1855,26 +2192,38 @@ function renderPayouts(view) {
   var startDefault = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
   var startISO = startDefault.getFullYear() + '-' + String(startDefault.getMonth() + 1).padStart(2, '0') + '-' + String(startDefault.getDate()).padStart(2, '0');
   view.innerHTML =
-    '<h1>Repasses por Artesão</h1><p class="muted">Quanto cada artesã(o) recebe pelas vendas do período. Sem desconto: a artesã recebe o valor todo da venda.</p>' +
+    '<h1>Repasses por Artesão</h1><p class="muted">Quanto cada artesã(o) recebe pelas vendas do período. Sem desconto de comissão: a artesã recebe 100% do valor da venda.</p>' +
     '<div class="card"><div class="toolbar">' +
       '<div class="field"><label for="pay-period">Período</label><select id="pay-period"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="month">Este mês</option></select></div>' +
       '<div class="field"><label for="pay-from">De</label><input id="pay-from" type="date" value="' + startISO + '"></div>' +
       '<div class="field"><label for="pay-to">Até</label><input id="pay-to" type="date" value="' + endDefault + '"></div>' +
+      '<div class="actions"><button type="button" class="btn" id="pay-csv">' + icon('download') + ' Baixar planilha</button></div>' +
     '</div><div id="pay-body"></div></div>';
+  var lastByArtisan = {};
   function draw() {
     var from = $('#pay-from').value, to = $('#pay-to').value;
     var list = db.sales.filter(function (s) { return s.date >= from && s.date <= to; });
     var gross = list.reduce(function (t, s) { return t + s.total; }, 0);
     var pieces = list.reduce(function (t, s) { return t + s.items.reduce(function (a, i) { return a + i.qty; }, 0); }, 0);
     var byArtisan = {};
-    list.forEach(function (s) { s.items.forEach(function (i) { if (!byArtisan[i.artisanId]) byArtisan[i.artisanId] = { pieces: 0, total: 0 }; byArtisan[i.artisanId].pieces += i.qty; byArtisan[i.artisanId].total += i.price * i.qty; }); });
+    list.forEach(function (s) {
+      var perArt = saleArtisanTotals(s);
+      Object.keys(perArt).forEach(function (id) {
+        if (!byArtisan[id]) byArtisan[id] = { pieces: 0, total: 0 };
+        byArtisan[id].pieces += perArt[id].pieces;
+        byArtisan[id].total += perArt[id].total;
+      });
+    });
+    lastByArtisan = byArtisan;
     var withSales = Object.keys(byArtisan).length;
-    $('#pay-body').innerHTML =
+    var body = $('#pay-body');
+    body.innerHTML =
       '<div class="kpi-grid">' + kpi('Peças vendidas', String(pieces), '') + kpi('Total das vendas', brl(gross), '') + kpi('Artesãs com vendas', String(withSales), '') + kpi('Venda média', brl(list.length ? gross / list.length : 0), list.length + ' vendas') + '</div>' +
       '<h2>Quanto cada artesã vai receber</h2>' +
-      (withSales ? '<table><thead><tr><th>Artesã(o)</th><th>Peças</th><th>Total vendido</th><th>Vai receber (tudo)</th></tr></thead><tbody>' + Object.keys(byArtisan).map(function (id) {
+      (withSales ? '<table><thead><tr><th>Artesã(o)</th><th>Peças</th><th>Total vendido</th><th>Vai receber (100%)</th></tr></thead><tbody>' + Object.keys(byArtisan).map(function (id) {
         return '<tr><td>' + esc(artisanName(id)) + '</td><td>' + byArtisan[id].pieces + '</td><td>' + brl(byArtisan[id].total) + '</td><td><strong>' + brl(byArtisan[id].total) + '</strong></td></tr>';
       }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma venda no período.</p>');
+    enhanceTables(body);
   }
   $('#pay-period').addEventListener('change', function (e) {
     var v = e.target.value;
@@ -1889,6 +2238,10 @@ function renderPayouts(view) {
   });
   $('#pay-from').addEventListener('change', draw);
   $('#pay-to').addEventListener('change', draw);
+  $('#pay-csv').addEventListener('click', function () {
+    if (!Object.keys(lastByArtisan).length) { toast('Nenhum repasse neste período para baixar.'); return; }
+    exportPayoutsCSV(lastByArtisan, 'repasses-' + ($('#pay-from').value || 'inicio') + '-a-' + ($('#pay-to').value || 'fim') + '.csv');
+  });
   draw();
 }
 
@@ -1906,7 +2259,7 @@ function renderPops(view) {
   view.innerHTML =
     '<h1>Rotinas e Qualidade</h1><p class="muted">O passo a passo do dia a dia para a loja funcionar bem. São quatro rotinas.</p>' +
     '<div class="card"><h2>Quanto já foi feito hoje — ' + pct + '%</h2>' +
-    '<div class="progress"><div class="progress-fill" id="pops-progress"></div></div>' +
+    '<div class="progress" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso das rotinas de hoje"><div class="progress-fill" id="pops-progress"></div></div>' +
     '<p class="muted">' + doneSteps + ' de ' + totalSteps + ' etapas do checklist marcadas hoje (' + fmtDate(today) + ').</p></div>' +
     db.pops.map(function (pop) {
       return '<section class="card"><h2>' + esc(pop.title) + '</h2><p class="muted">' + esc(pop.desc) + '</p>' +
@@ -1949,57 +2302,88 @@ function cleanNum(v, min, max, def) {
   if (!isFinite(n)) return def;
   return Math.min(max, Math.max(min, n));
 }
-/* A foto só pode ser uma foto enviada (data:image/...) ou uma foto de
-   demonstração que já vem com o app (assets/img/...). Qualquer outro
-   endereço (por exemplo, javascript:...) é descartado. */
+/* A foto só pode ser uma foto raster enviada (JPEG/PNG/WebP em base64)
+   ou uma foto de demonstração do app (assets/img/...). SVG e javascript:
+   são descartados por segurança. */
 function cleanPhoto(v) {
   if (typeof v !== 'string') return '';
-  if (v.indexOf('data:image/') === 0) return v.slice(0, 7000000);
-  if (/^assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i.test(v)) return v;
+  var s = v.trim();
+  if (PHOTO_DATA_RE.test(s) && s.length <= 7000000) return s;
+  if (PHOTO_ASSET_RE.test(s)) return s;
   return '';
+}
+function cleanDateISO(v, fallback) {
+  return (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : (fallback || '');
+}
+/* Data/hora ISO completa (ex.: 2026-12-06T19:41:00.000Z), usada nos pedidos. */
+function cleanDateTimeISO(v, fallback) {
+  return (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) ? cleanStr(v, 40) : (fallback || '');
 }
 function sanitizeBackup(data) {
   if (!isPlainObject(data)) throw new Error('formato inválido');
   if (!Array.isArray(data.pieces) || !Array.isArray(data.artisans) || !Array.isArray(data.sales)) throw new Error('formato inválido');
-  var artisans = data.artisans.filter(function (a) { return isPlainObject(a) && typeof a.id === 'string' && a.id && typeof a.name === 'string' && a.name.trim(); }).map(function (a) {
-    return { id: cleanStr(a.id, 60), name: cleanStr(a.name, 120), craft: cleanStr(a.craft, 80), phone: cleanStr(a.phone, 40), since: /^\d{4}$/.test(a.since || '') ? a.since : '' };
+  var seenArt = {};
+  var artisans = [];
+  data.artisans.forEach(function (a) {
+    if (!isPlainObject(a) || typeof a.id !== 'string' || !a.id.trim() || typeof a.name !== 'string' || !a.name.trim()) return;
+    var id = cleanStr(a.id.trim(), 60);
+    if (seenArt[id]) return;
+    seenArt[id] = true;
+    artisans.push({ id: id, name: cleanStr(a.name.trim(), 120), craft: cleanStr(a.craft || '', 80), phone: cleanStr(a.phone || '', 40), since: /^\d{4}$/.test(a.since || '') ? a.since : '' });
   });
-  var artisanIds = {};
-  artisans.forEach(function (a) { artisanIds[a.id] = true; });
-  var pieces = data.pieces.filter(function (p) { return isPlainObject(p) && typeof p.id === 'string' && p.id && typeof p.sku === 'string' && p.sku; }).map(function (p) {
-    return {
-      id: cleanStr(p.id, 60), sku: cleanStr(p.sku, 30).toUpperCase(), name: cleanStr(p.name, 120),
-      artisanId: artisanIds[p.artisanId] ? p.artisanId : '', category: CATEGORIES.indexOf(p.category) !== -1 ? p.category : 'Outros',
+  var seenPieceId = {}, seenPieceSku = {};
+  var pieces = [];
+  data.pieces.forEach(function (p) {
+    if (!isPlainObject(p) || typeof p.id !== 'string' || !p.id.trim() || typeof p.sku !== 'string' || !p.sku.trim()) return;
+    var id = cleanStr(p.id.trim(), 60);
+    var sku = cleanStr(p.sku.trim(), 30).toUpperCase();
+    if (seenPieceId[id] || seenPieceSku[sku]) return;
+    seenPieceId[id] = true; seenPieceSku[sku] = true;
+    pieces.push({
+      id: id, sku: sku, name: cleanStr(p.name, 120),
+      artisanId: seenArt[p.artisanId] ? p.artisanId : '', category: CATEGORIES.indexOf(p.category) !== -1 ? p.category : 'Outros',
       technique: cleanStr(p.technique, 80), nature: NATUREZAS.indexOf(p.nature) !== -1 ? p.nature : NATUREZAS[0],
       price: cleanNum(p.price, 0, 1000000, 0), qty: cleanNum(p.qty, 0, 100000, 0), minQty: cleanNum(p.minQty, 0, 100000, 0),
       location: LOCATIONS.indexOf(p.location) !== -1 ? p.location : 'Estoque / Reserva',
       abc: ABC_CLASSES.indexOf(p.abc) !== -1 ? p.abc : 'B',
       labelStatus: LABEL_STATUS.indexOf(p.labelStatus) !== -1 ? p.labelStatus : 'Pendente',
       description: cleanStr(p.description, 500), photo: cleanPhoto(p.photo),
-      createdAt: cleanStr(p.createdAt, 10), sold: cleanNum(p.sold, 0, 100000, 0)
-    };
+      createdAt: cleanDateISO(p.createdAt, todayISO()), sold: cleanNum(p.sold, 0, 100000, 0)
+    });
   });
-  var sales = data.sales.filter(function (s) { return isPlainObject(s) && typeof s.id === 'string' && s.id && Array.isArray(s.items); }).map(function (s) {
-    return {
-      id: cleanStr(s.id, 60), date: /^\d{4}-\d{2}-\d{2}$/.test(s.date || '') ? s.date : todayISO(),
+  var seenSale = {};
+  var sales = [];
+  data.sales.forEach(function (s) {
+    if (!isPlainObject(s) || typeof s.id !== 'string' || !s.id.trim() || !Array.isArray(s.items)) return;
+    var id = cleanStr(s.id.trim(), 60);
+    if (seenSale[id]) return;
+    seenSale[id] = true;
+    sales.push({
+      id: id, date: cleanDateISO(s.date, todayISO()),
       time: /^\d{2}:\d{2}$/.test(s.time || '') ? s.time : '00:00',
       operator: cleanStr(s.operator, 60), payment: PAYMENTS.indexOf(s.payment) !== -1 ? s.payment : 'Outro',
       discount: cleanNum(s.discount, 0, 1000000, 0), total: cleanNum(s.total, 0, 10000000, 0),
       items: s.items.filter(function (i) { return isPlainObject(i) && typeof i.sku === 'string'; }).map(function (i) {
-        return { sku: cleanStr(i.sku, 30).toUpperCase(), name: cleanStr(i.name, 120), artisanId: artisanIds[i.artisanId] ? i.artisanId : '', price: cleanNum(i.price, 0, 1000000, 0), qty: cleanNum(i.qty, 0, 100000, 0) };
+        return { sku: cleanStr(i.sku, 30).toUpperCase(), name: cleanStr(i.name, 120), artisanId: seenArt[i.artisanId] ? i.artisanId : '', price: cleanNum(i.price, 0, 1000000, 0), qty: cleanNum(i.qty, 0, 100000, 0) };
       })
-    };
+    });
   });
-  var users = Array.isArray(data.users) ? data.users.filter(function (u) {
-    return isPlainObject(u) && typeof u.username === 'string' && u.username && typeof u.salt === 'string' && u.salt && typeof u.hash === 'string' && u.hash;
-  }).map(function (u) {
-    return { username: cleanStr(u.username, 60).toLowerCase(), role: u.role === 'operador' ? 'operador' : 'admin', salt: cleanStr(u.salt, 64), hash: cleanStr(u.hash, 128), hashAlgo: u.hashAlgo === 'pbkdf2' ? 'pbkdf2' : undefined, mustChange: !!u.mustChange, active: u.active !== false };
-  }) : [];
-  var cycles = Array.isArray(data.cycles) ? data.cycles.filter(function (c) { return isPlainObject(c) && typeof c.id === 'string'; }).map(function (c) {
+  var seenUser = {};
+  var users = [];
+  if (Array.isArray(data.users)) {
+    data.users.forEach(function (u) {
+      if (!isPlainObject(u) || typeof u.username !== 'string' || !u.username.trim() || typeof u.salt !== 'string' || !u.salt || typeof u.hash !== 'string' || !u.hash) return;
+      var uname = cleanStr(u.username.trim(), 60).toLowerCase();
+      if (!/^[a-z0-9._-]{3,60}$/.test(uname) || seenUser[uname]) return;
+      seenUser[uname] = true;
+      users.push({ username: uname, role: u.role === 'operador' ? 'operador' : 'admin', salt: cleanStr(u.salt, 64), hash: cleanStr(u.hash, 128), hashAlgo: u.hashAlgo === 'pbkdf2' ? 'pbkdf2' : undefined, mustChange: !!u.mustChange, active: u.active !== false });
+    });
+  }
+  var cycles = Array.isArray(data.cycles) ? data.cycles.filter(function (c) { return isPlainObject(c) && typeof c.id === 'string' && c.id.trim(); }).map(function (c) {
     return {
-      id: cleanStr(c.id, 60), start: cleanStr(c.start, 10), end: cleanStr(c.end, 10),
+      id: cleanStr(c.id.trim(), 60), start: cleanDateISO(c.start, ''), end: cleanDateISO(c.end, ''),
       slots: cleanNum(c.slots, 1, 10, 2), status: c.status === 'encerrado' ? 'encerrado' : 'ativo',
-      allocations: Array.isArray(c.allocations) ? c.allocations.filter(function (a) { return isPlainObject(a) && artisanIds[a.artisanId]; }).map(function (a) {
+      allocations: Array.isArray(c.allocations) ? c.allocations.filter(function (a) { return isPlainObject(a) && seenArt[a.artisanId]; }).map(function (a) {
         return { artisanId: a.artisanId, skus: Array.isArray(a.skus) ? a.skus.filter(function (s) { return typeof s === 'string'; }).map(function (s) { return cleanStr(s, 30); }) : [] };
       }) : []
     };
@@ -2007,7 +2391,14 @@ function sanitizeBackup(data) {
   var popDone = {};
   if (isPlainObject(data.popDone)) {
     Object.keys(data.popDone).forEach(function (d) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && isPlainObject(data.popDone[d])) popDone[d] = data.popDone[d];
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !isPlainObject(data.popDone[d])) return;
+      var cleanDay = {};
+      Object.keys(data.popDone[d]).forEach(function (k) {
+        if (/^pop-[a-z0-9_-]{1,40}:\d{1,3}$/.test(k) && typeof data.popDone[d][k] === 'boolean') {
+          cleanDay[k] = data.popDone[d][k];
+        }
+      });
+      if (Object.keys(cleanDay).length) popDone[d] = cleanDay;
     });
   }
   var settings = isPlainObject(data.settings) ? {
@@ -2015,35 +2406,64 @@ function sanitizeBackup(data) {
     city: cleanStr(data.settings.city, 60) || 'Aracati/CE',
     address: cleanStr(data.settings.address, 200) || '',
     theme: ['claro', 'escuro', 'auto'].indexOf(data.settings.theme) !== -1 ? data.settings.theme : 'auto',
-    lastBackupAt: /^\d{4}-\d{2}-\d{2}$/.test(data.settings.lastBackupAt || '') ? data.settings.lastBackupAt : ''
+    lastBackupAt: cleanDateISO(data.settings.lastBackupAt, '')
   } : seedDB().settings;
+  /* Pedidos da vitrine (landing): sem eles, restaurar uma cópia apagaria todos
+     os pedidos. Validação no mesmo estilo dos outros dados: só campos conhecidos,
+     id único, artesã existente, status só 'pendente' ou 'entregue'. */
+  var orders = [];
+  if (Array.isArray(data.orders)) {
+    var seenOrder = {};
+    data.orders.forEach(function (o) {
+      if (!isPlainObject(o) || typeof o.id !== 'string' || !o.id.trim() || typeof o.customerName !== 'string' || !o.customerName.trim() || typeof o.sku !== 'string' || !o.sku.trim()) return;
+      var oid = cleanStr(o.id.trim(), 60);
+      if (seenOrder[oid]) return;
+      seenOrder[oid] = true;
+      orders.push({
+        id: oid, createdAt: cleanDateTimeISO(o.createdAt, ''),
+        customerName: cleanStr(o.customerName.trim(), 120), phone: cleanStr(o.phone || '', 40),
+        sku: cleanStr(o.sku.trim(), 30).toUpperCase(), pieceName: cleanStr(o.pieceName || '', 120),
+        artisanId: seenArt[o.artisanId] ? o.artisanId : '', artisanName: cleanStr(o.artisanName || '', 120),
+        qty: cleanNum(o.qty, 1, 100000, 1), unitPrice: cleanNum(o.unitPrice, 0, 1000000, 0),
+        total: cleanNum(o.total, 0, 10000000, 0),
+        status: o.status === 'entregue' ? 'entregue' : 'pendente',
+        deliveredAt: o.deliveredAt ? cleanDateTimeISO(o.deliveredAt, '') : null,
+        source: 'landing'
+      });
+    });
+  }
   return {
     version: 1, artisans: artisans, pieces: pieces, sales: sales, cycles: cycles,
-    pops: seedDB().pops, popDone: popDone, users: users, settings: settings,
+    pops: seedDB().pops, popDone: popDone, users: users, settings: settings, orders: orders,
     createdAt: todayISO()
   };
 }
 
-/* ---------------- gestão de usuários (v3.1, só admin) ----------------
+/* ---------------- gestão de usuários (v3.1.1, só admin) ----------------
    Criar, desativar/ativar, trocar a senha e excluir. Regras de segurança:
    não dá para mexer em si mesmo (desativar ou excluir a própria conta),
    nem deixar o coletivo sem nenhum admin ativo. Senha criada ou trocada
    pelo admin é temporária: o usuário troca no primeiro acesso. */
 function activeAdmins() { return db.users.filter(function (u) { return u.role === 'admin' && u.active !== false; }); }
 function drawUsersList(view) {
+  if (!isAdmin()) return;
   var root = view.querySelector('#users-list');
   if (!root) return;
   var me = currentUser();
   root.innerHTML = '<table><thead><tr><th>Usuário</th><th>Papel</th><th>Situação</th><th>Ações</th></tr></thead><tbody>' + db.users.map(function (u) {
     var active = u.active !== false;
-    return '<tr><td><strong>' + esc(u.username) + '</strong>' + (me && u.username === me.username ? ' (você)' : '') + '</td><td>' + esc(u.role) + '</td><td>' + (active ? '<span class="badge badge-green">Ativo</span>' : '<span class="badge badge-red">Desativado</span>') + '</td><td>' +
-      '<button class="btn btn-sm" data-user-reset="' + esc(u.username) + '">Trocar senha</button> ' +
-      '<button class="btn btn-sm" data-user-toggle="' + esc(u.username) + '">' + (active ? 'Desativar' : 'Ativar') + '</button> ' +
-      '<button class="btn btn-sm btn-danger" data-user-del="' + esc(u.username) + '">Excluir</button></td></tr>';
+    var tempBadge = u.mustChange ? ' <span class="badge badge-orange">Senha temporária</span>' : '';
+    return '<tr><td><strong>' + esc(u.username) + '</strong>' + (me && u.username === me.username ? ' (você)' : '') + '</td><td>' + esc(u.role === 'admin' ? 'Administrador' : 'Operador') + '</td><td>' + (active ? '<span class="badge badge-green">Ativo</span>' : '<span class="badge badge-red">Desativado</span>') + tempBadge + '</td><td>' +
+      '<button type="button" class="btn btn-sm" data-user-reset="' + esc(u.username) + '">Trocar senha</button> ' +
+      '<button type="button" class="btn btn-sm" data-user-toggle="' + esc(u.username) + '">' + (active ? 'Desativar' : 'Ativar') + '</button> ' +
+      '<button type="button" class="btn btn-sm btn-danger" data-user-del="' + esc(u.username) + '">Excluir</button></td></tr>';
   }).join('') + '</tbody></table>';
+  enhanceTables(root);
   root.querySelectorAll('[data-user-reset]').forEach(function (b) { b.addEventListener('click', function () { openResetPasswordForm(b.dataset.userReset); }); });
   root.querySelectorAll('[data-user-toggle]').forEach(function (b) { b.addEventListener('click', function () {
+    if (!isAdmin()) { toast('Somente o administrador pode alterar usuários.'); return; }
     var u = db.users.find(function (x) { return x.username === b.dataset.userToggle; });
+    if (!u) return;
     if (me && u.username === me.username) { toast('Você não pode desativar a sua própria conta.'); return; }
     if (u.role === 'admin' && u.active !== false && activeAdmins().length <= 1) { toast('Não dá para desativar o último administrador ativo.'); return; }
     confirmModal(u.active !== false ? 'Desativar usuário' : 'Ativar usuário', (u.active !== false ? 'Desativar "' + u.username + '"? Ele não vai mais conseguir entrar.' : 'Ativar "' + u.username + '" de novo?'), function () {
@@ -2052,9 +2472,11 @@ function drawUsersList(view) {
     });
   }); });
   root.querySelectorAll('[data-user-del]').forEach(function (b) { b.addEventListener('click', function () {
+    if (!isAdmin()) { toast('Somente o administrador pode excluir usuários.'); return; }
     var u = db.users.find(function (x) { return x.username === b.dataset.userDel; });
+    if (!u) return;
     if (me && u.username === me.username) { toast('Você não pode excluir a sua própria conta.'); return; }
-    if (u.role === 'admin' && activeAdmins().length <= 1) { toast('Não dá para excluir o último administrador ativo.'); return; }
+    if (u.role === 'admin' && u.active !== false && activeAdmins().length <= 1) { toast('Não dá para excluir o último administrador ativo.'); return; }
     confirmModal('Excluir usuário', 'Excluir "' + u.username + '"? Depois não dá para voltar atrás.', function () {
       db.users = db.users.filter(function (x) { return x.username !== u.username; });
       saveDB(); toast('Usuário excluído.'); render();
@@ -2062,45 +2484,51 @@ function drawUsersList(view) {
   }); });
 }
 function openUserForm() {
+  if (!isAdmin()) { toast('Somente o administrador pode criar usuários.'); return; }
   openModal('<h2>Criar usuário</h2><p class="muted">A senha que você criar é temporária: a pessoa troca no primeiro acesso.</p>' +
-    '<form id="user-form"><label for="u-name">Usuário *</label><input id="u-name" required maxlength="60" placeholder="Ex.: maria" autocomplete="off">' +
+    '<form id="user-form" novalidate><label for="u-name">Usuário *</label><input id="u-name" required maxlength="60" placeholder="Ex.: maria" autocomplete="off">' +
     '<label for="u-role">Papel</label><select id="u-role"><option value="operador">Operador (vender, cadastrar e editar)</option><option value="admin">Administrador (tudo, inclusive excluir)</option></select>' +
-    '<label for="u-pass">Senha temporária (mín. 8 caracteres) *</label><input id="u-pass" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
-    '<label for="u-pass2">Repita a senha temporária *</label><input id="u-pass2" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    passFieldHTML('u-pass', 'Senha temporária (mín. 8 caracteres) *', 'required minlength="8" maxlength="128" autocomplete="new-password"') +
+    passFieldHTML('u-pass2', 'Repita a senha temporária *', 'required minlength="8" maxlength="128" autocomplete="new-password"') +
     '<p id="u-error" class="error" role="alert" hidden></p>' +
     '<div class="modal-actions"><button type="button" class="btn" id="u-cancel">Cancelar</button><button type="submit" class="btn btn-primary">Criar usuário</button></div></form>');
   $('#u-cancel').addEventListener('click', closeModal);
   $('#user-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    var errEl = $('#u-error'); errEl.hidden = true;
+    var form = e.target, errEl = $('#u-error');
+    clearFieldErrors(form); errEl.hidden = true;
     var username = $('#u-name').value.trim().toLowerCase();
     var pass = $('#u-pass').value, pass2 = $('#u-pass2').value;
-    if (!/^[a-z0-9._-]{3,60}$/.test(username)) { errEl.textContent = 'O usuário precisa ter de 3 a 60 letras ou números, sem espaço. Exemplo: maria.'; errEl.hidden = false; return; }
-    if (db.users.some(function (x) { return x.username === username; })) { errEl.textContent = 'Já existe um usuário com esse nome. Escolha outro.'; errEl.hidden = false; return; }
-    if (pass.length < 8) { errEl.textContent = 'A senha precisa ter 8 letras ou números, no mínimo.'; errEl.hidden = false; return; }
-    if (pass !== pass2) { errEl.textContent = 'As duas senhas não são iguais. Digite de novo.'; errEl.hidden = false; return; }
+    var role = $('#u-role').value === 'admin' ? 'admin' : 'operador';
+    if (!/^[a-z0-9._-]{3,60}$/.test(username)) { markFieldError($('#u-name'), errEl, 'O usuário precisa ter de 3 a 60 letras ou números, sem espaço. Exemplo: maria.'); return; }
+    if (db.users.some(function (x) { return x.username === username; })) { markFieldError($('#u-name'), errEl, 'Já existe um usuário com esse nome. Escolha outro.'); return; }
+    if (pass.length < 8) { markFieldError($('#u-pass'), errEl, 'A senha precisa ter 8 letras ou números, no mínimo.'); return; }
+    if (pass !== pass2) { markFieldError($('#u-pass2'), errEl, 'As duas senhas não são iguais. Digite de novo.'); return; }
     var salt = makeSalt();
     hashPassword(pass, salt).then(function (h) {
-      db.users.push({ username: username, role: $('#u-role').value, salt: salt, hash: h, hashAlgo: 'pbkdf2', mustChange: true, active: true });
+      db.users.push({ username: username, role: role, salt: salt, hash: h, hashAlgo: 'pbkdf2', mustChange: true, active: true });
       saveDB(); closeModal(); toast('Usuário "' + username + '" criado. Avise a pessoa para trocar a senha no primeiro acesso.'); render();
     });
   });
 }
 function openResetPasswordForm(username) {
+  if (!isAdmin()) { toast('Somente o administrador pode trocar a senha de outros usuários.'); return; }
   var u = db.users.find(function (x) { return x.username === username; });
   if (!u) return;
   openModal('<h2>Trocar senha de ' + esc(username) + '</h2><p class="muted">A senha nova é temporária: a pessoa troca no primeiro acesso.</p>' +
-    '<form id="reset-form"><label for="r-pass">Nova senha temporária (mín. 8 caracteres)</label><input id="r-pass" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
-    '<label for="r-pass2">Repita a nova senha</label><input id="r-pass2" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<form id="reset-form" novalidate>' +
+    passFieldHTML('r-pass', 'Nova senha temporária (mín. 8 caracteres)', 'required minlength="8" maxlength="128" autocomplete="new-password"') +
+    passFieldHTML('r-pass2', 'Repita a nova senha', 'required minlength="8" maxlength="128" autocomplete="new-password"') +
     '<p id="r-error" class="error" role="alert" hidden></p>' +
     '<div class="modal-actions"><button type="button" class="btn" id="r-cancel">Cancelar</button><button type="submit" class="btn btn-primary">Trocar senha</button></div></form>');
   $('#r-cancel').addEventListener('click', closeModal);
   $('#reset-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    var errEl = $('#r-error'); errEl.hidden = true;
+    var form = e.target, errEl = $('#r-error');
+    clearFieldErrors(form); errEl.hidden = true;
     var pass = $('#r-pass').value;
-    if (pass.length < 8) { errEl.textContent = 'A senha precisa ter 8 letras ou números, no mínimo.'; errEl.hidden = false; return; }
-    if (pass !== $('#r-pass2').value) { errEl.textContent = 'As duas senhas não são iguais. Digite de novo.'; errEl.hidden = false; return; }
+    if (pass.length < 8) { markFieldError($('#r-pass'), errEl, 'A senha precisa ter 8 letras ou números, no mínimo.'); return; }
+    if (pass !== $('#r-pass2').value) { markFieldError($('#r-pass2'), errEl, 'As duas senhas não são iguais. Digite de novo.'); return; }
     var salt = makeSalt();
     hashPassword(pass, salt).then(function (h) {
       u.salt = salt; u.hash = h; u.hashAlgo = 'pbkdf2'; u.mustChange = true;
@@ -2115,10 +2543,12 @@ function renderSettings(view) {
   view.innerHTML =
     '<h1>Configurações</h1><p class="muted">Conta, segurança e dados do coletivo. Tudo fica neste aparelho.</p>' +
     '<div class="card-grid">' +
-    '<section class="card"><h2>Minha conta</h2><p>Usuário: <strong>' + esc(user.username) + '</strong><br>Papel: ' + esc(user.role) + '</p>' +
-    '<form id="pass-form"><label for="pass-current">Senha atual</label><input id="pass-current" type="password" required maxlength="128" autocomplete="current-password">' +
-    '<label for="pass-new">Nova senha (mín. 8 caracteres)</label><input id="pass-new" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
-    '<label for="pass-confirm">Confirmar nova senha</label><input id="pass-confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<section class="card"><h2>Minha conta</h2><p>Usuário: <strong>' + esc(user.username) + '</strong><br>Papel: ' + esc(user.role === 'admin' ? 'Administrador' : 'Operador') + '</p>' +
+    '<form id="pass-form" novalidate>' +
+    passFieldHTML('pass-current', 'Senha atual', 'required maxlength="128" autocomplete="current-password"') +
+    passFieldHTML('pass-new', 'Nova senha (mín. 8 caracteres)', 'required minlength="8" maxlength="128" autocomplete="new-password"') +
+    passFieldHTML('pass-confirm', 'Confirmar nova senha', 'required minlength="8" maxlength="128" autocomplete="new-password"') +
+    '<p id="pass-error" class="error" role="alert" hidden></p>' +
     '<p><button class="btn btn-primary" type="submit">Trocar senha</button></p></form></section>' +
     '<section class="card"><h2>Aparência</h2><p>Escolha como o app aparece neste aparelho.</p>' +
     '<p><label for="theme-select">Tema</label><select id="theme-select"><option value="auto">Automático (seguir o aparelho)</option><option value="claro">Claro</option><option value="escuro">Escuro</option></select></p>' +
@@ -2126,13 +2556,13 @@ function renderSettings(view) {
     '<section class="card"><h2>Cópia de segurança</h2><p>Baixe uma cópia de tudo (peças, vendas, rodízios e rotinas) ou recupere uma cópia que você baixou antes.</p>' +
     '<p class="muted" id="last-backup-info">Última cópia: ainda não foi feita.</p>' +
     '<p class="muted">A cópia inclui as senhas protegidas (códigos, não as senhas). Guarde o arquivo em lugar seguro e não mande para ninguém.</p>' +
-    '<p><button class="btn" id="btn-backup">Baixar cópia de segurança</button></p>' +
+    '<p><button type="button" class="btn btn-primary" id="btn-backup">' + icon('download') + ' Baixar cópia de segurança</button></p>' +
     '<p><label for="restore-file">Recuperar cópia de segurança</label><input id="restore-file" type="file" accept="application/json,.json"></p>' +
-    '<p><button class="btn" id="btn-reset-demo">Voltar aos dados de exemplo</button></p></section>' +
+    '<p><button type="button" class="btn" id="btn-reset-demo">Voltar aos dados de exemplo</button></p></section>' +
     '<section class="card"><h2>Dados e LGPD</h2><p><a class="btn" href="#/privacidade">Ver política de privacidade</a></p>' +
-    '<p><button class="btn" id="btn-export-data">Baixar meus dados</button></p>' +
-    '<p><button class="btn btn-danger" id="btn-erase">Apagar todos os meus dados</button></p></section>' +
-    (isAdmin() ? '<section class="card"><h2>Quem pode entrar (só admin)</h2><p class="muted">Aqui você cria, desativa e troca a senha de quem usa o app. Quem está desativado não consegue entrar. A senha nova é temporária: a pessoa troca no primeiro acesso.</p><p><button class="btn btn-primary" id="btn-new-user">Criar usuário</button></p><div id="users-list"></div></section>' : '') +
+    '<p><button type="button" class="btn" id="btn-export-data">' + icon('download') + ' Baixar meus dados</button></p>' +
+    '<p><button type="button" class="btn btn-danger" id="btn-erase">Apagar todos os meus dados</button></p></section>' +
+    (isAdmin() ? '<section class="card card-full"><h2>Quem pode entrar (só admin)</h2><p class="muted">Aqui você cria, desativa e troca a senha de quem usa o app. Quem está desativado não consegue entrar. A senha nova é temporária: a pessoa troca no primeiro acesso.</p><p><button type="button" class="btn btn-primary" id="btn-new-user">' + icon('plus') + ' Criar usuário</button></p><div id="users-list"></div></section>' : '') +
     '</div>';
 
   $('#theme-select').value = currentThemeSetting();
@@ -2144,40 +2574,47 @@ function renderSettings(view) {
   if (nb) nb.addEventListener('click', function () { openUserForm(); });
   $('#pass-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    var form = e.target, errEl = $('#pass-error');
+    clearFieldErrors(form); errEl.hidden = true;
     var cur = $('#pass-current').value, nw = $('#pass-new').value, cf = $('#pass-confirm').value;
-    if (nw.length < 8) { toast('A nova senha precisa ter 8 letras ou números, no mínimo.'); return; }
-    if (nw !== cf) { toast('As duas senhas novas não são iguais. Digite de novo.'); return; }
-    if (nw === cur) { toast('A nova senha precisa ser diferente da atual.'); return; }
+    if (nw.length < 8) { markFieldError($('#pass-new'), errEl, 'A nova senha precisa ter 8 letras ou números, no mínimo.'); return; }
+    if (nw !== cf) { markFieldError($('#pass-confirm'), errEl, 'As duas senhas novas não são iguais. Digite de novo.'); return; }
+    if (nw === cur) { markFieldError($('#pass-new'), errEl, 'A nova senha precisa ser diferente da atual.'); return; }
     var u = db.users.find(function (x) { return x.username === user.username; });
     verifyPassword(u, cur).then(function (ok) {
-      if (!ok) { toast('A senha atual não confere. Digite de novo com calma.'); return; }
+      if (!ok) { markFieldError($('#pass-current'), errEl, 'A senha atual não confere. Digite de novo com calma.'); return; }
       var salt = makeSalt();
       hashPassword(nw, salt).then(function (h2) {
         u.salt = salt; u.hash = h2; u.hashAlgo = 'pbkdf2'; u.mustChange = false;
         saveDB(); toast('Senha trocada. Guarde a nova senha em um lugar seguro.');
-        e.target.reset();
+        form.reset();
       });
     });
   });
   $('#btn-backup').addEventListener('click', function () { downloadBackup(); render(); });
-  $('#btn-export-data').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); recordBackupNow(); toast('Seus dados foram baixados.'); });
+  $('#btn-export-data').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); recordBackupNow(); toast('Seus dados foram baixados.'); render(); });
   $('#restore-file').addEventListener('change', function (e) {
     var file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
+    if (file.size > 20 * 1024 * 1024) { toast('Esse arquivo de cópia é grande demais (limite: 20 MB).'); return; }
     var reader = new FileReader();
     reader.onload = function () {
       try {
         var raw = JSON.parse(reader.result);
         var data = raw && raw.data ? raw.data : raw;
         var clean = sanitizeBackup(data);
-        confirmModal('Recuperar cópia de segurança', 'Trocar todos os dados de agora pelos dados do arquivo?', function () {
+        var summary = 'Este arquivo tem ' + clean.pieces.length + ' peça(s), ' + clean.artisans.length + ' artesã(os), ' + clean.sales.length + ' venda(s) e ' + (clean.orders ? clean.orders.length : 0) + ' pedido(s). Trocar todos os dados de agora pelos dados deste arquivo?';
+        confirmModal('Recuperar cópia de segurança', summary, function () {
           var keepUsers = db.users;
+          var hasActiveAdmin = clean.users.some(function (u) { return u.role === 'admin' && u.active !== false; });
           db = clean;
-          if (!db.users.length) db.users = keepUsers;
+          if (!db.users.length || !hasActiveAdmin) db.users = keepUsers;
           saveDB(); toast('Cópia recuperada. Seus dados voltaram.'); render();
         });
       } catch (err) { toast('Esse arquivo não é uma cópia válida. Escolha o arquivo que você baixou antes.'); }
     };
+    reader.onerror = function () { toast('Não consegui ler o arquivo escolhido.'); };
     reader.readAsText(file);
   });
   $('#btn-reset-demo').addEventListener('click', function () {
@@ -2209,7 +2646,7 @@ function renderPrivacy(view) {
     '<details class="advanced"><summary>Detalhes técnicos</summary><p>Senha guardada com PBKDF2 (100.000 rodadas, SHA-256) e salt único por usuário. A sessão expira em 12 horas. Base legal: art. 7º, I e V, LGPD.</p></details></div>' +
     '<div class="card"><h2>Seus dados</h2>' +
     '<p><button class="btn" id="pr-export">Baixar meus dados</button> <button class="btn btn-danger" id="pr-erase">Apagar todos os meus dados</button></p></div>';
-  $('#pr-export').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); toast('Seus dados foram baixados.'); });
+  $('#pr-export').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); recordBackupNow(); toast('Seus dados foram baixados.'); });
   $('#pr-erase').addEventListener('click', function () {
     confirmModal('Apagar todos os dados', 'Apagar TUDO que está neste aparelho? Depois não dá para voltar atrás.', function () {
       eraseAllData();
@@ -2217,12 +2654,28 @@ function renderPrivacy(view) {
   });
 }
 
+/* Botão Mostrar / Ocultar senha (acessível em todo o app) */
+document.addEventListener('click', function (e) {
+  var btn = e.target && e.target.closest ? e.target.closest('[data-toggle-pass]') : null;
+  if (!btn) return;
+  var inp = document.getElementById(btn.getAttribute('data-toggle-pass'));
+  if (!inp) return;
+  var show = inp.type === 'password';
+  inp.type = show ? 'text' : 'password';
+  btn.textContent = show ? 'Ocultar' : 'Mostrar';
+  btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+  btn.setAttribute('aria-label', show ? 'Ocultar senha' : 'Mostrar senha');
+});
+
 /* ---------------- login, init, PWA ---------------- */
 function bindLogin() {
   $('#login-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    var username = $('#login-user').value.trim().toLowerCase();
-    var pass = $('#login-pass').value;
+    var form = e.target;
+    clearFieldErrors(form);
+    var userInput = $('#login-user'), passInput = $('#login-pass');
+    var username = userInput.value.trim().toLowerCase();
+    var pass = passInput.value;
     var errEl = $('#login-error'), lockEl = $('#login-lock');
     errEl.hidden = true; lockEl.hidden = true;
     var submitBtn = $('#login-submit');
@@ -2235,29 +2688,28 @@ function bindLogin() {
     var u = db.users.find(function (x) { return x.username === username; });
     if (!u || u.active === false) {
       registerFail();
-      errEl.textContent = 'Usuário ou senha não conferem. Confira e tente de novo.';
-      errEl.hidden = false;
+      markFieldError(passInput, errEl, 'Usuário ou senha não conferem. Confira e tente de novo.');
       return;
     }
     submitBtn.disabled = true;
     submitBtn.textContent = 'Entrando…';
     verifyPassword(u, pass).then(function (ok) {
       submitBtn.disabled = false;
-      submitBtn.innerHTML = 'Entrar';
+      submitBtn.textContent = 'Entrar';
       if (!ok) {
         registerFail();
-        errEl.textContent = 'Usuário ou senha não conferem. Confira e tente de novo.';
-        errEl.hidden = false;
+        markFieldError(passInput, errEl, 'Usuário ou senha não conferem. Confira e tente de novo.');
         return;
       }
       setLock({ attempts: 0, until: 0 });
       setSession(u.username);
+      passInput.value = '';
       showApp();
     });
   });
   $('#login-privacy-link').addEventListener('click', function (e) {
     e.preventDefault();
-    openModal('<h2>Privacidade (resumo)</h2><p>Os dados ficam somente neste aparelho e não são enviados a servidores. Após entrar, veja a política completa em Privacidade e LGPD.</p><div class="modal-actions"><button class="btn btn-primary" id="pr-close">Fechar</button></div>');
+    openModal('<h2>Privacidade (resumo)</h2><p>Os dados ficam somente neste aparelho e não são enviados a servidores. Após entrar, veja a política completa em Privacidade e LGPD.</p><div class="modal-actions"><button type="button" class="btn btn-primary" id="pr-close">Fechar</button></div>');
     $('#pr-close').addEventListener('click', closeModal);
   });
 }
@@ -2269,18 +2721,34 @@ function registerFail() {
 }
 function bindShell() {
   $('#btn-logout').addEventListener('click', function () { clearSession(); cart = []; showLogin(); });
-  $('#btn-menu').addEventListener('click', function () { $('#sidebar').classList.toggle('open'); });
-  $('#btn-bottom-menu').addEventListener('click', function () { $('#sidebar').classList.toggle('open'); });
+  $('#btn-menu').addEventListener('click', function () { setSidebarOpen(!$('#sidebar').classList.contains('open')); });
+  $('#btn-bottom-menu').addEventListener('click', function () { setSidebarOpen(!$('#sidebar').classList.contains('open')); });
+  var closeMenuBtn = $('#btn-close-menu');
+  if (closeMenuBtn) closeMenuBtn.addEventListener('click', function () { setSidebarOpen(false); });
+  var backdrop = $('#sidebar-backdrop');
+  if (backdrop) backdrop.addEventListener('click', function () { setSidebarOpen(false); });
   document.querySelectorAll('#bottom-nav .bottom-link[data-route]').forEach(function (a) {
-    a.addEventListener('click', function () { $('#sidebar').classList.remove('open'); });
+    a.addEventListener('click', function () { setSidebarOpen(false); });
   });
-  window.addEventListener('hashchange', function () { if (currentUser()) render(); });
+  window.addEventListener('hashchange', function () {
+    if (currentUser()) render();
+    else if (!$('#app-view').hidden) showLogin('Sua sessão expirou depois de 12 horas. Entre de novo para continuar.');
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !$('#app-view').hidden && !currentUser()) {
+      showLogin('Sua sessão expirou depois de 12 horas. Entre de novo para continuar.');
+    }
+  });
   function updateOfflineBadge() {
     var badge = $('#offline-badge');
+    var pill = $('#topbar-offline');
     var online = navigator.onLine !== false;
-    badge.textContent = online ? 'Com internet · dados neste aparelho' : 'Sem internet — funcionando offline · dados neste aparelho';
-    badge.classList.toggle('is-offline', !online);
-    badge.setAttribute('aria-live', 'polite');
+    if (badge) {
+      badge.textContent = online ? 'Com internet · dados neste aparelho' : 'Sem internet — funcionando offline · dados neste aparelho';
+      badge.classList.toggle('is-offline', !online);
+      badge.setAttribute('aria-live', 'polite');
+    }
+    if (pill) pill.hidden = online;
   }
   window.addEventListener('online', updateOfflineBadge);
   window.addEventListener('offline', updateOfflineBadge);
@@ -2292,6 +2760,11 @@ function bindShell() {
     $('#btn-install').hidden = false;
     toast('Dá para instalar o app na tela inicial. Toque em “Instalar como app”.');
   });
+  window.addEventListener('appinstalled', function () {
+    deferredPrompt = null;
+    $('#btn-install').hidden = true;
+    toast('App instalado na tela inicial.');
+  });
   $('#btn-install').addEventListener('click', function () {
     if (!deferredPrompt) { toast('Para instalar, use o menu do navegador: “Instalar app” ou “Adicionar à tela inicial”.'); return; }
     deferredPrompt.prompt();
@@ -2301,8 +2774,14 @@ function bindShell() {
      mostra o banner para atualizar sem perder nada. */
   var updateBtn = $('#btn-update-app');
   if (updateBtn) updateBtn.addEventListener('click', function () {
-    if (window.__swWaiting) window.__swWaiting.postMessage('skipWaiting');
-    location.reload();
+    updateBtn.disabled = true;
+    updateBtn.textContent = 'Atualizando…';
+    if (window.__swWaiting) {
+      window.__swWaiting.postMessage('skipWaiting');
+      setTimeout(function () { location.reload(); }, 1500);
+    } else {
+      location.reload();
+    }
   });
   var updateLater = $('#btn-update-later');
   if (updateLater) updateLater.addEventListener('click', function () { $('#update-banner').hidden = true; });
@@ -2356,10 +2835,19 @@ if ('serviceWorker' in navigator) {
       });
       reg.update().catch(function () {});
     }).catch(function () {});
-    /* Quando a versão nova assume, recarrega uma vez para mostrar ela. */
+    /* Quando a versão nova assume, recarrega uma vez para mostrar ela —
+       mas só depois que as gravações pendentes terminarem (no máximo 3 s),
+       para não recarregar no meio de um saveDB e perder dados. */
     var reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (!reloaded) { reloaded = true; location.reload(); }
+      if (!reloaded) {
+        reloaded = true;
+        var done = false;
+        function go() { if (!done) { done = true; location.reload(); } }
+        try {
+          Promise.race([flushDB(), new Promise(function (r) { setTimeout(r, 3000); })]).then(go, go);
+        } catch (e) { go(); }
+      }
     });
   });
 }
