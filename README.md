@@ -7,6 +7,29 @@ Aracati/CE), reconstruído como app estático e totalmente offline.
 > original. Os dados que vêm com ele são de **demonstração** e ficam só no
 > aparelho de quem usa. Não há servidor, conta em nuvem ou envio de dados.
 
+## O que mudou na v2 (2026-12-06)
+
+- **Modo escuro:** botão de sol/lua no topo (e no login) e opção em
+  Configurações (Automático / Claro / Escuro). Na primeira visita segue o
+  aparelho; a escolha fica salva nas configurações.
+- **Animações contidas:** transição suave ao trocar de tela, botões e cartões
+  com resposta ao toque, toasts animados, janela com entrada suave. Tudo
+  desliga sozinho para quem ativa "reduzir movimento" no aparelho.
+- **Ícones SVG em todo o app:** um só estilo de traço no menu, nas ações, no
+  menu de baixo e nos números principais — sem emoji.
+- **Visual mais artesanal, menos genérico:** papel creme com textura sutil,
+  títulos serifados com traço laranja, cartões com filete laranja, logo com
+  borda dupla (costura) e caixa de ajuda com trama — marrom chocolate, creme
+  e laranja queimado, como a faixa trançada do original.
+- **Segurança (auditoria completa em `SECURITY.md`):** senha com PBKDF2
+  (100.000 rodadas, migração automática do SHA-256 da v1), troca obrigatória
+  da senha de exemplo, sessão com expiração de 12 horas, backup validado e
+  limpo antes de restaurar, planilha sem injeção de fórmula e foto com tipo
+  conferido.
+- **Celular:** tipografia fluida, pontos de ajuste em 320 / 360 / 390 / 480 /
+  768 px, zero rolagem para o lado em todas as telas (testado), botões e
+  campos com no mínimo 44 px, respeito à área segura do aparelho.
+
 ## O que o app faz (10 páginas)
 
 | Grupo | Páginas |
@@ -32,12 +55,18 @@ exportação CSV e backup/restore JSON.
 Diferente do original — que abria sem login e registrava vendas como
 “usuário não autenticado” — este clone exige login:
 
-- Senhas guardadas **só como hash SHA-256 com salt** (WebCrypto), nunca em
-  claro. Sessão em `sessionStorage`. Bloqueio por 5 minutos após 5 tentativas
-  erradas. Troca de senha em Configurações.
+- Senhas guardadas **só como código irreversível (PBKDF2, 100.000 rodadas,
+  SHA-256, salt único por usuário)**, nunca em claro. Sessão em
+  `sessionStorage` com **expiração de 12 horas**. Bloqueio por 5 minutos
+  após 5 tentativas erradas. Troca de senha em Configurações.
+- **Troca obrigatória da senha de exemplo:** ao entrar com `admin123` ou
+  `operador123`, o app só libera o uso depois de criar uma senha própria
+  (mínimo 8 caracteres). Senhas da v1 (SHA-256 simples) são aceitas uma vez
+  e migradas sozinhas para PBKDF2 no login.
 - Papéis: **admin** (tudo, inclusive excluir peças) e **operador** (vender,
   cadastrar e editar, sem excluir).
-- Contas de demonstração (troque as senhas no primeiro acesso):
+- Contas de demonstração (**troque a senha no primeiro acesso** — o app
+  exige a troca):
   - `admin` / `admin123`
   - `operador` / `operador123`
 
@@ -67,10 +96,10 @@ indisponível, o app volta a usar o `localStorage`.
 | `artisans` | `id` | `id`, `name`, `craft`, `phone`, `since` | — |
 | `sales` | `id` | `id`, `date`, `time`, `operator`, `payment`, `discount`, `total` | `date`, `operator`, `payment` |
 | `saleItems` | `id` (`saleId:índice`) | `id`, `saleId`, `sku`, `name`, `artisanId`, `price`, `qty` | `saleId`, `sku`, `artisanId` |
-| `users` | `username` | `username`, `role` (`admin`/`operador`), `salt`, `hash` (SHA-256), `mustChange` | — |
+| `users` | `username` | `username`, `role` (`admin`/`operador`), `salt`, `hash` (PBKDF2, 100.000 rodadas), `hashAlgo` (`pbkdf2`), `mustChange` | — |
 | `cycles` | `id` | `id`, `start`, `end`, `slots`, `status` (`ativo`/`encerrado`), `allocations` (`[{artisanId, skus}]`) | — |
 | `popsChecklists` | `date` (AAAA-MM-DD) | `date`, `done` (`{popId:índice: true}`) | — |
-| `settings` | `key` (`main`) | `key`, `value` (`{spaceName, city, address}`) | — |
+| `settings` | `key` (`main`) | `key`, `value` (`{spaceName, city, address, theme}` — `theme`: `auto`/`claro`/`escuro`) | — |
 
 As vendas são normalizadas: `sales` guarda o cabeçalho e `saleItems` os itens;
 na leitura, os itens são reunidos à venda pelo `saleId`. Os repasses são
@@ -88,8 +117,11 @@ todos os meus dados (apaga o IndexedDB e o `localStorage`).
 - `Content-Security-Policy` restritiva no `index.html`.
 - Escape de HTML em todos os dados digitados pelo usuário antes de exibir.
 - Validação de entradas (preços, quantidades, tamanho e tipo de foto ≤ 5 MB,
-  formatos JPG/PNG/WebP).
+  formatos JPG/PNG/WebP) e do arquivo de backup antes de restaurar.
+- Planilha (CSV) sem injeção de fórmula.
 - Service worker com cache-first, só para arquivos da própria origem.
+- Auditoria completa, correções e limitações honestas em
+  [`SECURITY.md`](SECURITY.md) — leia antes de confiar.
 
 ## Como rodar localmente
 
@@ -105,13 +137,15 @@ funciona para navegar, mas o service worker (PWA/offline) exige HTTP(S).
 ## Como publicar no GitHub Pages
 
 O repositório já existe: **multiseada2/espaco-aracati** (público, branch
-`main`, vazio). Para publicar esta v1:
+`main`). O site está no ar em
+`https://multiseada2.github.io/espaco-aracati/` (v1 publicada; a v2 aguarda
+o próximo push). Para publicar esta v2:
 
 ```bash
 cd espaco-aracati
 git init -b main
 git add .
-git commit -m "v1: clone Espaço Aracati — PWA offline"
+git commit -m "v2: modo escuro, animações, ícones e segurança (PBKDF2)"
 git remote add origin https://github.com/multiseada2/espaco-aracati.git
 git push -u origin main
 ```
@@ -125,9 +159,10 @@ a branch → branch `main`, pasta `/ (root)` → Save**. O site fica em
 O app foi feito para quem usa o celular no balcão e para quem tem pouca
 familiaridade com tecnologia:
 
-- **Responsivo:** no celular o menu vira um **menu de baixo** com as ações
-  principais sempre à vista (Início, Vender, Verificar, Estoque, Menu) e o
-  menu lateral vira gaveta (☰). Não há rolagem para o lado.
+- **Responsivo:** pontos de ajuste em 320, 360, 390, 480 e 768 px; no celular
+  o menu vira um **menu de baixo** com as ações principais sempre à vista
+  (Início, Vender, Verificar, Estoque, Menu) e o menu lateral vira gaveta
+  (☰). Não há rolagem para o lado em nenhuma tela (testado em 320/360/390/768).
 - **Tabelas viram cartões** no celular: cada linha mostra o nome do campo
   antes do valor. Os números principais empilham em uma coluna.
 - **Toque:** botões e campos com no mínimo 44 px de altura, textos com 16 px
@@ -150,16 +185,17 @@ familiaridade com tecnologia:
   depois da primeira visita.
 - **iPhone (Safari):** toque em Compartilhar → “Adicionar à Tela de Início”.
 - **PC:** use “Instalar app” na barra de endereços do navegador.
-- **APK/EXE (passo seguinte, v2):** empacotar o mesmo código com Capacitor
+- **APK/EXE (passo seguinte):** empacotar o mesmo código com Capacitor
   (Android) ou Tauri/Electron (Windows) — nenhum código precisa mudar.
 
 ## Estrutura
 index.html                  Shell do app (login + layout + PWA)
 manifest.webmanifest        Manifesto PWA
 sw.js                       Service worker (cache-first offline)
+SECURITY.md                 Auditoria de segurança da v2
 .nojekyll                   GitHub Pages: não processar com Jekyll
 assets/
-  css/app.css               Estilos (identidade: marrom, creme, laranja)
+  css/app.css               Estilos (identidade: marrom, creme, laranja; claro/escuro)
   js/app.js                 Toda a lógica (SPA, dados, PDV, login, LGPD)
   icons/icon.svg            Ícone EA (SVG)
   icons/icon-192.svg        Ícone 192 (SVG)
@@ -175,13 +211,14 @@ valor em estoque R$ 32.480,00 e 3 vendas em dezembro/2026 totalizando
 R$ 1.240,00. Para começar do zero: Configurações → Voltar aos dados de
 exemplo, ou apague tudo em Privacidade e LGPD.
 
-## Limitações conhecidas da v1 (para a v2)
+## Limitações conhecidas (v2)
 
 - O código das etiquetas é uma matriz determinística estilo QR desenhada em
   canvas, não um QR Code válido de mercado — trocar por biblioteca QR
-  (ex.: `qrcode` embutida localmente) na v2.
+  (ex.: `qrcode` embutida localmente) numa próxima versão.
 - Sem sincronização entre aparelhos: cada aparelho tem seus próprios dados.
   A cópia de segurança (JSON) é o caminho atual para mover dados.
 - Sem cadastro de novas artesãs/usuários pela interface (só via dados).
 - Sem impressão de etiqueta em formato térmico dedicado (usa impressão do
   navegador).
+- Login local protege só o aparelho — ver `SECURITY.md` (limitações honestas).

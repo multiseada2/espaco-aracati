@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Espaço Aracati">
+<meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="description" content="Espaço Aracati — gestão coletiva do Centro de Artesanato de Aracati/CE. Estoque, vendas, etiquetas, vitrine, repasses e qualidade. Funciona totalmente offline.">
 <meta name="theme-color" content="#2a1d15">
@@ -34,10 +35,11 @@
       <input id="login-pass" name="pass" type="password" autocomplete="current-password" required maxlength="128" placeholder="Sua senha">
       <p id="login-error" class="error" role="alert" hidden></p>
       <p id="login-lock" class="error" role="alert" hidden></p>
-      <button type="submit" class="btn btn-primary btn-block">Entrar</button>
+      <button type="submit" class="btn btn-primary btn-block" id="login-submit">Entrar</button>
     </form>
     <p class="login-note">Sua senha fica só neste aparelho, ninguém de fora vê. Para testar: usuário <strong>admin</strong>, senha <strong>admin123</strong> — troque a senha em Configurações depois de entrar.</p>
     <p class="login-note"><a href="#/privacidade" id="login-privacy-link">Política de privacidade e LGPD</a></p>
+    <p class="login-theme"><button type="button" class="btn btn-ghost theme-btn" data-theme-toggle aria-label="Mudar para modo escuro"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4 6.5 6.5 0 0 0 20 13.5Z"/></svg> <span>Modo escuro</span></button></p>
   </div>
 </div>
 
@@ -54,15 +56,16 @@
     <div class="sidebar-footer">
       <button id="btn-install" class="btn btn-ghost" hidden>Instalar como app</button>
       <p class="offline-badge" id="offline-badge">Sem internet? Funciona mesmo assim · dados neste aparelho</p>
-      <p class="version">v1.0.0 · funciona sem internet</p>
+      <p class="version">v2.0.0 · funciona sem internet</p>
     </div>
   </aside>
   <div class="main">
     <header class="topbar">
-      <button id="btn-menu" class="btn btn-ghost menu-btn" aria-label="Abrir menu">☰</button>
+      <button id="btn-menu" class="btn btn-ghost menu-btn" aria-label="Abrir menu"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="topbar-title">ESPAÇO ARACATI · GESTÃO</div>
       <div class="woven-strip top-strip" aria-hidden="true"></div>
       <div class="topbar-right">
+        <button id="btn-theme" class="btn btn-ghost theme-btn" data-theme-toggle aria-label="Mudar para modo escuro" title="Claro / escuro"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4 6.5 6.5 0 0 0 20 13.5Z"/></svg></button>
         <span id="date-chip" class="date-chip"></span>
         <span id="user-chip" class="user-chip"></span>
         <button id="btn-logout" class="btn btn-ghost">Sair</button>
@@ -76,11 +79,11 @@
   </div>
   <!-- Menu de baixo (só no celular): as ações principais sempre à vista -->
   <nav class="bottom-nav" id="bottom-nav" aria-label="Ações principais">
-    <a class="bottom-link" href="#/" data-route="/"><span class="bottom-icon" aria-hidden="true">⌂</span><span>Início</span></a>
-    <a class="bottom-link" href="#/sales" data-route="/sales"><span class="bottom-icon" aria-hidden="true">✚</span><span>Vender</span></a>
-    <a class="bottom-link" href="#/verificar" data-route="/verificar"><span class="bottom-icon" aria-hidden="true">▦</span><span>Verificar</span></a>
-    <a class="bottom-link" href="#/inventory" data-route="/inventory"><span class="bottom-icon" aria-hidden="true">▤</span><span>Estoque</span></a>
-    <button class="bottom-link" id="btn-bottom-menu" type="button"><span class="bottom-icon" aria-hidden="true">☰</span><span>Menu</span></button>
+    <a class="bottom-link" href="#/" data-route="/"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10.5V20h14v-9.5"/><path d="M10 20v-5h4v5"/></svg></span><span>Início</span></a>
+    <a class="bottom-link" href="#/sales" data-route="/sales"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg></span><span>Vender</span></a>
+    <a class="bottom-link" href="#/verificar" data-route="/verificar"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M4 12h16"/></svg></span><span>Verificar</span></a>
+    <a class="bottom-link" href="#/inventory" data-route="/inventory"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-4 9 4v8l-9 4-9-4V8Z"/><path d="M3 8l9 4 9-4M12 12v8"/></svg></span><span>Estoque</span></a>
+    <button class="bottom-link" id="btn-bottom-menu" type="button"><span class="bottom-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span><span>Menu</span></button>
   </nav>
 </div>
 

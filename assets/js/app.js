@@ -1,6 +1,7 @@
-/* Espaço Aracati — v1
+/* Espaço Aracati — v2
    SPA offline, sem backend. Banco principal em IndexedDB (espacoAracatiDB);
-   localStorage só como fallback/migração. Login local com hash SHA-256 + salt.
+   localStorage só como fallback/migração. Login local com senha protegida
+   por PBKDF2 (migração transparente do SHA-256 simples da v1).
    Nenhum dado sai do aparelho. Sem dependências externas em runtime. */
 'use strict';
 
@@ -8,8 +9,10 @@ var DB_KEY = 'ea_db_v1';
 var SESSION_KEY = 'ea_session_v1';
 var CONSENT_KEY = 'ea_consent_v1';
 var LOCK_KEY = 'ea_lock_v1';
+var THEME_KEY = 'ea_theme_v1';
 var MAX_ATTEMPTS = 5;
 var LOCK_MINUTES = 5;
+var SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000; /* sessão expira em 12 horas */
 
 var CATEGORIES = ['Palha', 'Renda', 'Cerâmica', 'Couro', 'Madeira', 'Tecido', 'Fibras', 'Outros'];
 var NATUREZAS = ['Artesanato Tradicional Manual', 'Semi-industrial', 'Alimentício', 'Outros'];
@@ -25,6 +28,37 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
   });
+}
+/* Ícones SVG inline — um só estilo de traço (stroke 1.8, cantos redondos).
+   Nada de emoji: o mesmo desenho em todo o app, herdando a cor do texto. */
+var ICONS = {
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/>',
+  bag: '<path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  scan: '<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M4 12h16"/>',
+  calendar: '<rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',
+  box: '<path d="M3 8l9-4 9 4v8l-9 4-9-4V8Z"/><path d="M3 8l9 4 9-4M12 12v8"/>',
+  tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/>',
+  map: '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>',
+  checklist: '<path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>',
+  shield: '<path d="M12 3l7 3v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V6l7-3Z"/><path d="M9 12l2 2 4-4"/>',
+  moon: '<path d="M20 13.5A8 8 0 1 1 10.5 4 6.5 6.5 0 0 0 20 13.5Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="M4 12.5l5 5L20 6.5"/>',
+  download: '<path d="M12 3v12M6 11l6 6 6-6M4 21h16"/>',
+  print: '<path d="M7 8V3h10v5"/><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M7 13h10v8H7z"/>',
+  alert: '<path d="M12 3 2 20h20L12 3Z"/><path d="M12 10v4M12 17.5v.5"/>',
+  chevLeft: '<path d="M15 6l-6 6 6 6"/>',
+  chevRight: '<path d="M9 6l6 6-6 6"/>',
+  login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5a3.5 3.5 0 0 1 0 6.5M17.5 14.5a6.5 6.5 0 0 1 4 5.5"/>'
+};
+function icon(name) {
+  if (!ICONS[name]) return '';
+  return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
 }
 function brl(n) {
   return (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -50,7 +84,10 @@ function toast(msg) {
   el.className = 'toast';
   el.textContent = msg;
   root.appendChild(el);
-  setTimeout(function () { el.remove(); }, 4000);
+  setTimeout(function () {
+    el.classList.add('leaving');
+    setTimeout(function () { el.remove(); }, 220);
+  }, 4000);
 }
 function download(filename, text, mime) {
   var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
@@ -63,20 +100,52 @@ function download(filename, text, mime) {
 }
 function csvEscape(v) {
   var s = String(v == null ? '' : v);
+  /* Injeção de fórmula em planilha: célula que começa com = + - @ (ou com
+     espaço/tab antes deles) pode virar fórmula ao abrir no Excel/Sheets. */
+  if (/^[\s]*[=+\-@]/.test(s)) s = "'" + s;
   return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 
-/* ---------------- hash de senha (WebCrypto) ---------------- */
+/* ---------------- hash de senha (WebCrypto) ----------------
+   Padrão atual: PBKDF2 com SHA-256, 100.000 rodadas e salt único de 16
+   bytes — lento de propósito, para dificultar tentativa de adivinhar a
+   senha. A v1 usava SHA-256 simples com salt; senhas antigas ainda são
+   aceitas uma vez e migradas para o novo formato no login. */
+var PBKDF2_ITERATIONS = 100000;
+function hexFromBuffer(buf) {
+  return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
 function sha256Hex(str) {
   var data = new TextEncoder().encode(str);
-  return crypto.subtle.digest('SHA-256', data).then(function (buf) {
-    return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
-  });
+  return crypto.subtle.digest('SHA-256', data).then(function (buf) { return hexFromBuffer(buf); });
+}
+function hashPassword(pass, saltHex) {
+  var salt = new Uint8Array(saltHex.match(/../g).map(function (h) { return parseInt(h, 16); }));
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']).then(function (key) {
+    return crypto.subtle.deriveBits({ name: 'PBKDF2', salt: salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' }, key, 256);
+  }).then(function (bits) { return hexFromBuffer(bits); });
 }
 function makeSalt() {
   var arr = new Uint8Array(16);
   crypto.getRandomValues(arr);
-  return Array.from(arr).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  return hexFromBuffer(arr);
+}
+/* Confere a senha; se o usuário ainda tem o hash antigo (v1), confere com
+   ele e já grava o hash novo, sem pedir nada a mais. Retorna Promise<bool>. */
+function verifyPassword(user, pass) {
+  if (!user || !user.hash) return Promise.resolve(false);
+  if (user.hashAlgo === 'pbkdf2') {
+    return hashPassword(pass, user.salt).then(function (h) { return h === user.hash; });
+  }
+  return sha256Hex(user.salt + ':' + pass).then(function (h) {
+    if (h !== user.hash) return false;
+    var salt = makeSalt();
+    return hashPassword(pass, salt).then(function (h2) {
+      user.salt = salt; user.hash = h2; user.hashAlgo = 'pbkdf2';
+      saveDB();
+      return true;
+    });
+  });
 }
 
 /* ---------------- dados (seed de demonstração) ---------------- */
@@ -129,7 +198,7 @@ function seedDB() {
       { username: 'admin', role: 'admin', salt: '', hash: '', mustChange: true },
       { username: 'operador', role: 'operador', salt: '', hash: '', mustChange: true }
     ],
-    settings: { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará' },
+    settings: { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará', theme: 'auto' },
     createdAt: todayISO()
   };
 }
@@ -331,7 +400,7 @@ function flushDB() { return saveQueue; }
 function eraseAllData() {
   var done = (idbAvailable && idbDb) ? idbClearAll().catch(function () {}) : Promise.resolve();
   return done.then(function () {
-    try { localStorage.removeItem(DB_KEY); localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(CONSENT_KEY); } catch (e) {}
+    try { localStorage.removeItem(DB_KEY); localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(CONSENT_KEY); localStorage.removeItem(THEME_KEY); localStorage.removeItem(LOCK_KEY); } catch (e) {}
     clearSession();
     location.reload();
   });
@@ -350,13 +419,16 @@ function monthRevenue(ym) {
 }
 function salesOn(dateISO) { return db.sales.filter(function (s) { return s.date === dateISO; }); }
 
-/* ---------------- autenticação ---------------- */
+/* ---------------- autenticação ----------------
+   A sessão expira em 12 horas: passado esse tempo é preciso entrar de novo.
+   A sessão vive só nesta aba (sessionStorage) e some ao fechar o navegador. */
 function currentUser() {
   try {
     var s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
     if (!s || !s.username) return null;
+    if (!s.at || Date.now() - s.at > SESSION_MAX_AGE_MS) { clearSession(); return null; }
     var u = db.users.find(function (x) { return x.username === s.username; });
-    return u ? { username: u.username, role: u.role } : null;
+    return u ? { username: u.username, role: u.role, mustChange: !!u.mustChange } : null;
   } catch (e) { return null; }
 }
 function setSession(username) { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username: username, at: Date.now() })); }
@@ -374,33 +446,86 @@ function initAuth() {
   var jobs = pending.map(function (u) {
     var salt = makeSalt();
     u.salt = salt;
+    u.hashAlgo = 'pbkdf2';
     var initial = u.username === 'admin' ? 'admin123' : 'operador123';
-    return sha256Hex(salt + ':' + initial).then(function (h) { u.hash = h; });
+    return hashPassword(initial, salt).then(function (h) { u.hash = h; });
   });
   return Promise.all(jobs).then(function () { saveDB(); });
 }
 
+/* ---------------- tema claro / escuro ----------------
+   Escolha salva nas configurações (IndexedDB) e, como reserva, no
+   localStorage. Na primeira visita segue o aparelho (prefers-color-scheme).
+   Valores: 'claro', 'escuro' ou 'auto' (seguir o aparelho). */
+function getStoredTheme() {
+  try { return localStorage.getItem(THEME_KEY) || ''; } catch (e) { return ''; }
+}
+function currentThemeSetting() {
+  if (db && db.settings && db.settings.theme) return db.settings.theme;
+  return getStoredTheme() || 'auto';
+}
+function resolveTheme() {
+  var setting = currentThemeSetting();
+  if (setting === 'claro') return 'light';
+  if (setting === 'escuro') return 'dark';
+  return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+}
+function applyTheme() {
+  var theme = resolveTheme();
+  document.documentElement.setAttribute('data-theme', theme);
+  var isDark = theme === 'dark';
+  document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+    btn.setAttribute('aria-label', isDark ? 'Mudar para modo claro' : 'Mudar para modo escuro');
+    var svg = btn.querySelector('svg');
+    if (svg) svg.innerHTML = isDark ? ICONS.sun : ICONS.moon;
+    var label = btn.querySelector('span');
+    if (label) label.textContent = isDark ? 'Modo claro' : 'Modo escuro';
+  });
+  var sel = document.getElementById('theme-select');
+  if (sel) sel.value = currentThemeSetting();
+}
+function setTheme(setting) {
+  if (['claro', 'escuro', 'auto'].indexOf(setting) === -1) setting = 'auto';
+  if (db && db.settings) { db.settings.theme = setting; saveDB(); }
+  try { localStorage.setItem(THEME_KEY, setting); } catch (e) {}
+  applyTheme();
+}
+function bindThemeButtons() {
+  document.querySelectorAll('[data-theme-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var next = resolveTheme() === 'dark' ? 'claro' : 'escuro';
+      setTheme(next);
+      toast(next === 'escuro' ? 'Modo escuro ligado.' : 'Modo claro ligado.');
+    });
+  });
+  if (window.matchMedia) {
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+      if (currentThemeSetting() === 'auto') applyTheme();
+    });
+  }
+}
+
 /* ---------------- navegação ---------------- */
 var NAV = [
-  { group: 'Visão geral', items: [{ hash: '#/', label: 'Painel Geral' }] },
+  { group: 'Visão geral', items: [{ hash: '#/', label: 'Painel Geral', icon: 'grid' }] },
   { group: 'Balcão', items: [
-    { hash: '#/verificar', label: 'Verificar código da peça' },
-    { hash: '#/repasses-do-dia', label: 'Vendas e Repasses do Dia' },
-    { hash: '#/sales', label: 'Vender' }
+    { hash: '#/verificar', label: 'Verificar código da peça', icon: 'scan' },
+    { hash: '#/repasses-do-dia', label: 'Vendas e Repasses do Dia', icon: 'calendar' },
+    { hash: '#/sales', label: 'Vender', icon: 'bag' }
   ]},
   { group: 'Estoque', items: [
-    { hash: '#/inventory', label: 'Catálogo e Estoque' },
-    { hash: '#/labels', label: 'Central de Etiquetas' }
+    { hash: '#/inventory', label: 'Catálogo e Estoque', icon: 'box' },
+    { hash: '#/labels', label: 'Central de Etiquetas', icon: 'tag' }
   ]},
   { group: 'Vitrine', items: [
-    { hash: '#/layout', label: 'Mapa da Loja' },
-    { hash: '#/rotation', label: 'Rodízio da Vitrine' }
+    { hash: '#/layout', label: 'Mapa da Loja', icon: 'map' },
+    { hash: '#/rotation', label: 'Rodízio da Vitrine', icon: 'refresh' }
   ]},
-  { group: 'Financeiro', items: [{ hash: '#/payouts', label: 'Repasses por Artesão' }] },
-  { group: 'Qualidade', items: [{ hash: '#/pops', label: 'Rotinas e Qualidade' }] },
+  { group: 'Financeiro', items: [{ hash: '#/payouts', label: 'Repasses por Artesão', icon: 'wallet' }] },
+  { group: 'Qualidade', items: [{ hash: '#/pops', label: 'Rotinas e Qualidade', icon: 'checklist' }] },
   { group: 'Sistema', items: [
-    { hash: '#/configuracoes', label: 'Configurações' },
-    { hash: '#/privacidade', label: 'Privacidade e LGPD' }
+    { hash: '#/configuracoes', label: 'Configurações', icon: 'settings' },
+    { hash: '#/privacidade', label: 'Privacidade e LGPD', icon: 'shield' }
   ]}
 ];
 var ROUTES = {
@@ -467,7 +592,7 @@ function renderNav() {
   nav.innerHTML = NAV.map(function (g) {
     return '<div class="nav-group">' + esc(g.group) + '</div>' + g.items.map(function (it) {
       var active = ('#' + currentRoute()) === it.hash ? ' active' : '';
-      return '<a class="nav-link' + active + '" href="' + it.hash + '">' + esc(it.label) + '</a>';
+      return '<a class="nav-link' + active + '" href="' + it.hash + '">' + icon(it.icon) + esc(it.label) + '</a>';
     }).join('');
   }).join('');
   document.querySelectorAll('#bottom-nav .bottom-link[data-route]').forEach(function (a) {
@@ -484,6 +609,7 @@ function showApp() {
   $('#date-chip').textContent = d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
   renderNav();
   render();
+  if (user && user.mustChange) showMustChangeModal();
 }
 function showLogin(msg) {
   clearSession();
@@ -502,16 +628,57 @@ function render() {
   enhanceTables(view);
   $('#sidebar').classList.remove('open');
   window.scrollTo(0, 0);
+  /* Animação de entrada da tela (respeita quem prefere sem animação). */
+  view.classList.remove('view-enter');
+  void view.offsetWidth;
+  view.classList.add('view-enter');
 }
 
 /* ---------------- modal genérico ---------------- */
-function openModal(html) {
+function openModal(html, opts) {
   var root = $('#modal-root');
   root.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><div class="modal" role="dialog" aria-modal="true">' + html + '</div></div>';
-  $('#modal-backdrop').addEventListener('click', function (ev) { if (ev.target.id === 'modal-backdrop') closeModal(); });
+  if (!opts || opts.dismissable !== false) {
+    $('#modal-backdrop').addEventListener('click', function (ev) { if (ev.target.id === 'modal-backdrop') closeModal(); });
+  }
   return root;
 }
 function closeModal() { $('#modal-root').innerHTML = ''; }
+
+/* Troca obrigatória da senha de exemplo: enquanto a senha for a de
+   demonstração, o app só libera o uso depois da troca (ou de sair).
+   A janela não fecha tocando fora dela. */
+function showMustChangeModal() {
+  if ($('#mc-form')) return;
+  var user = currentUser();
+  if (!user) return;
+  openModal('<h2>Troque a senha de exemplo</h2>' +
+    '<p>Você entrou com a senha de exemplo (<strong>' + esc(user.username === 'admin' ? 'admin123' : 'operador123') + '</strong>). Ela é pública — qualquer pessoa que conhece o app pode entrar com ela. Crie uma senha só sua para continuar.</p>' +
+    '<form id="mc-form"><label for="mc-current">Senha atual (a de exemplo)</label><input id="mc-current" type="password" required maxlength="128" autocomplete="current-password">' +
+    '<label for="mc-new">Nova senha (mín. 8 caracteres)</label><input id="mc-new" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<label for="mc-confirm">Repita a nova senha</label><input id="mc-confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<p id="mc-error" class="error" role="alert" hidden></p>' +
+    '<div class="modal-actions"><button type="button" class="btn" id="mc-exit">Sair</button><button type="submit" class="btn btn-primary">Trocar senha e continuar</button></div></form>', { dismissable: false });
+  $('#mc-exit').addEventListener('click', function () { closeModal(); clearSession(); showLogin(); });
+  $('#mc-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var cur = $('#mc-current').value, nw = $('#mc-new').value, cf = $('#mc-confirm').value;
+    var errEl = $('#mc-error');
+    errEl.hidden = true;
+    if (nw.length < 8) { errEl.textContent = 'A nova senha precisa ter 8 letras ou números, no mínimo.'; errEl.hidden = false; return; }
+    if (nw !== cf) { errEl.textContent = 'As duas senhas novas não são iguais. Digite de novo.'; errEl.hidden = false; return; }
+    if (nw === cur) { errEl.textContent = 'A nova senha precisa ser diferente da atual.'; errEl.hidden = false; return; }
+    var u = db.users.find(function (x) { return x.username === user.username; });
+    verifyPassword(u, cur).then(function (ok) {
+      if (!ok) { errEl.textContent = 'A senha atual não confere. Digite de novo com calma.'; errEl.hidden = false; return; }
+      var salt = makeSalt();
+      return hashPassword(nw, salt).then(function (h2) {
+        u.salt = salt; u.hash = h2; u.hashAlgo = 'pbkdf2'; u.mustChange = false;
+        saveDB(); closeModal(); toast('Senha trocada. Guarde a nova senha em um lugar seguro.');
+      });
+    });
+  });
+}
 function confirmModal(title, text, onYes) {
   openModal('<h2>' + esc(title) + '</h2><p>' + esc(text) + '</p><div class="modal-actions"><button class="btn" id="cf-no">Cancelar</button><button class="btn btn-danger" id="cf-yes">Confirmar</button></div>');
   $('#cf-no').addEventListener('click', closeModal);
@@ -570,7 +737,19 @@ function renderDashboard(view) {
     '<div class="card"><h2>Regra do coletivo</h2><p>Nenhuma peça chega ao salão de vendas sem preço, artesã(o) e etiqueta impressa.</p></div>';
 }
 function kpi(label, value, sub) {
-  return '<div class="kpi"><div class="kpi-label">' + esc(label) + '</div><div class="kpi-value">' + esc(value) + '</div><div class="kpi-sub">' + esc(sub || '') + '</div></div>';
+  var l = String(label || '').toLowerCase();
+  var ic = '';
+  if (l.indexOf('estoque') !== -1 || l.indexOf('peças') !== -1) ic = 'box';
+  else if (l.indexOf('vendas') !== -1) ic = 'bag';
+  else if (l.indexOf('repasse') !== -1 || l.indexOf('total') !== -1 || l.indexOf('média') !== -1 || l.indexOf('valor') !== -1) ic = 'wallet';
+  else if (l.indexOf('dia') !== -1) ic = 'calendar';
+  else if (l.indexOf('etiqueta') !== -1 || l.indexOf('falta') !== -1) ic = 'tag';
+  else if (l.indexOf('impressa') !== -1 || l.indexOf('colada') !== -1) ic = 'check';
+  else if (l.indexOf('esgotado') !== -1 || l.indexOf('acabando') !== -1) ic = 'alert';
+  else if (l.indexOf('setor') !== -1 || l.indexOf('vitrine') !== -1 || l.indexOf('reserva') !== -1 || l.indexOf('alocada') !== -1) ic = 'map';
+  else if (l.indexOf('artesã') !== -1) ic = 'users';
+  else if (l.indexOf('vendida') !== -1) ic = 'check';
+  return '<div class="kpi"><div class="kpi-label">' + (ic ? icon(ic) : '') + esc(label) + '</div><div class="kpi-value">' + esc(value) + '</div><div class="kpi-sub">' + esc(sub || '') + '</div></div>';
 }
 function artisanStockTable() {
   var rows = db.artisans.map(function (a) {
@@ -749,7 +928,7 @@ function renderSales(view) {
     var list = available();
     $('#pdv-list').innerHTML = list.length
       ? '<table><thead><tr><th>Peça</th><th>Artesã(o)</th><th>Preço</th><th>Estoque</th><th></th></tr></thead><tbody>' + list.map(function (p) {
-          return '<tr><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + brl(p.price) + '</td><td>' + p.qty + ' un.</td><td><button class="btn btn-sm btn-primary" data-add="' + esc(p.sku) + '">＋ Colocar no carrinho</button></td></tr>';
+          return '<tr><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + brl(p.price) + '</td><td>' + p.qty + ' un.</td><td><button class="btn btn-sm btn-primary" data-add="' + esc(p.sku) + '">' + icon('plus') + ' Colocar no carrinho</button></td></tr>';
         }).join('') + '</tbody></table>'
       : '<p class="empty">Nenhuma peça encontrada. Tente outra busca.</p>';
     view.querySelectorAll('[data-add]').forEach(function (b) { b.addEventListener('click', function () { addToCart(b.dataset.add, 1); }); });
@@ -773,7 +952,7 @@ function renderSales(view) {
       '<p><label for="pdv-discount">Desconto (R$)</label><input id="pdv-discount" type="number" min="0" step="0.01" value="' + cartDiscount + '"></p>' +
       '<p><strong>Total: ' + brl(total) + '</strong></p>' +
       '<p class="muted">Data: ' + fmtDate(todayISO()) + ' · Quem vendeu: ' + esc(user ? user.username : '—') + '</p>' +
-      '<p><button class="btn" id="pdv-clear">Limpar carrinho</button> <button class="btn btn-primary" id="pdv-finish" ' + (cart.length ? '' : 'disabled') + '>✓ Finalizar venda</button></p></div>';
+      '<p><button class="btn" id="pdv-clear">Limpar carrinho</button> <button class="btn btn-primary" id="pdv-finish" ' + (cart.length ? '' : 'disabled') + '>' + icon('check') + ' Finalizar venda</button></p></div>';
     view.querySelectorAll('[data-del]').forEach(function (b) { b.addEventListener('click', function () { cart.splice(Number(b.dataset.del), 1); drawCart(); drawList(); }); });
     view.querySelectorAll('[data-pay]').forEach(function (b) { b.addEventListener('click', function () { cartPayment = b.dataset.pay; drawCart(); }); });
     $('#pdv-discount').addEventListener('change', function (e) { cartDiscount = clampNum(e.target.value, 0, sub, 0); drawCart(); });
@@ -845,7 +1024,7 @@ function renderInventory(view) {
       '<div class="field"><label for="inv-art">Artesã(o)</label><select id="inv-art"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="inv-cat">Categoria</label><select id="inv-cat"><option value="">Todas as categorias</option>' + CATEGORIES.map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label for="inv-status">Status</label><select id="inv-status"><option value="">Todos os status</option><option value="ok">Tudo certo</option><option value="low">Acabando</option><option value="out">Esgotado</option></select></div>' +
-      '<div class="actions"><button class="btn" id="inv-clear">Limpar filtros</button><button class="btn" id="inv-csv">⤓ Baixar planilha</button><button class="btn btn-primary" id="inv-new">+ Cadastrar peça</button></div>' +
+      '<div class="actions"><button class="btn" id="inv-clear">Limpar filtros</button><button class="btn" id="inv-csv">' + icon('download') + ' Baixar planilha</button><button class="btn btn-primary" id="inv-new">' + icon('plus') + ' Cadastrar peça</button></div>' +
     '</div><div id="inv-table"></div></div>';
 
   function draw() {
@@ -954,7 +1133,7 @@ function openPieceForm(existing) {
     '<div class="full"><label for="f-desc">Descrição (opcional)</label><textarea id="f-desc" rows="3" maxlength="500">' + esc(p.description) + '</textarea></div>' +
     '<div class="full"><label for="f-photo">Foto da peça (opcional, até 5 MB)</label><input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp"></div>' +
     '</div></div>' +
-    '<div class="wizard-actions"><button type="button" class="btn" id="f-cancel">Cancelar</button><button type="button" class="btn" id="f-back" hidden>← Voltar</button><button type="button" class="btn btn-primary" id="f-next">Continuar →</button><button type="submit" class="btn btn-primary" id="f-save" hidden>✓ Salvar peça</button></div></form>');
+    '<div class="wizard-actions"><button type="button" class="btn" id="f-cancel">Cancelar</button><button type="button" class="btn" id="f-back" hidden>' + icon('chevLeft') + ' Voltar</button><button type="button" class="btn btn-primary" id="f-next">Continuar ' + icon('chevRight') + '</button><button type="submit" class="btn btn-primary" id="f-save" hidden>' + icon('check') + ' Salvar peça</button></div></form>');
   $('#f-cancel').addEventListener('click', closeModal);
   function showStep(n) {
     step = n;
@@ -1012,6 +1191,7 @@ function openPieceForm(existing) {
     }
     if (file) {
       if (file.size > 5 * 1024 * 1024) { toast('A foto é grande demais. Escolha uma foto de até 5 MB.'); return; }
+      if (file.type && ['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1) { toast('Essa foto não é JPG, PNG nem WebP. Escolha outro arquivo.'); return; }
       var reader = new FileReader();
       reader.onload = function () { finish(reader.result); };
       reader.onerror = function () { toast('Não consegui ler essa foto. Tente outra foto.'); };
@@ -1240,6 +1420,86 @@ function renderPops(view) {
   if (pf) pf.style.width = pct + '%';
 }
 
+/* ---------------- restauração de backup: validação ----------------
+   O arquivo de backup vem de fora do app, então nada dele é confiável
+   até passar por aqui: só entram os campos conhecidos, com o tipo certo,
+   dentro dos limites. O resto é descartado. Se o formato não fizer
+   sentido, a restauração é recusada inteira. */
+function isPlainObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+function cleanStr(v, max) {
+  if (typeof v !== 'string') return '';
+  return v.slice(0, max || 200);
+}
+function cleanNum(v, min, max, def) {
+  var n = Number(v);
+  if (!isFinite(n)) return def;
+  return Math.min(max, Math.max(min, n));
+}
+function sanitizeBackup(data) {
+  if (!isPlainObject(data)) throw new Error('formato inválido');
+  if (!Array.isArray(data.pieces) || !Array.isArray(data.artisans) || !Array.isArray(data.sales)) throw new Error('formato inválido');
+  var artisans = data.artisans.filter(function (a) { return isPlainObject(a) && typeof a.id === 'string' && a.id; }).map(function (a) {
+    return { id: cleanStr(a.id, 60), name: cleanStr(a.name, 120), craft: cleanStr(a.craft, 80), phone: cleanStr(a.phone, 40), since: cleanStr(a.since, 10) };
+  });
+  var artisanIds = {};
+  artisans.forEach(function (a) { artisanIds[a.id] = true; });
+  var pieces = data.pieces.filter(function (p) { return isPlainObject(p) && typeof p.id === 'string' && p.id && typeof p.sku === 'string' && p.sku; }).map(function (p) {
+    return {
+      id: cleanStr(p.id, 60), sku: cleanStr(p.sku, 30).toUpperCase(), name: cleanStr(p.name, 120),
+      artisanId: artisanIds[p.artisanId] ? p.artisanId : '', category: CATEGORIES.indexOf(p.category) !== -1 ? p.category : 'Outros',
+      technique: cleanStr(p.technique, 80), nature: NATUREZAS.indexOf(p.nature) !== -1 ? p.nature : NATUREZAS[0],
+      price: cleanNum(p.price, 0, 1000000, 0), qty: cleanNum(p.qty, 0, 100000, 0), minQty: cleanNum(p.minQty, 0, 100000, 0),
+      location: LOCATIONS.indexOf(p.location) !== -1 ? p.location : 'Estoque / Reserva',
+      abc: ABC_CLASSES.indexOf(p.abc) !== -1 ? p.abc : 'B',
+      labelStatus: LABEL_STATUS.indexOf(p.labelStatus) !== -1 ? p.labelStatus : 'Pendente',
+      description: cleanStr(p.description, 500), photo: typeof p.photo === 'string' && p.photo.indexOf('data:image/') === 0 ? p.photo.slice(0, 7000000) : '',
+      createdAt: cleanStr(p.createdAt, 10), sold: cleanNum(p.sold, 0, 100000, 0)
+    };
+  });
+  var sales = data.sales.filter(function (s) { return isPlainObject(s) && typeof s.id === 'string' && s.id && Array.isArray(s.items); }).map(function (s) {
+    return {
+      id: cleanStr(s.id, 60), date: /^\d{4}-\d{2}-\d{2}$/.test(s.date || '') ? s.date : todayISO(),
+      time: /^\d{2}:\d{2}$/.test(s.time || '') ? s.time : '00:00',
+      operator: cleanStr(s.operator, 60), payment: PAYMENTS.indexOf(s.payment) !== -1 ? s.payment : 'Outro',
+      discount: cleanNum(s.discount, 0, 1000000, 0), total: cleanNum(s.total, 0, 10000000, 0),
+      items: s.items.filter(function (i) { return isPlainObject(i) && typeof i.sku === 'string'; }).map(function (i) {
+        return { sku: cleanStr(i.sku, 30).toUpperCase(), name: cleanStr(i.name, 120), artisanId: artisanIds[i.artisanId] ? i.artisanId : '', price: cleanNum(i.price, 0, 1000000, 0), qty: cleanNum(i.qty, 0, 100000, 0) };
+      })
+    };
+  });
+  var users = Array.isArray(data.users) ? data.users.filter(function (u) {
+    return isPlainObject(u) && typeof u.username === 'string' && u.username && typeof u.salt === 'string' && u.salt && typeof u.hash === 'string' && u.hash;
+  }).map(function (u) {
+    return { username: cleanStr(u.username, 60).toLowerCase(), role: u.role === 'operador' ? 'operador' : 'admin', salt: cleanStr(u.salt, 64), hash: cleanStr(u.hash, 128), hashAlgo: u.hashAlgo === 'pbkdf2' ? 'pbkdf2' : undefined, mustChange: !!u.mustChange };
+  }) : [];
+  var cycles = Array.isArray(data.cycles) ? data.cycles.filter(function (c) { return isPlainObject(c) && typeof c.id === 'string'; }).map(function (c) {
+    return {
+      id: cleanStr(c.id, 60), start: cleanStr(c.start, 10), end: cleanStr(c.end, 10),
+      slots: cleanNum(c.slots, 1, 10, 2), status: c.status === 'encerrado' ? 'encerrado' : 'ativo',
+      allocations: Array.isArray(c.allocations) ? c.allocations.filter(function (a) { return isPlainObject(a) && artisanIds[a.artisanId]; }).map(function (a) {
+        return { artisanId: a.artisanId, skus: Array.isArray(a.skus) ? a.skus.filter(function (s) { return typeof s === 'string'; }).map(function (s) { return cleanStr(s, 30); }) : [] };
+      }) : []
+    };
+  }) : [];
+  var popDone = {};
+  if (isPlainObject(data.popDone)) {
+    Object.keys(data.popDone).forEach(function (d) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && isPlainObject(data.popDone[d])) popDone[d] = data.popDone[d];
+    });
+  }
+  var settings = isPlainObject(data.settings) ? {
+    spaceName: cleanStr(data.settings.spaceName, 120) || 'Espaço Aracati',
+    city: cleanStr(data.settings.city, 60) || 'Aracati/CE',
+    address: cleanStr(data.settings.address, 200) || '',
+    theme: ['claro', 'escuro', 'auto'].indexOf(data.settings.theme) !== -1 ? data.settings.theme : 'auto'
+  } : seedDB().settings;
+  return {
+    version: 1, artisans: artisans, pieces: pieces, sales: sales, cycles: cycles,
+    pops: seedDB().pops, popDone: popDone, users: users, settings: settings,
+    createdAt: todayISO()
+  };
+}
+
 /* ---------------- Configurações ---------------- */
 function renderSettings(view) {
   var user = currentUser();
@@ -1251,7 +1511,11 @@ function renderSettings(view) {
     '<label for="pass-new">Nova senha (mín. 8 caracteres)</label><input id="pass-new" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
     '<label for="pass-confirm">Confirmar nova senha</label><input id="pass-confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
     '<p><button class="btn btn-primary" type="submit">Trocar senha</button></p></form></section>' +
+    '<section class="card"><h2>Aparência</h2><p>Escolha como o app aparece neste aparelho.</p>' +
+    '<p><label for="theme-select">Tema</label><select id="theme-select"><option value="auto">Automático (seguir o aparelho)</option><option value="claro">Claro</option><option value="escuro">Escuro</option></select></p>' +
+    '<p class="muted">Dá para mudar rápido também pelo botão de sol/lua no topo da tela.</p></section>' +
     '<section class="card"><h2>Cópia de segurança</h2><p>Baixe uma cópia de tudo (peças, vendas, rodízios e rotinas) ou recupere uma cópia que você baixou antes.</p>' +
+    '<p class="muted">A cópia inclui as senhas protegidas (códigos, não as senhas). Guarde o arquivo em lugar seguro e não mande para ninguém.</p>' +
     '<p><button class="btn" id="btn-backup">Baixar cópia de segurança</button></p>' +
     '<p><label for="restore-file">Recuperar cópia de segurança</label><input id="restore-file" type="file" accept="application/json,.json"></p>' +
     '<p><button class="btn" id="btn-reset-demo">Voltar aos dados de exemplo</button></p></section>' +
@@ -1262,17 +1526,20 @@ function renderSettings(view) {
     '<p class="muted">Na próxima versão será possível criar novos usuários. Por enquanto, use as contas de exemplo.</p></section>' : '') +
     '</div>';
 
+  $('#theme-select').value = currentThemeSetting();
+  $('#theme-select').addEventListener('change', function (e) { setTheme(e.target.value); toast('Tema atualizado.'); });
   $('#pass-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var cur = $('#pass-current').value, nw = $('#pass-new').value, cf = $('#pass-confirm').value;
     if (nw.length < 8) { toast('A nova senha precisa ter 8 letras ou números, no mínimo.'); return; }
     if (nw !== cf) { toast('As duas senhas novas não são iguais. Digite de novo.'); return; }
+    if (nw === cur) { toast('A nova senha precisa ser diferente da atual.'); return; }
     var u = db.users.find(function (x) { return x.username === user.username; });
-    sha256Hex(u.salt + ':' + cur).then(function (h) {
-      if (h !== u.hash) { toast('A senha atual não confere. Digite de novo com calma.'); return; }
+    verifyPassword(u, cur).then(function (ok) {
+      if (!ok) { toast('A senha atual não confere. Digite de novo com calma.'); return; }
       var salt = makeSalt();
-      sha256Hex(salt + ':' + nw).then(function (h2) {
-        u.salt = salt; u.hash = h2; u.mustChange = false;
+      hashPassword(nw, salt).then(function (h2) {
+        u.salt = salt; u.hash = h2; u.hashAlgo = 'pbkdf2'; u.mustChange = false;
         saveDB(); toast('Senha trocada. Guarde a nova senha em um lugar seguro.');
         e.target.reset();
       });
@@ -1288,15 +1555,11 @@ function renderSettings(view) {
       try {
         var raw = JSON.parse(reader.result);
         var data = raw && raw.data ? raw.data : raw;
-        if (!data || !Array.isArray(data.pieces) || !Array.isArray(data.artisans) || !Array.isArray(data.sales)) throw new Error('formato inválido');
+        var clean = sanitizeBackup(data);
         confirmModal('Recuperar cópia de segurança', 'Trocar todos os dados de agora pelos dados do arquivo?', function () {
           var keepUsers = db.users;
-          db = data;
-          if (!db.popDone) db.popDone = {};
-          if (!Array.isArray(db.cycles)) db.cycles = [];
-          if (!db.settings) db.settings = seedDB().settings;
-          if (!Array.isArray(db.users) || !db.users.length) db.users = keepUsers;
-          if (!Array.isArray(db.pops) || !db.pops.length) db.pops = seedDB().pops;
+          db = clean;
+          if (!db.users.length) db.users = keepUsers;
           saveDB(); toast('Cópia recuperada. Seus dados voltaram.'); render();
         });
       } catch (err) { toast('Esse arquivo não é uma cópia válida. Escolha o arquivo que você baixou antes.'); }
@@ -1329,7 +1592,7 @@ function renderPrivacy(view) {
     '<p><strong>Por quanto tempo:</strong> até você apagar ou voltar aos dados de exemplo. Você pode baixar ou apagar tudo quando quiser, abaixo.</p>' +
     '<p><strong>Seus direitos:</strong> ver, corrigir ou apagar seus dados quando quiser. Fale com a administração do Espaço Aracati.</p>' +
     '<p><strong>Sua senha:</strong> fica guardada de forma protegida neste aparelho — só um código, nunca a senha escrita. Ela protege o acesso neste aparelho, mas não substitui a senha de um sistema com servidor, se um dia houver.</p>' +
-    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Senha guardada como hash SHA-256 com salt. Base legal: art. 7º, I e V, LGPD.</p></details></div>' +
+    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Senha guardada com PBKDF2 (100.000 rodadas, SHA-256) e salt único por usuário. A sessão expira em 12 horas. Base legal: art. 7º, I e V, LGPD.</p></details></div>' +
     '<div class="card"><h2>Seus dados</h2>' +
     '<p><button class="btn" id="pr-export">Baixar meus dados</button> <button class="btn btn-danger" id="pr-erase">Apagar todos os meus dados</button></p></div>';
   $('#pr-export').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); toast('Seus dados foram baixados.'); });
@@ -1348,6 +1611,7 @@ function bindLogin() {
     var pass = $('#login-pass').value;
     var errEl = $('#login-error'), lockEl = $('#login-lock');
     errEl.hidden = true; lockEl.hidden = true;
+    var submitBtn = $('#login-submit');
     var lock = lockInfo();
     if (lock.until && Date.now() < lock.until) {
       lockEl.textContent = 'Muitas tentativas erradas. Espere ' + Math.ceil((lock.until - Date.now()) / 60000) + ' minuto(s) e tente de novo.';
@@ -1361,8 +1625,12 @@ function bindLogin() {
       errEl.hidden = false;
       return;
     }
-    sha256Hex(u.salt + ':' + pass).then(function (h) {
-      if (h !== u.hash) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Entrando…';
+    verifyPassword(u, pass).then(function (ok) {
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = 'Entrar';
+      if (!ok) {
         registerFail();
         errEl.textContent = 'Usuário ou senha não conferem. Confira e tente de novo.';
         errEl.hidden = false;
@@ -1370,7 +1638,6 @@ function bindLogin() {
       }
       setLock({ attempts: 0, until: 0 });
       setSession(u.username);
-      if (u.mustChange) toast('Essa é a senha de exemplo. Troque sua senha em Configurações.');
       showApp();
     });
   });
@@ -1420,11 +1687,15 @@ function showConsentIfNeeded() {
 }
 document.addEventListener('DOMContentLoaded', function () {
   loadDB().then(function () { return initAuth(); }).then(function () {
+    applyTheme();
+    bindThemeButtons();
     bindLogin();
     bindShell();
     showConsentIfNeeded();
     if (currentUser()) showApp(); else showLogin();
   }).catch(function () {
+    applyTheme();
+    bindThemeButtons();
     bindLogin();
     bindShell();
     showLogin('Não foi possível abrir o banco de dados. Tente recarregar a página.');
