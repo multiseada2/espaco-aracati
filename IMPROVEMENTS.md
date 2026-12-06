@@ -297,3 +297,31 @@ vitrine chega direto no admin, com nome do cliente e quantidade.
   (`rgba(46,32,22,.58)` → `rgba(22,16,12,.48)`) para o texto creme
   continuar legível; blur, borda em degradê e brilho seguem de vidro.
   Menu, botão, Fechar e resumo mantêm o degradê claro do briefing.
+
+## Galeria clara — redesenho visual da landing (só `landing.html`)
+- **Palco claro:** o fundo preto virou marfim `#f6efe4 → #efe5d3` com luz
+  radial suave no centro; texto em marrom-chocolate `#2e2016`, acento
+  laranja-queimado `#c65a1e`, "Últimas unidades" em âmbar escuro `#9c6210`
+  e "Esgotado" em terracota `#b3402a` (contraste ≥ 4,5:1 sobre claro).
+- **Molduras refinadas:** cada foto ganhou moldura intencional — borda
+  terracota fina, filete interno creme (`outline` a −6 px), sombra suave
+  e quente (`rgba(93,64,36,…)`, nunca preta dura) e uma elipse de apoio
+  sob a foto (`.piece::after`) que "assenta" a peça; nada mais flutua no nada.
+- **Nicho claro:** parede em gesso quente claro com luz radial, arco em
+  creme/terracota (`#efe0c8 → #d9b48f`, sombra interna marrom suave),
+  banco em madeira clara, plinto em pedra quente, sombra de contato marrom.
+- **Liquid glass claro:** menu, painel, pílula Fechar, resumo e card
+  passaram para vidro claro com texto escuro. O card usa o vidro claro
+  MAIS opaco (`rgba(250,244,235,.82) → .66`, mesmo blur/borda/brilho) para
+  o texto não lavar sobre a foto no celular — **não voltou para escuro**;
+  a nota antiga acima sobre o card escuro fica substituída por esta.
+  Botões "Quero esta peça" e "Enviar pedido" continuam claros com texto
+  escuro, agora com borda terracota sutil e sombra para se destacarem do card.
+- **Só visual:** nenhuma lógica mudou — JS byte a byte idêntico
+  (`FLING_TAU = 0.9`, janela de 120 ms, tempos Halden, `window.__landing`
+  intacto; `node --check` OK). Testado em Chromium headless (cópia de
+  teste com fontes Gloock/Inter embutidas; a produção mantém os links do
+  Google Fonts): desktop 1440×900 e celular 390×844 e 360×740, zero
+  erros de console, zero overflow horizontal, pedido de teste gravado
+  (`__landing.lastOrder`, 2 un. de Vaso de cerâmica, R$ 280,00, pendente).
+  Prints em `prints/galeria-*.png`.
