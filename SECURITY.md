@@ -1,7 +1,57 @@
-# Segurança — Espaço Aracati (v2)
+# Segurança — Espaço Aracati (v3.1)
 
 Documento de auditoria do clone do Espaço Aracati. Linguagem simples primeiro,
-detalhes técnicos depois. Última revisão: v2.0.0 (2026-12-06).
+detalhes técnicos depois. Última revisão: v3.1.0 (2026-12-06).
+
+## O que mudou na v3 (2026-12-06)
+
+- **Fotos nas peças.** A foto aparece no catálogo, no PDV, na verificação por
+  código, nos alertas, nas etiquetas e no mapa da loja. Se a foto não carregar
+  (arquivo ausente, por exemplo), aparece um marcador "sem foto" — a tela não
+  quebra.
+- **Foto enviada é comprimida no navegador** (no máximo 800 px no lado maior,
+  JPEG qualidade 0,8) antes de ir para o banco de dados, para não pesar o
+  aparelho. Tipo conferido antes de ler (só JPG/PNG/WebP) e tamanho conferido
+  antes de ler (até 5 MB).
+- **Backup aceita foto de demonstração.** Além de `data:image/...`, o campo
+  `photo` agora aceita o caminho relativo de uma foto que já vem com o app
+  (`assets/img/*.jpg|png|webp`). Qualquer outro endereço (por exemplo,
+  `javascript:...`) continua sendo descartado e vira vazio.
+- **Service worker tolerante (v3).** O cache passou a se chamar
+  `espaco-aracati-v3` e inclui as 12 fotos de demonstração. Cada arquivo é
+  guardado por conta própria: se uma foto ainda não existir, só ela fica de
+  fora — o resto do cache e o offline continuam funcionando.
+
+## O que mudou na v3.1 (2026-12-06)
+
+- **QR válido, sem risco novo.** A biblioteca `qrcode-generator`
+  1.4.4 (MIT) foi vendada em `assets/js/qrcode-generator.js` e
+  conferida: um só arquivo, sem `fetch`, sem `eval`, sem rede, sem
+  dependência. O QR é desenhado no canvas a partir do código da
+  peça; nada digitado pelo usuário vira código. Se a biblioteca não
+  carregar, o app volta para a matriz antiga (só visual).
+- **Usuário desativado não entra.** O login recusa usuário com
+  `active: false` com a mesma mensagem genérica de sempre (não
+  revela se o usuário existe ou está desativado). A sessão de um
+  usuário desativado depois do login também é encerrada.
+- **Último admin protegido.** Não dá para desativar nem excluir o
+  último administrador ativo, nem desativar/excluir a própria conta
+  — o coletivo nunca fica sem admin e ninguém se tranca para fora.
+- **Senha temporária.** Senha criada ou trocada pelo admin marca
+  `mustChange: true`: a pessoa troca no primeiro acesso, com PBKDF2
+  (100.000 rodadas) como as outras senhas.
+- **Excluir artesã(o) com peça ou venda é bloqueado.** Não deixa
+  peça nem item de venda sem dono (dado órfão).
+- **Backup validado também para os dados novos.** `sanitizeBackup`
+  agora confere artesãs (nome obrigatório, ano com 4 números),
+  usuários (campo `ativo`, só `admin`/`operador`) e a data da última
+  cópia (só `AAAA-MM-DD`). O nome de usuário novo só aceita letras,
+  números, ponto, traço e `_`, de 3 a 60 caracteres.
+- **Impressão térmica não vaza dados.** A folha de impressão é
+  montada só com os dados das etiquetas pedidas, no próprio
+  aparelho, e é limpa depois de imprimir.
+- **Lembrete de backup não envia nada.** A data da última cópia
+  fica só em `settings.lastBackupAt`, neste aparelho.
 
 ## Em uma frase
 
@@ -22,7 +72,7 @@ tratado como texto — nunca como código.
 | Tentativas de senha | Teste real: 5 senhas erradas | **OK.** Bloqueio de 5 minutos após 5 tentativas; mensagem genérica (não revela se o usuário existe) |
 | Restauração de backup | Teste com arquivo malformado e malicioso | **Corrigido.** Validação e limpeza de todos os campos |
 | Planilha (CSV) | Teste de exportação com valores `=`, `+`, `@` | **Corrigido.** Células que começam com esses caracteres ganham `'` na frente |
-| Foto da peça | Revisão do formulário | **Corrigido.** Tipo do arquivo conferido (só JPG/PNG/WebP), além do tamanho (5 MB) |
+| Foto da peça | Revisão do formulário | **OK (v3).** Tipo do arquivo conferido (só JPG/PNG/WebP) antes de ler, tamanho (5 MB) conferido antes de ler, foto comprimida no navegador (800 px, JPEG 0,8). O endereço da foto passa por `esc()` antes de virar HTML; foto que não carrega vira o marcador "sem foto" |
 | Entradas (preço, quantidade, textos) | Revisão dos formulários | **OK.** Valores limitados (`clampNum`), tamanhos máximos nos campos, SKU com no máximo 30 caracteres |
 | Service worker / offline | Teste no navegador com o service worker registrado | **OK.** `sw.js` continua registrando pelo arquivo externo (a CSP não bloqueia, como acontecia na v1) |
 | LGPD | Revisão do banner, da página de privacidade e dos botões de exportar/apagar | **OK.** Consentimento, exportação e apagar tudo funcionam; dados só no aparelho |
@@ -46,7 +96,8 @@ tratado como texto — nunca como código.
    JSON era aceito quase como estava. Agora só entram campos conhecidos, com
    o tipo certo e dentro dos limites (preço até R$ 1.000.000, quantidade até
    100.000, textos cortados, papéis só `admin`/`operador`, fotos só
-   `data:image/`, datas no formato certo). Arquivo inválido é recusado inteiro.
+   `data:image/` ou caminho `assets/img/*.jpg|png|webp`, datas no formato
+   certo). Arquivo inválido é recusado inteiro.
 5. **CSV sem injeção de fórmula.** Valores que começam com `=`, `+`, `-` ou
    `@` (mesmo com espaço antes) ganham um `'` na frente, para não virarem
    fórmula ao abrir no Excel ou no Planilhas Google.
@@ -96,10 +147,9 @@ tratado como texto — nunca como código.
    GitHub Pages não permite configurar cabeçalhos, então esta proteção não
    está ativa na publicação atual. Em servidor próprio, configure o
    cabeçalho `Content-Security-Policy: frame-ancestors 'none'`.
-8. **Código da etiqueta não é QR válido de mercado.** Continua sendo uma
-   matriz determinística desenhada em canvas (limitação já conhecida da v1).
-   O app lê o código digitado ou colado; a leitura pela câmera só funciona
-   para QR de verdade.
+8. **Código da etiqueta — resolvido na v3.1.** Agora é QR válido de
+   mercado (biblioteca `qrcode-generator` vendada, offline). A
+   matriz antiga só existe como reserva se a biblioteca não carregar.
 
 ## Como verificar (testes)
 

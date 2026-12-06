@@ -1,22 +1,46 @@
-/* Espaço Aracati — service worker v2 (cache-first, offline total) */
-var CACHE = 'espaco-aracati-v2';
+/* Espaço Aracati — service worker v4 (cache-first, offline total) */
+var CACHE = 'espaco-aracati-v4';
 var ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './assets/css/app.css',
   './assets/js/app.js',
+  './assets/js/qrcode-generator.js',
   './assets/icons/icon.svg',
   './assets/icons/icon-192.svg',
   './assets/icons/icon-512.svg',
   './assets/icons/icon-192.png',
-  './assets/icons/icon-512.png'
+  './assets/icons/icon-512.png',
+  './assets/img/ea-pal-100.jpg',
+  './assets/img/ea-pal-101.jpg',
+  './assets/img/ea-ren-200.jpg',
+  './assets/img/ea-ren-201.jpg',
+  './assets/img/ea-cer-300.jpg',
+  './assets/img/ea-cer-301.jpg',
+  './assets/img/ea-cou-400.jpg',
+  './assets/img/ea-cou-401.jpg',
+  './assets/img/ea-mad-500.jpg',
+  './assets/img/ea-tec-600.jpg',
+  './assets/img/ea-fib-700.jpg',
+  './assets/img/ea-out-800.jpg'
 ];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
-    caches.open(CACHE).then(function (cache) { return cache.addAll(ASSETS); }).then(function () { return self.skipWaiting(); })
+    /* Instalação tolerante: cada arquivo é guardado por conta própria.
+       Se uma foto de demonstração ainda não existir, só ela fica de fora
+       — o resto do cache (e o offline) continua funcionando. */
+    caches.open(CACHE).then(function (cache) {
+      return Promise.all(ASSETS.map(function (url) {
+        return cache.add(url).catch(function () { /* arquivo ausente: ignora */ });
+      }));
+    }).then(function () { return self.skipWaiting(); })
   );
+});
+
+self.addEventListener('message', function (event) {
+  if (event.data === 'skipWaiting') self.skipWaiting();
 });
 
 self.addEventListener('activate', function (event) {

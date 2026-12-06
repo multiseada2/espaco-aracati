@@ -1,7 +1,9 @@
-/* Espaço Aracati — v2
+/* Espaço Aracati — v3
    SPA offline, sem backend. Banco principal em IndexedDB (espacoAracatiDB);
    localStorage só como fallback/migração. Login local com senha protegida
    por PBKDF2 (migração transparente do SHA-256 simples da v1).
+   Fotos nas peças (v3): foto enviada é comprimida no navegador; peças de
+   demonstração usam fotos em assets/img/.
    Nenhum dado sai do aparelho. Sem dependências externas em runtime. */
 'use strict';
 
@@ -60,6 +62,63 @@ function icon(name) {
   if (!ICONS[name]) return '';
   return '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
 }
+/* ---------------- fotos das peças (v3) ----------------
+   A foto fica no campo `photo` da peça: ou uma foto enviada (data URL,
+   comprimida no navegador) ou uma foto de demonstração que já vem com o
+   app (`assets/img/...`). Qualquer outro valor é ignorado e vira o
+   marcador "sem foto". O endereço da foto nunca vai para o HTML sem
+   passar por `esc()`. Se a imagem não carregar (arquivo ausente, por
+   exemplo), o marcador aparece no lugar — o ouvinte global abaixo cuida
+   disso, porque a CSP do app bloqueia o atributo `onerror` no HTML. */
+var PHOTO_PLACEHOLDER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.5 10a2 2 0 0 1-2 1.8h-9A2 2 0 0 1 5.5 19L4 9Z"/><path d="M8.5 9V7a4 4 0 0 1 7 0v2"/><path d="M4 13.5h16M8.5 9l1 11M15.5 9l-1 11"/></svg>';
+function photoSrc(piece) {
+  var v = piece && typeof piece.photo === 'string' ? piece.photo.trim() : '';
+  if (v.indexOf('data:image/') === 0) return v;
+  if (/^assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i.test(v)) return v;
+  return '';
+}
+function photoPlaceholderHTML(cls) {
+  return '<span class="' + esc(cls || '') + ' piece-photo-empty" role="img" aria-label="Sem foto">' + PHOTO_PLACEHOLDER_SVG + '</span>';
+}
+function photoHTML(piece, cls) {
+  var src = photoSrc(piece);
+  var c = 'piece-photo' + (cls ? ' ' + cls : '');
+  if (!src) return photoPlaceholderHTML(c);
+  return '<img class="' + esc(c) + '" src="' + esc(src) + '" alt="Foto de ' + esc(piece && piece.name ? piece.name : 'peça') + '" loading="lazy" decoding="async">';
+}
+/* Se uma foto não carregar, troca pela marca "sem foto" sem quebrar a tela. */
+document.addEventListener('error', function (e) {
+  var t = e.target;
+  if (t && t.tagName === 'IMG' && t.classList && t.classList.contains('piece-photo')) {
+    var span = document.createElement('span');
+    span.className = t.className + ' piece-photo-empty';
+    span.setAttribute('role', 'img');
+    span.setAttribute('aria-label', 'Sem foto');
+    span.innerHTML = PHOTO_PLACEHOLDER_SVG;
+    t.replaceWith(span);
+  }
+}, true);
+/* Reduz a foto para no máximo 800 px no lado maior e salva como JPEG
+   (qualidade 0,8), para a foto não pesar no banco de dados. Se não der
+   para reduzir (navegador antigo), usa a foto como ela veio. */
+function compressPhotoDataURL(dataUrl, done) {
+  try {
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        var scale = Math.min(1, 800 / Math.max(w, h));
+        var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+        var canvas = document.createElement('canvas');
+        canvas.width = cw; canvas.height = ch;
+        canvas.getContext('2d').drawImage(img, 0, 0, cw, ch);
+        done(canvas.toDataURL('image/jpeg', 0.8));
+      } catch (e) { done(dataUrl); }
+    };
+    img.onerror = function () { done(dataUrl); };
+    img.src = dataUrl;
+  } catch (e) { done(dataUrl); }
+}
 function brl(n) {
   return (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
@@ -82,6 +141,7 @@ function toast(msg) {
   var root = $('#toast-root');
   var el = document.createElement('div');
   el.className = 'toast';
+  el.setAttribute('role', 'status');
   el.textContent = msg;
   root.appendChild(el);
   setTimeout(function () {
@@ -175,6 +235,18 @@ function seedDB() {
     piece('EA-FIB-700', 'Chapéu de fibra', 'art-maria', 'Fibras', 'Trançado de fibra', 'Artesanato Tradicional Manual', 68, 25, 6, 'Salão 1', 'B', 'Colada', 'Chapéu de fibra de carnaúba.'),
     piece('EA-OUT-800', 'Boneca artesanal', 'art-francisca', 'Outros', 'Costura e pintura', 'Artesanato Tradicional Manual', 90, 9, 3, 'Salão 1', 'C', 'Impressa', 'Boneca de pano com traje regional.')
   ];
+  /* Fotos de demonstração (v3): uma foto para cada peça, em assets/img/.
+     Se algum arquivo ainda não existir, a peça mostra o marcador "sem
+     foto" — nada quebra. */
+  var demoPhotos = {
+    'EA-PAL-100': 'assets/img/ea-pal-100.jpg', 'EA-PAL-101': 'assets/img/ea-pal-101.jpg',
+    'EA-REN-200': 'assets/img/ea-ren-200.jpg', 'EA-REN-201': 'assets/img/ea-ren-201.jpg',
+    'EA-CER-300': 'assets/img/ea-cer-300.jpg', 'EA-CER-301': 'assets/img/ea-cer-301.jpg',
+    'EA-COU-400': 'assets/img/ea-cou-400.jpg', 'EA-COU-401': 'assets/img/ea-cou-401.jpg',
+    'EA-MAD-500': 'assets/img/ea-mad-500.jpg', 'EA-TEC-600': 'assets/img/ea-tec-600.jpg',
+    'EA-FIB-700': 'assets/img/ea-fib-700.jpg', 'EA-OUT-800': 'assets/img/ea-out-800.jpg'
+  };
+  pieces.forEach(function (p) { if (demoPhotos[p.sku]) p.photo = demoPhotos[p.sku]; });
   var sales = [
     { id: uid('sl'), date: '2026-12-02', time: '10:24', operator: 'admin', payment: 'Dinheiro', discount: 0, items: [{ sku: 'EA-TEC-600', name: 'Rede de tecido', artisanId: 'art-lucia', price: 380, qty: 1 }], total: 380 },
     { id: uid('sl'), date: '2026-12-04', time: '15:40', operator: 'admin', payment: 'Pix', discount: 0, items: [{ sku: 'EA-COU-401', name: 'Bolsa de couro', artisanId: 'art-ana', price: 420, qty: 1 }], total: 420 },
@@ -195,10 +267,10 @@ function seedDB() {
     pops: pops,
     popDone: {},
     users: [
-      { username: 'admin', role: 'admin', salt: '', hash: '', mustChange: true },
-      { username: 'operador', role: 'operador', salt: '', hash: '', mustChange: true }
+      { username: 'admin', role: 'admin', salt: '', hash: '', mustChange: true, active: true },
+      { username: 'operador', role: 'operador', salt: '', hash: '', mustChange: true, active: true }
     ],
-    settings: { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará', theme: 'auto' },
+    settings: { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará', theme: 'auto', lastBackupAt: '' },
     createdAt: todayISO()
   };
 }
@@ -428,6 +500,7 @@ function currentUser() {
     if (!s || !s.username) return null;
     if (!s.at || Date.now() - s.at > SESSION_MAX_AGE_MS) { clearSession(); return null; }
     var u = db.users.find(function (x) { return x.username === s.username; });
+    if (!u || u.active === false) { clearSession(); return null; }
     return u ? { username: u.username, role: u.role, mustChange: !!u.mustChange } : null;
   } catch (e) { return null; }
 }
@@ -515,6 +588,7 @@ var NAV = [
   ]},
   { group: 'Estoque', items: [
     { hash: '#/inventory', label: 'Catálogo e Estoque', icon: 'box' },
+    { hash: '#/artesaos', label: 'Artesãs e artesãos', icon: 'users' },
     { hash: '#/labels', label: 'Central de Etiquetas', icon: 'tag' }
   ]},
   { group: 'Vitrine', items: [
@@ -534,6 +608,7 @@ var ROUTES = {
   '/repasses-do-dia': renderRepassesDia,
   '/sales': renderSales,
   '/inventory': renderInventory,
+  '/artesaos': renderArtisans,
   '/labels': renderLabels,
   '/layout': renderLayout,
   '/rotation': renderRotation,
@@ -556,7 +631,8 @@ var HELP = {
   '/repasses-do-dia': 'Aqui você confere tudo que foi vendido no dia e quanto cada artesã vai receber.',
   '/sales': 'Passo 1: escolha as peças. Passo 2: confira o carrinho. Passo 3: escolha como o cliente vai pagar e toque em “Finalizar venda”.',
   '/inventory': 'Aqui ficam todas as peças. Toque em “+ Cadastrar peça” para colocar uma peça nova, ou em “Editar” para mudar preço e quantidade.',
-  '/labels': 'Aqui ficam as etiquetas com o código de cada peça. Toque em “Imprimir” para imprimir e depois em “Já imprimi” ou “Já colei”.',
+  '/artesaos': 'Aqui ficam as pessoas que fazem as peças. Toque em “Cadastrar artesã(o)” para incluir alguém novo. Para apagar uma pessoa, primeiro ela não pode ter nenhuma peça cadastrada.',
+  '/labels': 'Aqui ficam as etiquetas com o código de cada peça. O quadradinho da etiqueta é um QR de verdade: qualquer leitor de QR lê o código. Toque em “Imprimir” para imprimir em etiqueta térmica e depois em “Já imprimi” ou “Já colei”.',
   '/layout': 'Aqui você vê onde cada peça está na loja: vitrine, salões ou reserva.',
   '/rotation': 'A vitrine principal é de todo mundo. Toque em “Sortear próximo rodízio” e cada artesã ocupa o mesmo número de lugares por 7 dias.',
   '/payouts': 'Aqui você vê quanto cada artesã vai receber no período escolhido. Não tem desconto: a artesã recebe o valor todo da venda.',
@@ -571,6 +647,7 @@ function helpBox(text) {
    coluna (data-label) e a tabela ganha rolagem segura no computador. */
 function enhanceTables(root) {
   root.querySelectorAll('table').forEach(function (table) {
+    table.querySelectorAll('thead th').forEach(function (th) { th.setAttribute('scope', 'col'); });
     var headers = Array.from(table.querySelectorAll('thead th')).map(function (th) { return th.textContent.trim(); });
     table.querySelectorAll('tbody tr').forEach(function (tr) {
       Array.from(tr.children).forEach(function (td, i) {
@@ -592,7 +669,7 @@ function renderNav() {
   nav.innerHTML = NAV.map(function (g) {
     return '<div class="nav-group">' + esc(g.group) + '</div>' + g.items.map(function (it) {
       var active = ('#' + currentRoute()) === it.hash ? ' active' : '';
-      return '<a class="nav-link' + active + '" href="' + it.hash + '">' + icon(it.icon) + esc(it.label) + '</a>';
+      return '<a class="nav-link' + active + '" href="' + it.hash + '"' + (active ? ' aria-current="page"' : '') + '>' + icon(it.icon) + esc(it.label) + '</a>';
     }).join('');
   }).join('');
   document.querySelectorAll('#bottom-nav .bottom-link[data-route]').forEach(function (a) {
@@ -638,11 +715,21 @@ function render() {
 function openModal(html, opts) {
   var root = $('#modal-root');
   root.innerHTML = '<div class="modal-backdrop" id="modal-backdrop"><div class="modal" role="dialog" aria-modal="true">' + html + '</div></div>';
-  if (!opts || opts.dismissable !== false) {
+  var dismissable = !opts || opts.dismissable !== false;
+  root.dataset.dismissable = dismissable ? '1' : '0';
+  if (dismissable) {
     $('#modal-backdrop').addEventListener('click', function (ev) { if (ev.target.id === 'modal-backdrop') closeModal(); });
   }
+  /* Foco vai para dentro da janela (teclado e leitor de tela) e Esc fecha,
+     exceto na troca obrigatória de senha, que só libera depois da troca. */
+  var modal = root.querySelector('.modal');
+  var focusable = modal.querySelector('input, select, textarea, button:not([disabled])');
+  if (focusable) focusable.focus();
   return root;
 }
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && $('#modal-root').innerHTML && $('#modal-root').dataset.dismissable === '1') closeModal();
+});
 function closeModal() { $('#modal-root').innerHTML = ''; }
 
 /* Troca obrigatória da senha de exemplo: enquanto a senha for a de
@@ -685,6 +772,47 @@ function confirmModal(title, text, onYes) {
   $('#cf-yes').addEventListener('click', function () { closeModal(); onYes(); });
 }
 
+/* ---------------- cópia de segurança: lembrete ----------------
+   Guarda a data da última cópia em db.settings.lastBackupAt. Se faz mais
+   de 7 dias (ou nunca foi feita), o Painel mostra um cartão pedindo a
+   cópia — sem janela que trave a tela. "Lembrar depois" some com o aviso
+   só nesta sessão. */
+var BACKUP_REMINDER_DAYS = 7;
+var BACKUP_REMINDER_KEY = 'ea_backup_reminder_dismissed';
+function lastBackupDate() { return (db && db.settings && db.settings.lastBackupAt) || ''; }
+function daysSinceBackup() {
+  var last = lastBackupDate();
+  if (!last) return 999;
+  var d = new Date(last + 'T00:00:00');
+  if (isNaN(d.getTime())) return 999;
+  return Math.floor((new Date(todayISO() + 'T00:00:00') - d) / (24 * 60 * 60 * 1000));
+}
+function backupOverdue() { return daysSinceBackup() > BACKUP_REMINDER_DAYS; }
+function backupReminderDismissed() {
+  try { return sessionStorage.getItem(BACKUP_REMINDER_KEY) === '1'; } catch (e) { return false; }
+}
+function recordBackupNow() {
+  if (db && db.settings) { db.settings.lastBackupAt = todayISO(); saveDB(); }
+}
+function downloadBackup() {
+  download('backup-espaco-aracati-' + todayISO() + '.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json');
+  recordBackupNow();
+  toast('Cópia de segurança baixada. Guarde o arquivo em lugar seguro.');
+}
+function backupReminderHTML() {
+  if (!backupOverdue() || backupReminderDismissed()) return '';
+  var last = lastBackupDate();
+  var txt = last ? 'A última cópia de segurança foi em ' + fmtDate(last) + ' — já faz ' + daysSinceBackup() + ' dias.' : 'Você ainda não fez uma cópia de segurança dos dados.';
+  return '<section class="card backup-reminder" id="backup-reminder" aria-label="Lembrete de cópia de segurança"><h2>Faça uma cópia de segurança</h2><p>' + esc(txt) + ' Se este aparelho quebrar, a cópia é o jeito de recuperar peças, vendas e repasses.</p>' +
+    '<p><button class="btn btn-primary" id="btn-backup-now">Fazer cópia agora</button> <button class="btn" id="btn-backup-later">Lembrar depois</button></p></section>';
+}
+function bindBackupReminder() {
+  var now = $('#btn-backup-now');
+  if (now) now.addEventListener('click', function () { downloadBackup(); render(); });
+  var later = $('#btn-backup-later');
+  if (later) later.addEventListener('click', function () { try { sessionStorage.setItem(BACKUP_REMINDER_KEY, '1'); } catch (e) {} var el = $('#backup-reminder'); if (el) el.remove(); });
+}
+
 /* ---------------- 1. Painel Geral ---------------- */
 function renderDashboard(view) {
   var today = todayISO();
@@ -702,7 +830,10 @@ function renderDashboard(view) {
   var monthTotal = monthSales.reduce(function (t, s) { return t + s.total; }, 0);
 
   view.innerHTML =
-    '<h1>Painel Geral</h1><p class="muted">Boa gestão, bom artesanato. Tudo da loja em um só lugar.</p>' +
+    backupReminderHTML() +
+    '<header class="hero"><p class="page-kicker">Centro de Artesanato · Aracati/CE</p>' +
+    '<h1>Painel Geral</h1><p class="hero-sub">Boa gestão, bom artesanato. Tudo da loja em um só lugar.</p>' +
+    '<p class="hero-actions"><a class="btn btn-primary" href="#/sales">Vender</a> <a class="btn" href="#/inventory">Cadastrar peça</a> <a class="btn" href="#/verificar">Verificar código</a></p></header>' +
     '<div class="kpi-grid">' +
     kpi('Valor em estoque', brl(stockValue()), db.pieces.length + ' tipos de peça cadastrados') +
     kpi('Vendas do mês', brl(monthTotal), monthSales.length + ' vendas no mês') +
@@ -729,12 +860,13 @@ function renderDashboard(view) {
       (todays.length ? '<p>' + todays.length + ' vendas · ' + brl(dayTotal) + ' para as artesãs.</p><p><a class="btn btn-sm" href="#/repasses-do-dia">Ver repasses do dia</a></p>'
         : '<p>Nenhuma venda registrada hoje.</p><p><a class="btn btn-sm btn-primary" href="#/sales">Registrar primeira venda</a></p>') + '</section>' +
     '</div>' +
-    '<div class="card"><h2>Peças de cada artesã</h2>' + artisanStockTable() + '</div>' +
+    '<div class="card"><h2>Peças de cada artesã</h2>' + artisanStockTable() + '<p><a class="btn btn-sm" href="#/artesaos">Ver artesãs e artesãos</a></p></div>' +
     '<div class="card-grid">' +
     '<section class="card"><h2>Peças por tipo</h2>' + categoryList() + '</section>' +
     '<section class="card"><h2>O que vende mais e menos</h2>' + abcList() + '</section>' +
     '</div>' +
     '<div class="card"><h2>Regra do coletivo</h2><p>Nenhuma peça chega ao salão de vendas sem preço, artesã(o) e etiqueta impressa.</p></div>';
+  bindBackupReminder();
 }
 function kpi(label, value, sub) {
   var l = String(label || '').toLowerCase();
@@ -794,6 +926,7 @@ function renderVerificar(view) {
     var res = $('#verify-result');
     if (!p) { res.innerHTML = '<p class="error">Não achei peça com esse código “' + esc(code) + '”. Confira o código na etiqueta e tente de novo.</p>'; return; }
     res.innerHTML = '<div class="card"><h2>Peça verificada</h2>' +
+      photoHTML(p, 'photo-detail') +
       '<p><strong>' + esc(p.name) + '</strong> · ' + esc(p.sku) + '</p>' +
       '<p>Artesã(o): ' + esc(artisanName(p.artisanId)) + ' · Categoria: ' + esc(p.category) + ' · Técnica: ' + esc(p.technique) + '</p>' +
       '<p>Preço: <strong>' + brl(p.price) + '</strong> · Estoque: ' + p.qty + ' un. · Localização: ' + esc(p.location) + ' · Etiqueta: ' + esc(p.labelStatus) + '</p>' +
@@ -927,8 +1060,8 @@ function renderSales(view) {
   function drawList() {
     var list = available();
     $('#pdv-list').innerHTML = list.length
-      ? '<table><thead><tr><th>Peça</th><th>Artesã(o)</th><th>Preço</th><th>Estoque</th><th></th></tr></thead><tbody>' + list.map(function (p) {
-          return '<tr><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + brl(p.price) + '</td><td>' + p.qty + ' un.</td><td><button class="btn btn-sm btn-primary" data-add="' + esc(p.sku) + '">' + icon('plus') + ' Colocar no carrinho</button></td></tr>';
+      ? '<table><thead><tr><th>Foto</th><th>Peça</th><th>Artesã(o)</th><th>Preço</th><th>Estoque</th><th></th></tr></thead><tbody>' + list.map(function (p) {
+          return '<tr><td>' + photoHTML(p, 'photo-thumb') + '</td><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + brl(p.price) + '</td><td>' + p.qty + ' un.</td><td><button class="btn btn-sm btn-primary" data-add="' + esc(p.sku) + '">' + icon('plus') + ' Colocar no carrinho</button></td></tr>';
         }).join('') + '</tbody></table>'
       : '<p class="empty">Nenhuma peça encontrada. Tente outra busca.</p>';
     view.querySelectorAll('[data-add]').forEach(function (b) { b.addEventListener('click', function () { addToCart(b.dataset.add, 1); }); });
@@ -942,7 +1075,7 @@ function renderSales(view) {
     var user = currentUser();
     $('#pdv-cart').innerHTML =
       (cart.length ? '<table><thead><tr><th>Item</th><th>Preço</th><th>Qtd.</th><th>Subtotal</th><th></th></tr></thead><tbody>' + cart.map(function (i, idx) {
-        return '<tr><td>' + esc(i.name) + '<br><span class="muted">' + esc(i.sku) + '</span></td><td>' + brl(i.price) + '</td><td>' + i.qty + '</td><td>' + brl(i.price * i.qty) + '</td><td><button class="btn btn-sm" data-del="' + idx + '">Tirar</button></td></tr>';
+        return '<tr><td>' + photoHTML(pieceBySKU(i.sku) || { photo: '' }, 'photo-thumb') + esc(i.name) + '<br><span class="muted">' + esc(i.sku) + '</span></td><td>' + brl(i.price) + '</td><td>' + i.qty + '</td><td>' + brl(i.price * i.qty) + '</td><td><button class="btn btn-sm" data-del="' + idx + '">Tirar</button></td></tr>';
       }).join('') + '</tbody></table>' : '<p class="empty">Carrinho vazio.</p>') +
       '<h2>Pagamento</h2><div class="pay-grid">' + PAYMENTS.map(function (p) {
         return '<button class="pay-card' + (cartPayment === p ? ' selected' : '') + '" data-pay="' + p + '">' + p + '</button>';
@@ -1040,9 +1173,9 @@ function renderInventory(view) {
       return true;
     });
     $('#inv-table').innerHTML = list.length
-      ? '<table><thead><tr><th>Peça</th><th>Tipo / Técnica</th><th>Estoque</th><th>Preço</th><th>Ritmo</th><th>Localização</th><th>Etiqueta</th><th>Status</th><th>Ações</th></tr></thead><tbody>' + list.map(function (p) {
+      ? '<table><thead><tr><th>Foto</th><th>Peça</th><th>Tipo / Técnica</th><th>Estoque</th><th>Preço</th><th>Ritmo</th><th>Localização</th><th>Etiqueta</th><th>Status</th><th>Ações</th></tr></thead><tbody>' + list.map(function (p) {
           var status = p.qty === 0 ? '<span class="badge badge-red">Esgotado</span>' : p.qty <= p.minQty ? '<span class="badge badge-orange">Acabando</span>' : '<span class="badge badge-green">OK</span>';
-          return '<tr><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + ' · ' + esc(artisanName(p.artisanId)) + '</span></td><td>' + esc(p.category) + '<br><span class="muted">' + esc(p.technique) + '</span></td><td>' + p.qty + ' un.<br><span class="muted">mín. ' + p.minQty + '</span></td><td>' + brl(p.price) + '</td><td>' + esc(p.abc) + '</td><td>' + esc(p.location) + '</td><td>' + esc(p.labelStatus) + '</td><td>' + status + '</td><td><button class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button> <button class="btn btn-sm" data-dup="' + esc(p.sku) + '">Copiar peça</button> <button class="btn btn-sm btn-danger" data-del="' + esc(p.sku) + '">Excluir</button></td></tr>';
+          return '<tr><td>' + photoHTML(p, 'photo-thumb') + '</td><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + ' · ' + esc(artisanName(p.artisanId)) + '</span></td><td>' + esc(p.category) + '<br><span class="muted">' + esc(p.technique) + '</span></td><td>' + p.qty + ' un.<br><span class="muted">mín. ' + p.minQty + '</span></td><td>' + brl(p.price) + '</td><td>' + esc(p.abc) + '</td><td>' + esc(p.location) + '</td><td>' + esc(p.labelStatus) + '</td><td>' + status + '</td><td><button class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button> <button class="btn btn-sm" data-dup="' + esc(p.sku) + '">Copiar peça</button> <button class="btn btn-sm btn-danger" data-del="' + esc(p.sku) + '">Excluir</button></td></tr>';
         }).join('') + '</tbody></table>'
       : '<p class="empty">Nenhuma peça encontrada.</p>';
     view.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { openPieceForm(pieceBySKU(b.dataset.edit)); }); });
@@ -1082,8 +1215,8 @@ function renderAlerts(root) {
   root.innerHTML = '<div class="card"><div class="kpi-grid">' +
     kpi('Esgotado', String(out.length), '') + kpi('Acabando', String(low.length - out.length), '') + kpi('Peças acabando', String(low.length), '') +
     '</div>' + (low.length
-      ? '<table><thead><tr><th>Peça</th><th>Artesã(o)</th><th>Estoque</th><th>Mínimo</th><th>Preço</th><th></th></tr></thead><tbody>' + low.map(function (p) {
-          return '<tr><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + p.qty + '</td><td>' + p.minQty + '</td><td>' + brl(p.price) + '</td><td><button class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button></td></tr>';
+      ? '<table><thead><tr><th>Foto</th><th>Peça</th><th>Artesã(o)</th><th>Estoque</th><th>Mínimo</th><th>Preço</th><th></th></tr></thead><tbody>' + low.map(function (p) {
+          return '<tr><td>' + photoHTML(p, 'photo-thumb') + '</td><td><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + p.qty + '</td><td>' + p.minQty + '</td><td>' + brl(p.price) + '</td><td><button class="btn btn-sm" data-edit="' + esc(p.sku) + '">Editar</button></td></tr>';
         }).join('') + '</tbody></table>'
       : '<p class="empty">Nenhuma peça acabando. Tudo acima do mínimo.</p>') + '</div>';
   root.querySelectorAll('[data-edit]').forEach(function (b) { b.addEventListener('click', function () { openPieceForm(pieceBySKU(b.dataset.edit)); }); });
@@ -1109,6 +1242,10 @@ function openPieceForm(existing) {
   var p = existing || { sku: '', name: '', artisanId: '', technique: '', category: 'Palha', nature: NATUREZAS[0], price: 0, qty: 0, minQty: 0, location: 'Vitrine', abc: 'B', labelStatus: 'Pendente', description: '' };
   var isNew = !existing;
   var step = 1;
+  /* Foto atual da peça (data URL ou caminho assets/img/...). Começa com
+     a foto que a peça já tem (ou vazia, se é peça nova) e só muda quando
+     a pessoa escolhe outra foto ou remove a atual. */
+  var currentPhoto = existing ? (existing.photo || '') : '';
   openModal('<h2>' + (isNew ? 'Nova peça' : 'Editar peça') + '</h2>' +
     '<p class="step-indicator" id="step-indicator">Passo 1 de 3 — A peça</p>' +
     '<ol class="steps" id="piece-steps"><li data-s="1" class="active">1. A peça</li><li data-s="2">2. Preço e quantidade</li><li data-s="3">3. Etiqueta e foto</li></ol>' +
@@ -1131,7 +1268,16 @@ function openPieceForm(existing) {
     '<div><label for="f-label">Etiqueta</label><select id="f-label">' + LABEL_STATUS.map(function (l) { var t = l === 'Pendente' ? 'Falta fazer' : l === 'Impressa' ? 'Já imprimi' : 'Já colei'; return '<option value="' + l + '"' + (p.labelStatus === l ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
     '<div><label for="f-sku">Código</label><input id="f-sku" disabled value="' + esc(isNew ? 'criado sozinho ao salvar' : p.sku) + '"></div>' +
     '<div class="full"><label for="f-desc">Descrição (opcional)</label><textarea id="f-desc" rows="3" maxlength="500">' + esc(p.description) + '</textarea></div>' +
-    '<div class="full"><label for="f-photo">Foto da peça (opcional, até 5 MB)</label><input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp"></div>' +
+    '<div class="full photo-box"><span class="photo-label">Foto da peça (opcional, até 5 MB)</span>' +
+    '<div id="photo-preview"></div>' +
+    '<p class="muted">Uma foto ajuda a reconhecer a peça na hora de vender. Pode ser JPG, PNG ou WebP.</p>' +
+    '<div class="photo-actions" id="photo-actions"><button type="button" class="btn" id="f-photo-add">Adicionar foto</button>' +
+    '<button type="button" class="btn" id="f-photo-change" hidden>Trocar foto</button>' +
+    '<button type="button" class="btn btn-danger" id="f-photo-remove" hidden>Remover foto</button></div>' +
+    '<div id="photo-confirm" hidden><p><strong>Tem certeza? A foto será apagada desta peça.</strong></p>' +
+    '<p><button type="button" class="btn btn-danger" id="f-photo-confirm-yes">Sim, remover foto</button> <button type="button" class="btn" id="f-photo-confirm-no">Cancelar</button></p></div>' +
+    '<input id="f-photo" type="file" accept="image/jpeg,image/png,image/webp" hidden>' +
+    '<p id="photo-error" class="error" role="alert" hidden></p></div>' +
     '</div></div>' +
     '<div class="wizard-actions"><button type="button" class="btn" id="f-cancel">Cancelar</button><button type="button" class="btn" id="f-back" hidden>' + icon('chevLeft') + ' Voltar</button><button type="button" class="btn btn-primary" id="f-next">Continuar ' + icon('chevRight') + '</button><button type="submit" class="btn btn-primary" id="f-save" hidden>' + icon('check') + ' Salvar peça</button></div></form>');
   $('#f-cancel').addEventListener('click', closeModal);
@@ -1163,6 +1309,68 @@ function openPieceForm(existing) {
   }
   $('#f-next').addEventListener('click', function () { if (validStep(step)) showStep(step + 1); });
   $('#f-back').addEventListener('click', function () { showStep(step - 1); });
+  /* --- foto da peça: miniatura, adicionar/trocar/remover --- */
+  function refreshPhotoUI() {
+    var preview = $('#photo-preview');
+    if (preview) preview.innerHTML = currentPhoto ? photoHTML({ name: ($('#f-name').value || 'peça'), photo: currentPhoto }, 'photo-preview-img') : '';
+    var has = !!currentPhoto;
+    $('#f-photo-add').hidden = has;
+    $('#f-photo-change').hidden = !has;
+    $('#f-photo-remove').hidden = !has;
+    $('#photo-confirm').hidden = true;
+    $('#photo-actions').hidden = false;
+  }
+  function showPhotoError(msg) {
+    var el = $('#photo-error');
+    el.textContent = msg;
+    el.hidden = false;
+  }
+  function handlePhotoFile(file) {
+    var errEl = $('#photo-error');
+    errEl.hidden = true;
+    if (!file) return;
+    var allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    var ext = (file.name || '').split('.').pop().toLowerCase();
+    var extOk = ['jpg', 'jpeg', 'png', 'webp'].indexOf(ext) !== -1;
+    if ((file.type && allowedTypes.indexOf(file.type) === -1) || (!file.type && !extOk)) {
+      showPhotoError('Essa foto não é JPG, PNG nem WebP. Escolha outro arquivo.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showPhotoError('A foto é grande demais. Escolha uma foto de até 5 MB.');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      compressPhotoDataURL(reader.result, function (dataUrl) {
+        currentPhoto = dataUrl;
+        refreshPhotoUI();
+        toast('Foto pronta.');
+      });
+    };
+    reader.onerror = function () { showPhotoError('Não consegui ler essa foto. Tente outra foto.'); };
+    reader.readAsDataURL(file);
+  }
+  $('#f-photo-add').addEventListener('click', function () { $('#f-photo').click(); });
+  $('#f-photo-change').addEventListener('click', function () { $('#f-photo').click(); });
+  $('#f-photo').addEventListener('change', function (e) {
+    handlePhotoFile(e.target.files[0]);
+    e.target.value = '';
+  });
+  $('#f-photo-remove').addEventListener('click', function () {
+    $('#photo-actions').hidden = true;
+    $('#photo-confirm').hidden = false;
+  });
+  $('#f-photo-confirm-no').addEventListener('click', function () {
+    $('#photo-confirm').hidden = true;
+    $('#photo-actions').hidden = false;
+  });
+  $('#f-photo-confirm-yes').addEventListener('click', function () {
+    currentPhoto = '';
+    refreshPhotoUI();
+    toast('Foto removida. Salve a peça para confirmar.');
+  });
+  refreshPhotoUI();
   showStep(1);
   $('#piece-form').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -1178,31 +1386,115 @@ function openPieceForm(existing) {
       location: $('#f-loc').value, abc: $('#f-abc').value, labelStatus: $('#f-label').value,
       description: $('#f-desc').value.trim()
     };
-    var file = $('#f-photo').files[0];
+    /* A foto já foi lida e comprimida quando foi escolhida (passo 3). */
     function finish(photoData) {
       if (isNew) {
         var np = Object.assign({ id: uid('pc'), sku: nextSKU(data.category), photo: photoData || '', createdAt: todayISO(), sold: 0 }, data);
         db.pieces.push(np);
       } else {
         Object.assign(p, data);
-        if (photoData) p.photo = photoData;
+        p.photo = photoData || '';
       }
       saveDB(); closeModal(); toast(isNew ? 'Peça cadastrada. Já aparece no catálogo.' : 'Peça atualizada.'); render();
     }
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) { toast('A foto é grande demais. Escolha uma foto de até 5 MB.'); return; }
-      if (file.type && ['image/jpeg', 'image/png', 'image/webp'].indexOf(file.type) === -1) { toast('Essa foto não é JPG, PNG nem WebP. Escolha outro arquivo.'); return; }
-      var reader = new FileReader();
-      reader.onload = function () { finish(reader.result); };
-      reader.onerror = function () { toast('Não consegui ler essa foto. Tente outra foto.'); };
-      reader.readAsDataURL(file);
-    } else { finish(existing ? existing.photo : ''); }
+    finish(currentPhoto);
+  });
+}
+
+/* ---------------- Artesãs e artesãos (v3.1) ----------------
+   Gestão completa: listar, cadastrar, editar e excluir. Cadastrar e
+   editar são para quem está logado (admin ou operador); excluir é só
+   para admin, e só quando a pessoa não tem peça nem venda registrada —
+   apagar alguém com peça deixaria a peça sem dono. */
+function renderArtisans(view) {
+  view.innerHTML =
+    '<h1>Artesãs e artesãos</h1><p class="muted">Quem faz as peças do coletivo.</p>' +
+    '<div class="card"><p><button class="btn btn-primary" id="btn-new-artisan">' + icon('plus') + ' Cadastrar artesã(o)</button></p>' +
+    '<div id="art-list"></div></div>';
+  function draw() {
+    var rows = db.artisans.map(function (a) {
+      var ps = db.pieces.filter(function (p) { return p.artisanId === a.id; });
+      var units = ps.reduce(function (t, p) { return t + p.qty; }, 0);
+      var value = ps.reduce(function (t, p) { return t + p.price * p.qty; }, 0);
+      return '<tr><td><strong>' + esc(a.name) + '</strong></td><td>' + esc(a.craft || '—') + '</td><td>' + esc(a.phone || '—') + '</td><td>' + esc(a.since || '—') + '</td><td>' + ps.length + ' tipos · ' + units + ' un.</td><td>' + brl(value) + '</td><td><button class="btn btn-sm" data-art-edit="' + esc(a.id) + '">Editar</button> <button class="btn btn-sm btn-danger" data-art-del="' + esc(a.id) + '">Excluir</button></td></tr>';
+    }).join('');
+    $('#art-list').innerHTML = db.artisans.length
+      ? '<table><thead><tr><th>Nome</th><th>Técnica</th><th>Telefone</th><th>Desde</th><th>Peças</th><th>Valor em estoque</th><th>Ações</th></tr></thead><tbody>' + rows + '</tbody></table>'
+      : '<p class="empty">Nenhuma artesã cadastrada ainda.</p>';
+    view.querySelectorAll('[data-art-edit]').forEach(function (b) { b.addEventListener('click', function () { openArtisanForm(db.artisans.find(function (x) { return x.id === b.dataset.artEdit; })); }); });
+    view.querySelectorAll('[data-art-del]').forEach(function (b) { b.addEventListener('click', function () {
+      var a = db.artisans.find(function (x) { return x.id === b.dataset.artDel; });
+      if (!isAdmin()) { toast('Somente o administrador pode excluir artesãs.'); return; }
+      var used = db.pieces.some(function (p) { return p.artisanId === a.id; }) || db.sales.some(function (s) { return s.items.some(function (i) { return i.artisanId === a.id; }); });
+      if (used) { toast('Não dá para excluir ' + a.name + ': ela(e) ainda tem peças ou vendas registradas.'); return; }
+      confirmModal('Excluir artesã(o)', 'Excluir "' + a.name + '"? Depois não dá para voltar atrás.', function () {
+        db.artisans = db.artisans.filter(function (x) { return x.id !== a.id; });
+        saveDB(); toast('Artesã(o) excluída(o).'); render();
+      });
+    }); });
+  }
+  $('#btn-new-artisan').addEventListener('click', function () { openArtisanForm(null); });
+  draw();
+}
+function openArtisanForm(existing) {
+  var a = existing || { name: '', craft: 'Palha', phone: '', since: '' };
+  var isNew = !existing;
+  openModal('<h2>' + (isNew ? 'Cadastrar artesã(o)' : 'Editar artesã(o)') + '</h2>' +
+    '<form id="art-form"><label for="a-name">Nome *</label><input id="a-name" required maxlength="120" placeholder="Ex.: Maria do Carmo" value="' + esc(a.name) + '">' +
+    '<label for="a-craft">Técnica principal</label><select id="a-craft">' + CATEGORIES.map(function (c) { return '<option' + (a.craft === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>' +
+    '<label for="a-phone">Telefone (opcional)</label><input id="a-phone" type="tel" maxlength="40" placeholder="Ex.: (88) 99999-9999" value="' + esc(a.phone || '') + '">' +
+    '<label for="a-since">Faz artesanato desde (ano, opcional)</label><input id="a-since" maxlength="10" placeholder="Ex.: 2021" value="' + esc(a.since || '') + '">' +
+    '<p class="muted">O telefone e o ano são opcionais. Não cadastre CPF, endereço ou outro dado sensível aqui.</p>' +
+    '<div class="modal-actions"><button type="button" class="btn" id="a-cancel">Cancelar</button><button type="submit" class="btn btn-primary">' + (isNew ? 'Cadastrar' : 'Salvar') + '</button></div></form>');
+  $('#a-cancel').addEventListener('click', closeModal);
+  $('#art-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var name = $('#a-name').value.trim();
+    if (!name) { toast('Escreva o nome para continuar.'); return; }
+    var since = $('#a-since').value.trim();
+    if (since && !/^\d{4}$/.test(since)) { toast('O ano precisa ter 4 números. Exemplo: 2021. Ou deixe em branco.'); return; }
+    var data = { name: name, craft: $('#a-craft').value, phone: $('#a-phone').value.trim().slice(0, 40), since: since };
+    if (isNew) db.artisans.push(Object.assign({ id: uid('art') }, data));
+    else Object.assign(a, data);
+    saveDB(); closeModal(); toast(isNew ? 'Artesã(o) cadastrada(o).' : 'Artesã(o) atualizada(o).'); render();
   });
 }
 
 /* ---------------- 6. Central de Etiquetas ---------------- */
+/* QR de verdade (v3.1): biblioteca qrcode-generator (MIT, Kazuhiko Arase),
+   vendada em assets/js/qrcode-generator.js — nada externo, funciona
+   offline. Gera o QR do código da peça (ex.: EA-PAL-100) com correção
+   de erro nível M, legível por qualquer leitor de QR. Se a biblioteca
+   não carregar por algum motivo, cai para a matriz antiga (só visual). */
+function drawQR(canvas, text) {
+  try {
+    if (typeof qrcode === 'function') {
+      var qr = qrcode(0, 'M');
+      qr.addData(String(text || ''));
+      qr.make();
+      var n = qr.getModuleCount();
+      var quiet = 4;
+      var total = n + quiet * 2;
+      var cell = Math.max(1, Math.floor(canvas.width / total));
+      var size = cell * total;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return false;
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#000';
+      for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+        if (qr.isDark(y, x)) ctx.fillRect((x + quiet) * cell, (y + quiet) * cell, cell, cell);
+      }
+      /* Centraliza o desenho quando sobra borda (canvas maior que o QR). */
+      if (size < canvas.width) { /* desenho já começa na margem quiet; ok */ }
+      return true;
+    }
+  } catch (e) { /* cai para o desenho antigo abaixo */ }
+  drawPseudoQR(canvas, text);
+  return false;
+}
 function drawPseudoQR(canvas, text) {
-  // v1: matriz determinística estilo QR (não é QR válido de mercado; v2 usa biblioteca QR).
+  // Matriz determinística estilo QR (não é QR válido de mercado) — só reserva.
   var size = 25, cell = Math.floor(canvas.width / size);
   var ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1229,6 +1521,7 @@ function renderLabels(view) {
   view.innerHTML =
     '<h1>Central de Etiquetas</h1><p class="muted">Imprima as etiquetas e acompanhe cada peça pelo código.</p>' +
     '<div class="kpi-grid">' + kpi('Etiquetas prontas', String(generated), '') + kpi('Impressas', String(printed), '') + kpi('Coladas', String(glued), '') + kpi('Falta fazer', String(pending), '') + '</div>' +
+    '<p class="muted">O quadradinho de cada etiqueta é um QR de verdade: aponte a câmera de qualquer celular e ele lê o código da peça. A impressão sai no formato de etiqueta térmica (papel estreito, sem cor).</p>' +
     '<div class="card"><div class="toolbar">' +
       '<div class="field"><label for="lb-search">Buscar por código, nome ou artesã</label><input id="lb-search" placeholder="Buscar…" autocomplete="off"></div>' +
       '<div class="field"><label for="lb-art">Artesã(o)</label><select id="lb-art"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
@@ -1245,22 +1538,52 @@ function renderLabels(view) {
       return true;
     });
     $('#lb-list').innerHTML = list.length ? list.map(function (p) {
-      return '<div class="label-print"><canvas class="qr-canvas" width="100" height="100" data-qr="' + esc(p.sku) + '"></canvas>' +
+      return '<div class="label-print">' + photoHTML(p, 'photo-thumb') + '<canvas class="qr-canvas" width="100" height="100" data-qr="' + esc(p.sku) + '"></canvas>' +
         '<div><strong>' + esc(p.name) + '</strong><br><span class="muted">' + esc(p.sku) + ' · ' + esc(artisanName(p.artisanId)) + '</span><br>' + esc(p.location) + ' · ' + brl(p.price) + ' · <span class="badge">' + esc(p.labelStatus) + '</span></div>' +
         '<div class="label-actions"><button class="btn btn-sm" data-print="' + esc(p.sku) + '">Imprimir</button>' +
         '<button class="btn btn-sm" data-mark-printed="' + esc(p.sku) + '">Já imprimi</button>' +
         '<button class="btn btn-sm" data-mark-glued="' + esc(p.sku) + '">Já colei</button></div></div>';
     }).join('') : '<p class="empty">Nenhuma etiqueta ainda. Cadastre uma peça para criar a primeira.</p>';
-    view.querySelectorAll('[data-qr]').forEach(function (c) { drawPseudoQR(c, c.dataset.qr); });
+    view.querySelectorAll('[data-qr]').forEach(function (c) { drawQR(c, c.dataset.qr); });
     view.querySelectorAll('[data-mark-printed]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markPrinted); p.labelStatus = 'Impressa'; saveDB(); render(); toast('Marcada como impressa.'); }); });
     view.querySelectorAll('[data-mark-glued]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markGlued); p.labelStatus = 'Colada'; saveDB(); render(); toast('Marcada como colada.'); }); });
-    view.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { window.print(); }); });
+    view.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { printLabels([b.dataset.print]); }); });
   }
   $('#lb-search').addEventListener('input', draw);
   $('#lb-art').addEventListener('change', draw);
   $('#lb-status').addEventListener('change', draw);
-  $('#lb-print-all').addEventListener('click', function () { window.print(); });
+  $('#lb-print-all').addEventListener('click', function () { printLabels(db.pieces.map(function (p) { return p.sku; })); });
   draw();
+}
+
+/* ---------------- impressão térmica de etiquetas ----------------
+   Monta só as etiquetas pedidas numa folha de impressão (#print-sheet),
+   em preto e branco, largura de etiqueta térmica (72 mm), e imprime.
+   O CSS de @media print esconde o resto do app e mostra só essa folha.
+   Depois de imprimir, a folha é limpa. */
+function printLabelHTML(p) {
+  return '<div class="print-label"><canvas class="qr-canvas print-qr" width="200" height="200" data-qr="' + esc(p.sku) + '"></canvas>' +
+    '<p class="print-name">' + esc(p.name) + '</p>' +
+    '<p class="print-sku">' + esc(p.sku) + '</p>' +
+    '<p class="print-meta">' + esc(artisanName(p.artisanId)) + ' · ' + brl(p.price) + '</p>' +
+    '<p class="print-meta">' + esc(p.location) + '</p></div>';
+}
+function printLabels(skus) {
+  var list = (skus || []).map(function (s) { return pieceBySKU(s); }).filter(function (p) { return !!p; });
+  if (!list.length) { toast('Nenhuma etiqueta para imprimir.'); return; }
+  var sheet = document.getElementById('print-sheet');
+  sheet.innerHTML = list.map(printLabelHTML).join('');
+  sheet.querySelectorAll('[data-qr]').forEach(function (c) { drawQR(c, c.dataset.qr); });
+  document.body.classList.add('printing-labels');
+  function cleanup() {
+    document.body.classList.remove('printing-labels');
+    sheet.innerHTML = '';
+    window.removeEventListener('afterprint', cleanup);
+  }
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+  /* Reserva: se o navegador não disparar afterprint, limpa depois. */
+  setTimeout(function () { if (!document.body.classList.contains('printing-labels')) return; cleanup(); }, 30000);
 }
 
 /* ---------------- 7. Mapa da Loja ---------------- */
@@ -1276,7 +1599,7 @@ function renderLayout(view) {
       var ps = byLoc[l];
       var units = ps.reduce(function (t, p) { return t + p.qty; }, 0);
       return '<section class="sector"><h2>' + esc(l) + ' — ' + units + ' peças</h2>' +
-        (ps.length ? '<table><thead><tr><th>Peça</th><th>Artesã(o)</th><th>Estoque</th><th>Preço</th></tr></thead><tbody>' + ps.map(function (p) { return '<tr><td>' + esc(p.name) + '<br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + p.qty + '</td><td>' + brl(p.price) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma peça alocada ainda.</p>') +
+        (ps.length ? '<table><thead><tr><th>Peça</th><th>Artesã(o)</th><th>Estoque</th><th>Preço</th></tr></thead><tbody>' + ps.map(function (p) { return '<tr><td>' + photoHTML(p, 'photo-thumb') + esc(p.name) + '<br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + p.qty + '</td><td>' + brl(p.price) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma peça alocada ainda.</p>') +
         '<p><a class="btn btn-sm" href="#/inventory">Ver no catálogo</a></p></section>';
     }).join('') +
     '<div class="card-grid">' +
@@ -1435,11 +1758,20 @@ function cleanNum(v, min, max, def) {
   if (!isFinite(n)) return def;
   return Math.min(max, Math.max(min, n));
 }
+/* A foto só pode ser uma foto enviada (data:image/...) ou uma foto de
+   demonstração que já vem com o app (assets/img/...). Qualquer outro
+   endereço (por exemplo, javascript:...) é descartado. */
+function cleanPhoto(v) {
+  if (typeof v !== 'string') return '';
+  if (v.indexOf('data:image/') === 0) return v.slice(0, 7000000);
+  if (/^assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i.test(v)) return v;
+  return '';
+}
 function sanitizeBackup(data) {
   if (!isPlainObject(data)) throw new Error('formato inválido');
   if (!Array.isArray(data.pieces) || !Array.isArray(data.artisans) || !Array.isArray(data.sales)) throw new Error('formato inválido');
-  var artisans = data.artisans.filter(function (a) { return isPlainObject(a) && typeof a.id === 'string' && a.id; }).map(function (a) {
-    return { id: cleanStr(a.id, 60), name: cleanStr(a.name, 120), craft: cleanStr(a.craft, 80), phone: cleanStr(a.phone, 40), since: cleanStr(a.since, 10) };
+  var artisans = data.artisans.filter(function (a) { return isPlainObject(a) && typeof a.id === 'string' && a.id && typeof a.name === 'string' && a.name.trim(); }).map(function (a) {
+    return { id: cleanStr(a.id, 60), name: cleanStr(a.name, 120), craft: cleanStr(a.craft, 80), phone: cleanStr(a.phone, 40), since: /^\d{4}$/.test(a.since || '') ? a.since : '' };
   });
   var artisanIds = {};
   artisans.forEach(function (a) { artisanIds[a.id] = true; });
@@ -1452,7 +1784,7 @@ function sanitizeBackup(data) {
       location: LOCATIONS.indexOf(p.location) !== -1 ? p.location : 'Estoque / Reserva',
       abc: ABC_CLASSES.indexOf(p.abc) !== -1 ? p.abc : 'B',
       labelStatus: LABEL_STATUS.indexOf(p.labelStatus) !== -1 ? p.labelStatus : 'Pendente',
-      description: cleanStr(p.description, 500), photo: typeof p.photo === 'string' && p.photo.indexOf('data:image/') === 0 ? p.photo.slice(0, 7000000) : '',
+      description: cleanStr(p.description, 500), photo: cleanPhoto(p.photo),
       createdAt: cleanStr(p.createdAt, 10), sold: cleanNum(p.sold, 0, 100000, 0)
     };
   });
@@ -1470,7 +1802,7 @@ function sanitizeBackup(data) {
   var users = Array.isArray(data.users) ? data.users.filter(function (u) {
     return isPlainObject(u) && typeof u.username === 'string' && u.username && typeof u.salt === 'string' && u.salt && typeof u.hash === 'string' && u.hash;
   }).map(function (u) {
-    return { username: cleanStr(u.username, 60).toLowerCase(), role: u.role === 'operador' ? 'operador' : 'admin', salt: cleanStr(u.salt, 64), hash: cleanStr(u.hash, 128), hashAlgo: u.hashAlgo === 'pbkdf2' ? 'pbkdf2' : undefined, mustChange: !!u.mustChange };
+    return { username: cleanStr(u.username, 60).toLowerCase(), role: u.role === 'operador' ? 'operador' : 'admin', salt: cleanStr(u.salt, 64), hash: cleanStr(u.hash, 128), hashAlgo: u.hashAlgo === 'pbkdf2' ? 'pbkdf2' : undefined, mustChange: !!u.mustChange, active: u.active !== false };
   }) : [];
   var cycles = Array.isArray(data.cycles) ? data.cycles.filter(function (c) { return isPlainObject(c) && typeof c.id === 'string'; }).map(function (c) {
     return {
@@ -1491,13 +1823,99 @@ function sanitizeBackup(data) {
     spaceName: cleanStr(data.settings.spaceName, 120) || 'Espaço Aracati',
     city: cleanStr(data.settings.city, 60) || 'Aracati/CE',
     address: cleanStr(data.settings.address, 200) || '',
-    theme: ['claro', 'escuro', 'auto'].indexOf(data.settings.theme) !== -1 ? data.settings.theme : 'auto'
+    theme: ['claro', 'escuro', 'auto'].indexOf(data.settings.theme) !== -1 ? data.settings.theme : 'auto',
+    lastBackupAt: /^\d{4}-\d{2}-\d{2}$/.test(data.settings.lastBackupAt || '') ? data.settings.lastBackupAt : ''
   } : seedDB().settings;
   return {
     version: 1, artisans: artisans, pieces: pieces, sales: sales, cycles: cycles,
     pops: seedDB().pops, popDone: popDone, users: users, settings: settings,
     createdAt: todayISO()
   };
+}
+
+/* ---------------- gestão de usuários (v3.1, só admin) ----------------
+   Criar, desativar/ativar, trocar a senha e excluir. Regras de segurança:
+   não dá para mexer em si mesmo (desativar ou excluir a própria conta),
+   nem deixar o coletivo sem nenhum admin ativo. Senha criada ou trocada
+   pelo admin é temporária: o usuário troca no primeiro acesso. */
+function activeAdmins() { return db.users.filter(function (u) { return u.role === 'admin' && u.active !== false; }); }
+function drawUsersList(view) {
+  var root = view.querySelector('#users-list');
+  if (!root) return;
+  var me = currentUser();
+  root.innerHTML = '<table><thead><tr><th>Usuário</th><th>Papel</th><th>Situação</th><th>Ações</th></tr></thead><tbody>' + db.users.map(function (u) {
+    var active = u.active !== false;
+    return '<tr><td><strong>' + esc(u.username) + '</strong>' + (me && u.username === me.username ? ' (você)' : '') + '</td><td>' + esc(u.role) + '</td><td>' + (active ? '<span class="badge badge-green">Ativo</span>' : '<span class="badge badge-red">Desativado</span>') + '</td><td>' +
+      '<button class="btn btn-sm" data-user-reset="' + esc(u.username) + '">Trocar senha</button> ' +
+      '<button class="btn btn-sm" data-user-toggle="' + esc(u.username) + '">' + (active ? 'Desativar' : 'Ativar') + '</button> ' +
+      '<button class="btn btn-sm btn-danger" data-user-del="' + esc(u.username) + '">Excluir</button></td></tr>';
+  }).join('') + '</tbody></table>';
+  root.querySelectorAll('[data-user-reset]').forEach(function (b) { b.addEventListener('click', function () { openResetPasswordForm(b.dataset.userReset); }); });
+  root.querySelectorAll('[data-user-toggle]').forEach(function (b) { b.addEventListener('click', function () {
+    var u = db.users.find(function (x) { return x.username === b.dataset.userToggle; });
+    if (me && u.username === me.username) { toast('Você não pode desativar a sua própria conta.'); return; }
+    if (u.role === 'admin' && u.active !== false && activeAdmins().length <= 1) { toast('Não dá para desativar o último administrador ativo.'); return; }
+    confirmModal(u.active !== false ? 'Desativar usuário' : 'Ativar usuário', (u.active !== false ? 'Desativar "' + u.username + '"? Ele não vai mais conseguir entrar.' : 'Ativar "' + u.username + '" de novo?'), function () {
+      u.active = u.active === false ? true : false;
+      saveDB(); toast(u.active ? 'Usuário ativado.' : 'Usuário desativado.'); render();
+    });
+  }); });
+  root.querySelectorAll('[data-user-del]').forEach(function (b) { b.addEventListener('click', function () {
+    var u = db.users.find(function (x) { return x.username === b.dataset.userDel; });
+    if (me && u.username === me.username) { toast('Você não pode excluir a sua própria conta.'); return; }
+    if (u.role === 'admin' && activeAdmins().length <= 1) { toast('Não dá para excluir o último administrador ativo.'); return; }
+    confirmModal('Excluir usuário', 'Excluir "' + u.username + '"? Depois não dá para voltar atrás.', function () {
+      db.users = db.users.filter(function (x) { return x.username !== u.username; });
+      saveDB(); toast('Usuário excluído.'); render();
+    });
+  }); });
+}
+function openUserForm() {
+  openModal('<h2>Criar usuário</h2><p class="muted">A senha que você criar é temporária: a pessoa troca no primeiro acesso.</p>' +
+    '<form id="user-form"><label for="u-name">Usuário *</label><input id="u-name" required maxlength="60" placeholder="Ex.: maria" autocomplete="off">' +
+    '<label for="u-role">Papel</label><select id="u-role"><option value="operador">Operador (vender, cadastrar e editar)</option><option value="admin">Administrador (tudo, inclusive excluir)</option></select>' +
+    '<label for="u-pass">Senha temporária (mín. 8 caracteres) *</label><input id="u-pass" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<label for="u-pass2">Repita a senha temporária *</label><input id="u-pass2" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<p id="u-error" class="error" role="alert" hidden></p>' +
+    '<div class="modal-actions"><button type="button" class="btn" id="u-cancel">Cancelar</button><button type="submit" class="btn btn-primary">Criar usuário</button></div></form>');
+  $('#u-cancel').addEventListener('click', closeModal);
+  $('#user-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var errEl = $('#u-error'); errEl.hidden = true;
+    var username = $('#u-name').value.trim().toLowerCase();
+    var pass = $('#u-pass').value, pass2 = $('#u-pass2').value;
+    if (!/^[a-z0-9._-]{3,60}$/.test(username)) { errEl.textContent = 'O usuário precisa ter de 3 a 60 letras ou números, sem espaço. Exemplo: maria.'; errEl.hidden = false; return; }
+    if (db.users.some(function (x) { return x.username === username; })) { errEl.textContent = 'Já existe um usuário com esse nome. Escolha outro.'; errEl.hidden = false; return; }
+    if (pass.length < 8) { errEl.textContent = 'A senha precisa ter 8 letras ou números, no mínimo.'; errEl.hidden = false; return; }
+    if (pass !== pass2) { errEl.textContent = 'As duas senhas não são iguais. Digite de novo.'; errEl.hidden = false; return; }
+    var salt = makeSalt();
+    hashPassword(pass, salt).then(function (h) {
+      db.users.push({ username: username, role: $('#u-role').value, salt: salt, hash: h, hashAlgo: 'pbkdf2', mustChange: true, active: true });
+      saveDB(); closeModal(); toast('Usuário "' + username + '" criado. Avise a pessoa para trocar a senha no primeiro acesso.'); render();
+    });
+  });
+}
+function openResetPasswordForm(username) {
+  var u = db.users.find(function (x) { return x.username === username; });
+  if (!u) return;
+  openModal('<h2>Trocar senha de ' + esc(username) + '</h2><p class="muted">A senha nova é temporária: a pessoa troca no primeiro acesso.</p>' +
+    '<form id="reset-form"><label for="r-pass">Nova senha temporária (mín. 8 caracteres)</label><input id="r-pass" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<label for="r-pass2">Repita a nova senha</label><input id="r-pass2" type="password" required minlength="8" maxlength="128" autocomplete="new-password">' +
+    '<p id="r-error" class="error" role="alert" hidden></p>' +
+    '<div class="modal-actions"><button type="button" class="btn" id="r-cancel">Cancelar</button><button type="submit" class="btn btn-primary">Trocar senha</button></div></form>');
+  $('#r-cancel').addEventListener('click', closeModal);
+  $('#reset-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var errEl = $('#r-error'); errEl.hidden = true;
+    var pass = $('#r-pass').value;
+    if (pass.length < 8) { errEl.textContent = 'A senha precisa ter 8 letras ou números, no mínimo.'; errEl.hidden = false; return; }
+    if (pass !== $('#r-pass2').value) { errEl.textContent = 'As duas senhas não são iguais. Digite de novo.'; errEl.hidden = false; return; }
+    var salt = makeSalt();
+    hashPassword(pass, salt).then(function (h) {
+      u.salt = salt; u.hash = h; u.hashAlgo = 'pbkdf2'; u.mustChange = true;
+      saveDB(); closeModal(); toast('Senha de "' + username + '" trocada. Avise a pessoa para trocar no primeiro acesso.'); render();
+    });
+  });
 }
 
 /* ---------------- Configurações ---------------- */
@@ -1515,6 +1933,7 @@ function renderSettings(view) {
     '<p><label for="theme-select">Tema</label><select id="theme-select"><option value="auto">Automático (seguir o aparelho)</option><option value="claro">Claro</option><option value="escuro">Escuro</option></select></p>' +
     '<p class="muted">Dá para mudar rápido também pelo botão de sol/lua no topo da tela.</p></section>' +
     '<section class="card"><h2>Cópia de segurança</h2><p>Baixe uma cópia de tudo (peças, vendas, rodízios e rotinas) ou recupere uma cópia que você baixou antes.</p>' +
+    '<p class="muted" id="last-backup-info">Última cópia: ainda não foi feita.</p>' +
     '<p class="muted">A cópia inclui as senhas protegidas (códigos, não as senhas). Guarde o arquivo em lugar seguro e não mande para ninguém.</p>' +
     '<p><button class="btn" id="btn-backup">Baixar cópia de segurança</button></p>' +
     '<p><label for="restore-file">Recuperar cópia de segurança</label><input id="restore-file" type="file" accept="application/json,.json"></p>' +
@@ -1522,12 +1941,16 @@ function renderSettings(view) {
     '<section class="card"><h2>Dados e LGPD</h2><p><a class="btn" href="#/privacidade">Ver política de privacidade</a></p>' +
     '<p><button class="btn" id="btn-export-data">Baixar meus dados</button></p>' +
     '<p><button class="btn btn-danger" id="btn-erase">Apagar todos os meus dados</button></p></section>' +
-    (isAdmin() ? '<section class="card"><h2>Quem pode entrar (admin)</h2>' + db.users.map(function (u) { return '<p>' + esc(u.username) + ' · ' + esc(u.role) + '</p>'; }).join('') +
-    '<p class="muted">Na próxima versão será possível criar novos usuários. Por enquanto, use as contas de exemplo.</p></section>' : '') +
+    (isAdmin() ? '<section class="card"><h2>Quem pode entrar (só admin)</h2><p class="muted">Aqui você cria, desativa e troca a senha de quem usa o app. Quem está desativado não consegue entrar. A senha nova é temporária: a pessoa troca no primeiro acesso.</p><p><button class="btn btn-primary" id="btn-new-user">Criar usuário</button></p><div id="users-list"></div></section>' : '') +
     '</div>';
 
   $('#theme-select').value = currentThemeSetting();
   $('#theme-select').addEventListener('change', function (e) { setTheme(e.target.value); toast('Tema atualizado.'); });
+  if (isAdmin()) drawUsersList(view);
+  var lastEl = document.getElementById('last-backup-info');
+  if (lastEl) lastEl.textContent = lastBackupDate() ? 'Última cópia: ' + fmtDate(lastBackupDate()) + ' (' + daysSinceBackup() + ' dia(s) atrás).' : 'Você ainda não fez uma cópia de segurança.';
+  var nb = document.getElementById('btn-new-user');
+  if (nb) nb.addEventListener('click', function () { openUserForm(); });
   $('#pass-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var cur = $('#pass-current').value, nw = $('#pass-new').value, cf = $('#pass-confirm').value;
@@ -1545,8 +1968,8 @@ function renderSettings(view) {
       });
     });
   });
-  $('#btn-backup').addEventListener('click', function () { download('backup-espaco-aracati-' + todayISO() + '.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); toast('Cópia de segurança baixada.'); });
-  $('#btn-export-data').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); toast('Seus dados foram baixados.'); });
+  $('#btn-backup').addEventListener('click', function () { downloadBackup(); render(); });
+  $('#btn-export-data').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); recordBackupNow(); toast('Seus dados foram baixados.'); });
   $('#restore-file').addEventListener('change', function (e) {
     var file = e.target.files[0];
     if (!file) return;
@@ -1619,7 +2042,7 @@ function bindLogin() {
       return;
     }
     var u = db.users.find(function (x) { return x.username === username; });
-    if (!u) {
+    if (!u || u.active === false) {
       registerFail();
       errEl.textContent = 'Usuário ou senha não conferem. Confira e tente de novo.';
       errEl.hidden = false;
@@ -1661,19 +2084,37 @@ function bindShell() {
     a.addEventListener('click', function () { $('#sidebar').classList.remove('open'); });
   });
   window.addEventListener('hashchange', function () { if (currentUser()) render(); });
-  window.addEventListener('online', function () { $('#offline-badge').textContent = 'Com internet · dados neste aparelho'; });
-  window.addEventListener('offline', function () { $('#offline-badge').textContent = 'Sem internet · dados neste aparelho'; });
+  function updateOfflineBadge() {
+    var badge = $('#offline-badge');
+    var online = navigator.onLine !== false;
+    badge.textContent = online ? 'Com internet · dados neste aparelho' : 'Sem internet — funcionando offline · dados neste aparelho';
+    badge.classList.toggle('is-offline', !online);
+    badge.setAttribute('aria-live', 'polite');
+  }
+  window.addEventListener('online', updateOfflineBadge);
+  window.addEventListener('offline', updateOfflineBadge);
+  updateOfflineBadge();
   var deferredPrompt = null;
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
     deferredPrompt = e;
     $('#btn-install').hidden = false;
+    toast('Dá para instalar o app na tela inicial. Toque em “Instalar como app”.');
   });
   $('#btn-install').addEventListener('click', function () {
     if (!deferredPrompt) { toast('Para instalar, use o menu do navegador: “Instalar app” ou “Adicionar à tela inicial”.'); return; }
     deferredPrompt.prompt();
     deferredPrompt.userChoice.then(function () { deferredPrompt = null; $('#btn-install').hidden = true; });
   });
+  /* Aviso de nova versão: quando o service worker baixa uma versão nova,
+     mostra o banner para atualizar sem perder nada. */
+  var updateBtn = $('#btn-update-app');
+  if (updateBtn) updateBtn.addEventListener('click', function () {
+    if (window.__swWaiting) window.__swWaiting.postMessage('skipWaiting');
+    location.reload();
+  });
+  var updateLater = $('#btn-update-later');
+  if (updateLater) updateLater.addEventListener('click', function () { $('#update-banner').hidden = true; });
 }
 function showConsentIfNeeded() {
   if (!localStorage.getItem(CONSENT_KEY)) {
@@ -1708,6 +2149,26 @@ window.__espacoAracati = { flush: flushDB };
    HTML, porque o CSP do app bloqueia scripts e estilos inline). */
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', function () {
-    navigator.serviceWorker.register('sw.js').catch(function () {});
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      function showUpdate(worker) {
+        window.__swWaiting = worker;
+        var banner = document.getElementById('update-banner');
+        if (banner) banner.hidden = false;
+      }
+      if (reg.waiting) showUpdate(reg.waiting);
+      reg.addEventListener('updatefound', function () {
+        var worker = reg.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', function () {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) showUpdate(worker);
+        });
+      });
+      reg.update().catch(function () {});
+    }).catch(function () {});
+    /* Quando a versão nova assume, recarrega uma vez para mostrar ela. */
+    var reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!reloaded) { reloaded = true; location.reload(); }
+    });
   });
 }

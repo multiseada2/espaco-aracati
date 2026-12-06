@@ -1,0 +1,237 @@
+# Melhorias — v3.1 (Parte 2, 2026-12-06)
+
+Sessão de melhorias no app inteiro, em cima da v3 (fotos nas peças).
+Regras seguidas: não remover funções nem dados de demonstração; não
+quebrar login, PDV, fotos, IndexedDB, modo escuro, PWA offline ou a
+segurança da v2/v3; linguagem simples em todo texto novo visível.
+
+## O que foi avaliado
+
+Revisei o app inteiro (todas as 10 páginas + login, Configurações e
+Privacidade), o CSS, o service worker e os testes da v2 e da v3. As
+frentes com mais valor para quem usa o app no balcão eram: não dava
+para cadastrar artesãs nem usuários pela tela; o QR da etiqueta não
+era um QR de verdade; imprimir etiqueta saía no formato de página
+comum; ninguém lembrava de fazer cópia de segurança; e não havia
+aviso quando saía uma versão nova do app.
+
+## O que foi aplicado (e por quê)
+
+### 1. Artesãs e artesãos — tela própria (`#/artesaos`)
+- **Por quê:** só existiam as 6 pessoas de demonstração, fixas no
+  código. Sem cadastrar quem faz as peças, o coletivo não cresce.
+- **O que faz:** listar (com quantas peças, unidades e valor em
+  estoque cada pessoa tem), cadastrar, editar e excluir. Cadastrar e
+  editar são para quem está logado (admin ou operador); excluir é só
+  para admin. Não dá para excluir quem ainda tem peça ou venda
+  registrada — a peça ficaria sem dono, então o app explica e bloqueia.
+- Campos: nome, técnica principal, telefone (opcional) e ano em que
+  começou (opcional, 4 números). O texto avisa para não cadastrar CPF
+  ou endereço. O formulário de peça continua igual; a lista de
+  artesãs aparece também no Painel ("Ver artesãs e artesãos").
+
+### 2. Gestão de usuários — em Configurações (só admin)
+- **Por quê:** só existiam `admin` e `operador`, e a tela dizia que
+  criar usuário ficaria "para a próxima versão". O coletivo precisa
+  dar acesso a mais gente — e tirar o acesso de quem sai.
+- **O que faz:** criar usuário (nome, papel e senha temporária),
+  trocar a senha de alguém, desativar/ativar e excluir. A senha
+  criada ou trocada pelo admin é temporária: a pessoa troca no
+  primeiro acesso (o app já exigia a troca, agora vale para todos).
+- **Proteções:** não dá para desativar nem excluir a própria conta,
+  nem desativar/excluir o último administrador ativo (o coletivo
+  nunca fica sem admin). Quem está desativado não consegue entrar —
+  a mensagem de erro é a mesma de "usuário ou senha não conferem",
+  para não revelar quem existe. Senha continua com PBKDF2
+  (100.000 rodadas), como na v2.
+
+### 3. QR Code válido nas etiquetas
+- **Por quê:** o código era uma matriz inventada, desenhada em
+  canvas. A câmera só lia QR de verdade, então a etiqueta impressa
+  não servia para ler com o celular.
+- **O que faz:** biblioteca `qrcode-generator` 1.4.4 (MIT, de
+  Kazuhiko Arase), **vendada** em `assets/js/qrcode-generator.js`
+  (56 KB, um só arquivo, sem rede, sem `eval`, sem dependência).
+  Nada de CDN: o app continua 100% offline. O QR é gerado do código
+  da peça (ex.: `EA-PAL-100`), com correção de erro nível M, e
+  desenhado no canvas com margem de silêncio — legível por qualquer
+  leitor de QR. Se a biblioteca não carregar por algum motivo, o app
+  volta para a matriz antiga só como reserva (e não quebra).
+- Arquivo incluído no cache do service worker (v4) e no
+  `index.html` antes do `app.js`.
+
+### 4. Impressão de etiquetas para impressora térmica
+- **Por quê:** imprimir saía no formato de página comum, com menu,
+  cores e o resto da tela.
+- **O que faz:** ao tocar em "Imprimir" (uma etiqueta) ou "Imprimir
+  todas", o app monta uma folha só com as etiquetas pedidas:
+  preto e branco, 72 mm de largura, QR grande (48 mm), nome, código,
+  artesã(o), preço e onde fica a peça — sem cor de fundo, sem menu,
+  sem o resto do app. Uma etiqueta por vez, sem cortar no meio.
+  O CSS de impressão (`@media print`) esconde o app e mostra só
+  essa folha. Imprimir fora das etiquetas continua como antes.
+
+### 5. Lembrete de cópia de segurança
+- **Por quê:** a cópia só existia em Configurações e ninguém
+  lembrava de fazer — até o aparelho quebrar.
+- **O que faz:** o app guarda a data da última cópia
+  (`settings.lastBackupAt`). Se faz mais de 7 dias (ou se nunca foi
+  feita), o Painel mostra um cartão no topo: "Faça uma cópia de
+  segurança", com a data da última cópia, botão "Fazer cópia agora"
+  (baixa o arquivo na hora e marca a data) e "Lembrar depois"
+  (some só nesta sessão). É um cartão, não uma janela que trava a
+  tela. Configurações mostra "Última cópia: ..." e "Baixar meus
+  dados" também conta como cópia.
+
+### 6. PWA / offline
+- **Aviso de nova versão:** o service worker passou para o cache
+  `espaco-aracati-v4`. Quando ele baixa uma versão nova, aparece um
+  banner "Tem uma versão nova do app pronta" com "Atualizar agora"
+  (o service worker assume e a página recarrega) e "Depois". Antes,
+  a versão nova só aparecia depois de fechar e abrir o app.
+- **Indicador de offline:** o selo no menu agora muda de verdade:
+  com internet diz "Com internet · dados neste aparelho"; sem
+  internet diz "Sem internet — funcionando offline · dados neste
+  aparelho", em destaque. Antes o texto era fixo.
+- **Instalar como app:** quando o navegador permite instalar, além
+  de mostrar o botão "Instalar como app", o app avisa com uma
+  mensagem curta. O botão continua escondido quando não há como
+  instalar (ex.: iPhone, onde é pelo Compartilhar).
+- Cache revisado: inclui a biblioteca de QR; a instalação continua
+  tolerante (um arquivo ausente não derruba o resto).
+
+### 7. Usabilidade e acessibilidade
+- **Linguagem simples:** ajuda nova nas telas de artesãs e de
+  etiquetas (explica que o QR é de verdade e que a impressão é
+  térmica); textos novos sem jargão ("código da peça" em vez de
+  só "SKU" onde dá).
+- **Teclado:** link "Pular para o conteúdo" no topo (só aparece ao
+  navegar com Tab); janelas (modais) recebem o foco ao abrir e
+  fecham com Esc (exceto a troca obrigatória de senha); foco visível
+  mais forte (3 px laranja).
+- **Leitor de tela e estrutura:** `aria-current="page"` no item
+  ativo do menu; `scope="col"` nos títulos das tabelas; avisos
+  (`toast`) com `role="status"`; selo de offline com `aria-live`.
+- **Contraste:** o rótulo dos grupos do menu (`#a98f78` sobre
+  marrom escuro) ficou mais claro (`#cbb89f`). O resto já passava
+  (texto apagado e laranja sobre creme / sobre marrom escuro).
+- **Confirmações:** excluir artesã(o) ou usuário, desativar usuário
+  e imprimir pedem confirmação ou explicam o bloqueio antes.
+
+### 8. Desempenho
+- Fotos com `decoding="async"` além de `loading="lazy"` (não travam
+  a tela enquanto carregam). O resto já estava certo: imagens
+  preguiçosas, cache do service worker, sem dependência externa.
+- A biblioteca de QR (56 KB) só desenha quando a tela de etiquetas
+  abre; não pesa as outras telas.
+
+### 9. Segurança / LGPD (detalhes em `SECURITY.md`)
+- Usuário desativado não entra; último admin protegido; ninguém
+  exclui a própria conta.
+- Excluir artesã(o) com peça ou venda é bloqueado (não deixa dado
+  órfão).
+- Backup validado (`sanitizeBackup`) agora também confere artesãs
+  (nome obrigatório, ano com 4 números), usuários (campo `ativo`) e
+  a data da última cópia (só data `AAAA-MM-DD`).
+- Nenhum dado novo sensível: telefone e ano são opcionais, e a tela
+  avisa para não cadastrar CPF ou endereço.
+
+## Direção de design — o que aproveitei do MotionSites e o que refinei
+
+Referência estudada por leitura de texto: `https://motionsites.ai/`
+("MotionSites: Premium AI Website Prompts & 3D Templates"). Não
+copiei marca, textos, cores nem layout deles. Aproveitei só os
+**princípios**:
+
+- **Tipografia grande e marcante:** o Painel ganhou um herói com
+  rótulo pequeno em maiúsculas ("Centro de Artesanato ·
+  Aracati/CE"), título bem maior (até 2,2 rem) e subtítulo com as
+  ações principais logo abaixo (Vender, Cadastrar peça, Verificar
+  código). A hierarquia — rótulo → título → subtítulo → ações —
+  agora guia o olhar antes dos números.
+- **Sensação de profundidade:** sombras em camadas (uma sombra
+  curta e uma longa) nos cartões e nos números principais, em vez
+  de uma sombra só. Nada de efeito 3D pesado.
+- **Cartões e seções com presença:** o cartão do lembrete de cópia
+  e o herói têm filete laranja à esquerda / embaixo — detalhe
+  intencional, não cartão genérico.
+
+**Reforço de animações (o filtro vale mais que a referência):**
+peguei do MotionSites a tipografia e a profundidade, **não** o
+exagero de movimento. O que refinei ou removi por parecer genérico:
+
+- **Removido:** o cartão "flutuando" ao passar o mouse
+  (`translateY(-2px)` + sombra maior). Era o sinal mais genérico
+  de "site feito por IA". Agora o destaque ao passar o mouse é só
+  a borda laranja — parado, intencional.
+- **Mantido, curto:** entrada da tela (250 ms, `fadeUp`, com
+  atraso pequeno entre blocos), janela com entrada suave, aviso
+  com entrada/saída (250/200 ms) e botão com resposta ao toque
+  (`scale(.97)` ao apertar). Tudo entre 150 e 300 ms, com easing
+  natural — cada animação confirma uma ação ou guia o olhar, não
+  enfeita.
+- **Não incluído:** gradiente roxo/azul (não existe no app — a
+  paleta continua marrom chocolate, creme e laranja queimado),
+  glassmorphism, herói genérico com imagem de banco, ícones
+  genéricos (continuam os SVG de traço único do app).
+- Tudo continua só com CSS/JS próprio, leve e offline, e respeita
+  `prefers-reduced-motion` (o app já desligava as animações para
+  quem ativa "reduzir movimento" — mantido).
+
+## O que ficou de fora (e por quê)
+
+- **Sincronização entre aparelhos / nuvem:** fora do escopo desta
+  sessão — exige servidor e autenticação de verdade. A cópia de
+  segurança (JSON) continua sendo o jeito de mover dados.
+- **Criptografia dos dados no aparelho:** os dados (peças, vendas)
+  continuam legíveis no IndexedDB; só a senha é protegida (PBKDF2).
+  Criptografar tudo exigiria senha mestra e risco de perder os dados
+  se ela for esquecida — decisão para outra versão, com o usuário.
+- **Autenticação em dois fatores (2FA):** sem servidor não há como
+  enviar código. Mantido como limitação honesta em `SECURITY.md`.
+- **Notificação de nova versão por push:** sem servidor, não há
+  push. O aviso aparece quando o app abre e o service worker baixa
+  a versão nova — suficiente para uso no balcão.
+- **Edição de artesã(o) dentro do formulário de peça:** avaliado e
+  descartado — misturar os dois formulários confundiria quem tem
+  pouca familiaridade com tecnologia. Cadastrar artesã(o) fica na
+  tela própria, a um toque do Painel.
+- **QR com logo no meio / cores:** descartado — QR colorido ou com
+  logo pode falhar na leitura na impressora térmica (preto e
+  branco). O QR é preto sobre branco, simples e legível.
+- **Mais animações (parallax, 3D, transições entre telas):**
+  descartado de propósito — pesaria no celular simples e daria
+  "cara de IA". Ver a seção de design acima.
+
+## Migração de dados
+
+- **Nenhuma mudança de versão do banco.** O IndexedDB continua
+  `espacoAracatiDB` v1 — nenhum dado existente é perdido e não há
+  migração.
+- Campos novos com valor padrão quando faltam: usuário sem `active`
+  conta como ativo; `settings.lastBackupAt` vazio conta como
+  "nunca fez cópia" (o lembrete aparece até a primeira cópia).
+- Bases existentes **não** ganham as fotos de demonstração
+  retroativamente (regra da v3): só instalações novas ou "Voltar
+  aos dados de exemplo" têm as 12 fotos.
+
+## Arquivos alterados e criados
+
+- Alterados: `index.html`, `assets/css/app.css`, `assets/js/app.js`,
+  `sw.js`, `README.md`, `SECURITY.md`.
+- Criados: `assets/js/qrcode-generator.js` (biblioteca MIT vendada),
+  `IMPROVEMENTS.md` (este arquivo).
+- Testes novos (fora do repositório, em `/tmp/shot/`):
+  `test-v3p2-jsdom.js`, `test-playwright-v3p2.js`.
+
+## Testes
+
+- Re-rodadas as suítes da v2 e da v3 — devem continuar passando
+  (ver relatório da entrega).
+- Novos testes v3.1: QR válido (biblioteca carregada, QR decodificado
+  pela câmera/leitor do navegador, matriz antiga só como reserva),
+  artesãs (criar/editar/excluir, bloqueio com peça), usuários
+  (criar/desativar/excluir, último admin, senha temporária),
+  impressão térmica (folha só com etiquetas, sem cor), lembrete de
+  backup (aparece com +7 dias, some ao fazer a cópia), aviso de nova
+  versão e selo offline, overflow em 320/360/390/768 (claro e escuro).

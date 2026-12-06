@@ -7,6 +7,36 @@ Aracati/CE), reconstruído como app estático e totalmente offline.
 > original. Os dados que vêm com ele são de **demonstração** e ficam só no
 > aparelho de quem usa. Não há servidor, conta em nuvem ou envio de dados.
 
+## O que mudou na v3.1 — Parte 2 (2026-12-06)
+
+- **Artesãs e artesãos:** tela própria (`#/artesaos`) para cadastrar, editar e excluir quem faz as peças. Excluir é só para admin e só quando a pessoa não tem peça nem venda.
+- **Gestão de usuários (só admin):** em Configurações — criar usuário com senha temporária, trocar a senha de alguém, desativar/ativar e excluir, com proteção ao último administrador e à própria conta. Quem está desativado não entra.
+- **QR Code válido nas etiquetas:** biblioteca `qrcode-generator` (MIT) vendada em `assets/js/qrcode-generator.js` — nada externo, funciona offline. O quadradinho da etiqueta agora é lido por qualquer leitor de QR.
+- **Impressão térmica:** imprimir etiqueta gera uma folha só com as etiquetas, em preto e branco, 72 mm de largura, QR grande — sem menu nem cor.
+- **Lembrete de cópia de segurança:** se faz mais de 7 dias (ou nunca foi feita), o Painel mostra um cartão com "Fazer cópia agora".
+- **PWA:** aviso de nova versão (banner "Tem uma versão nova do app pronta"), selo de offline que muda de verdade, aviso ao poder instalar o app. Service worker v4.
+- **Design:** herói do Painel com tipografia maior e hierarquia forte, sombras em camadas, animações curtas com propósito (150–300 ms); removido o cartão "flutuando" ao passar o mouse. Detalhes em `IMPROVEMENTS.md`.
+- **Acessibilidade:** "Pular para o conteúdo", foco nas janelas, fechar com Esc, `aria-current` no menu, contraste do menu melhorado.
+
+## O que mudou na v3 (2026-12-06)
+
+- **Fotos nas peças:** a foto aparece no catálogo, no PDV (lista e carrinho),
+  na verificação por código, nos alertas de ruptura, nas etiquetas e no mapa
+  da loja. Peça sem foto (ou com foto que não carrega) mostra um marcador
+  simples em SVG, sem quebrar a tela.
+- **Cadastro e edição com foto:** no passo 3 do formulário aparece a
+  miniatura da foto atual, com botões claros — "Adicionar foto", "Trocar
+  foto" e "Remover foto" (com confirmação). A foto enviada é conferida
+  (só JPG/PNG/WebP, até 5 MB) e comprimida no navegador (no máximo 800 px
+  no lado maior, JPEG qualidade 0,8) antes de ir para o banco de dados.
+- **Fotos de demonstração:** as 12 peças de exemplo apontam para
+  `assets/img/*.jpg` (uma foto por peça).
+- **Offline (service worker v3):** o cache passou a se chamar
+  `espaco-aracati-v3` e inclui as 12 fotos; a instalação é tolerante — uma
+  foto ausente não derruba o cache inteiro.
+- **Backup:** a validação aceita foto como `data:image/...` ou como caminho
+  `assets/img/*.jpg|png|webp` (detalhes em `SECURITY.md`).
+
 ## O que mudou na v2 (2026-12-06)
 
 - **Modo escuro:** botão de sol/lua no topo (e no login) e opção em
@@ -36,7 +66,7 @@ Aracati/CE), reconstruído como app estático e totalmente offline.
 |---|---|
 | Visão geral | Painel Geral — KPIs, estoque por artesã(o), categorias, curva ABC, alertas |
 | Balcão | Verificar QR Code / SKU · Vendas e Repasses do Dia · Ponto de Venda (PDV) |
-| Estoque | Catálogo e Estoque (CRUD de peças, filtros, alertas de ruptura, exportar CSV) · Central de Etiquetas (QR Code, imprimir, marcar impressa/colada) |
+| Estoque | Catálogo e Estoque (CRUD de peças, filtros, alertas de ruptura, exportar CSV) · Artesãs e artesãos (CRUD) · Central de Etiquetas (QR Code válido, imprimir em térmica, marcar impressa/colada) |
 | Vitrine | Mapa da Loja · Rodízio da Vitrine (imparcial, ciclo de 7 dias, histórico imutável) |
 | Financeiro | Repasses por Artesão (100% para as artesãs, sem comissão) |
 | Qualidade | POPs e Qualidade (checklist diário, progresso, histórico) |
@@ -48,7 +78,7 @@ Cartão, Outro), verificação por SKU (entrada manual, colar, câmera com
 `BarcodeDetector` quando disponível), etiquetas com código estilo QR gerado em
 canvas, mapa da loja, rodízio imparcial (quem menos participou vai primeiro),
 repasses, POPs, persistência em **IndexedDB** (banco `espacoAracatiDB`),
-exportação CSV e backup/restore JSON.
+exportação CSV e backup/restore JSON, cadastro de artesãs e gestão de usuários (só admin).
 
 ## Login (local e offline)
 
@@ -192,11 +222,13 @@ familiaridade com tecnologia:
 index.html                  Shell do app (login + layout + PWA)
 manifest.webmanifest        Manifesto PWA
 sw.js                       Service worker (cache-first offline)
-SECURITY.md                 Auditoria de segurança da v2
+SECURITY.md                 Auditoria de segurança (v3.1)
+IMPROVEMENTS.md             Melhorias da v3.1 e direção de design
 .nojekyll                   GitHub Pages: não processar com Jekyll
 assets/
   css/app.css               Estilos (identidade: marrom, creme, laranja; claro/escuro)
   js/app.js                 Toda a lógica (SPA, dados, PDV, login, LGPD)
+  js/qrcode-generator.js    QR Code válido (biblioteca MIT vendada, offline)
   icons/icon.svg            Ícone EA (SVG)
   icons/icon-192.svg        Ícone 192 (SVG)
   icons/icon-512.svg        Ícone 512 (SVG)
@@ -213,12 +245,6 @@ exemplo, ou apague tudo em Privacidade e LGPD.
 
 ## Limitações conhecidas (v2)
 
-- O código das etiquetas é uma matriz determinística estilo QR desenhada em
-  canvas, não um QR Code válido de mercado — trocar por biblioteca QR
-  (ex.: `qrcode` embutida localmente) numa próxima versão.
 - Sem sincronização entre aparelhos: cada aparelho tem seus próprios dados.
   A cópia de segurança (JSON) é o caminho atual para mover dados.
-- Sem cadastro de novas artesãs/usuários pela interface (só via dados).
-- Sem impressão de etiqueta em formato térmico dedicado (usa impressão do
-  navegador).
 - Login local protege só o aparelho — ver `SECURITY.md` (limitações honestas).
