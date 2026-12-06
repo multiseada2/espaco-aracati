@@ -1,5 +1,5 @@
-/* Espaço Aracati — service worker v8 (cache-first, offline total) */
-var CACHE = 'espaco-aracati-v8';
+/* Espaço Aracati — service worker v9 (cache-first, offline total) */
+var CACHE = 'espaco-aracati-v9';
 var ASSETS = [
   './',
   './index.html',

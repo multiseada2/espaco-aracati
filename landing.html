@@ -235,7 +235,11 @@ a{color:inherit;text-decoration:none}
   .nav-admin{display:block;margin-top:14px;padding:12px 8px 0;border-top:1px solid var(--line)}
   .nav-admin a{display:block;padding:12px 0;font-size:12px;font-weight:500;color:var(--ink-60)}
   #admin-link{left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:14px 6px}
-  #pdp .title{left:16px;top:var(--m-title-top,clamp(70px,13vh,120px));bottom:auto;font-size:clamp(66px,19vw,120px)}
+  #pdp .title{left:16px;top:var(--m-title-top,clamp(70px,13vh,120px));bottom:auto;
+    /* título contido no celular: antes clamp(66px,19vw,120px) deixava
+       nomes curtos com 74px (19% da largura) e o título cortava na
+       borda direita — agora na mesma escala da marca (40–54px) */
+    font-size:clamp(42px,11vw,56px)}
   #card{left:12px;right:12px;top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:none;width:auto;
     padding:16px 18px;display:grid;grid-template-columns:1fr auto;column-gap:16px;align-items:center;
     max-height:calc(45vh - 12px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
@@ -255,6 +259,30 @@ a{color:inherit;text-decoration:none}
   /* telas bem estreitas: preço e botão cabem lado a lado sem quebrar linha */
   #card .price{font-size:32px}
   #want{padding:0 14px;font-size:12px;white-space:nowrap}
+}
+/* ---------- paisagem curta (celular deitado, altura <= 560px) ----------
+   Nem a geometria de retrato nem a de desktop cabem aqui: o título
+   chegava a 96–120px, a peça ficava minúscula ou com o topo cortado, o
+   card tinha 195px de largura com botão de 27px e o "Quero esta peça"
+   caía fora da tela. Layout próprio: título pequeno em cima, peça
+   grande na área livre à esquerda e card como painel lateral à direita,
+   com rolagem interna e botões de 44px. Vem depois das regras de
+   retrato para prevalecer nos dois casos (740 e 844 de largura). */
+@media (max-height:560px) and (orientation:landscape){
+  #pdp .title{left:16px;top:14px;bottom:auto;font-size:clamp(30px,8vh,44px)}
+  #card{left:auto;right:12px;top:64px;bottom:12px;transform:none;width:min(320px,42vw);
+    max-height:none;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+    display:block;padding:14px 16px}
+  #card .copy{grid-column:auto}
+  #card .rows{grid-column:auto;margin-top:8px}
+  #card .r{font-size:12px;padding:4px 0}
+  #card .price{margin-top:8px;font-size:30px}
+  #card .price small{font-size:11px}
+  #want{margin-top:10px;height:44px;width:100%;font-size:13px;justify-self:stretch}
+  #avail{grid-column:auto}
+  #close{top:12px;right:12px;height:44px;padding:0 16px;font-size:13px}
+  #bench{display:none}
+  #order-form .of-total{font-size:24px}
 }
 @media (prefers-reduced-motion:reduce){
   *{transition:none !important;animation:none !important}
@@ -402,6 +430,13 @@ var nodes = [];              /* {p, el, spin, img, w, h, center, copy} */
 var copyCount = 3;           /* cópias por peça para a fileira infinita */
 var catFilter = 'Todas', query = '';
 var W = 0, H = 0, S = 1, SI = 1, BASE = 0, FH = 0, GAP = 0, PERIOD = 1, mobile = false;
+var shortH = false; /* paisagem curta (celular deitado, H <= 560): a geometria
+  de retrato e a de desktop não cabem numa tela de 360–390px de altura —
+  título com 96–120px, peça minúscula ou cortada e botão fora da tela.
+  Nesse modo a vista aberta tem layout próprio (título pequeno, peça na
+  área livre à esquerda, card como painel lateral). */
+/* largura do painel lateral do card em paisagem curta (mesmo valor do CSS) */
+function cardW() { return shortH ? Math.min(320, Math.round(W * 0.42)) : 0; }
 var scroll = 0, target = 0, vel = 0;
 /* física do deslize (estilo iOS): a velocidade do arremesso é a média
    das amostras recentes do dedo (janela de 120 ms), não um único passo —
@@ -462,15 +497,44 @@ function loadLiveData() {
       req = indexedDB.open('espacoAracatiDB', 2);
     } catch (e) { clearTimeout(timer); finish(null); return; }
     req.onupgradeneeded = function (ev) {
-      /* Banco ainda não existe (oldVersion 0): não criar nada aqui (o app
-         cria na primeira abertura). Aborta a atualização e usa o seed.
-         Se o banco já existe (v1), cria só o store de pedidos, sem tocar
-         em nenhum dado — o mesmo store que o app cria na migração v2. */
+      /* Banco ainda não existe (oldVersion 0): cria TODOS os stores
+         vazios, com exatamente o mesmo esquema do app (idbOpen), para o
+         pedido poder ser gravado mesmo num aparelho que nunca abriu o
+         admin. Quando o admin abrir depois, ele vê os stores vazios e
+         semeia os dados de demonstração normalmente (loadDB), sem
+         apagar os pedidos já feitos. Nunca criar um banco parcial (só
+         com `orders`): isso impediria o admin de criar os outros stores.
+         Se o banco já existe (v1), cria só o store de pedidos, sem
+         tocar em nenhum dado — o mesmo store que o app cria na migração v2. */
       try {
-        if (ev && ev.oldVersion === 0) { req.transaction.abort(); return; }
-        var d = req.result;
+        var d = req.result, os;
+        if (!d.objectStoreNames.contains('pieces')) {
+          os = d.createObjectStore('pieces', { keyPath: 'id' });
+          os.createIndex('sku', 'sku', { unique: true });
+          os.createIndex('artisanId', 'artisanId', { unique: false });
+          os.createIndex('category', 'category', { unique: false });
+          os.createIndex('location', 'location', { unique: false });
+          os.createIndex('status', 'labelStatus', { unique: false });
+        }
+        if (!d.objectStoreNames.contains('artisans')) d.createObjectStore('artisans', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('sales')) {
+          os = d.createObjectStore('sales', { keyPath: 'id' });
+          os.createIndex('date', 'date', { unique: false });
+          os.createIndex('operator', 'operator', { unique: false });
+          os.createIndex('payment', 'payment', { unique: false });
+        }
+        if (!d.objectStoreNames.contains('saleItems')) {
+          os = d.createObjectStore('saleItems', { keyPath: 'id' });
+          os.createIndex('saleId', 'saleId', { unique: false });
+          os.createIndex('sku', 'sku', { unique: false });
+          os.createIndex('artisanId', 'artisanId', { unique: false });
+        }
+        if (!d.objectStoreNames.contains('users')) d.createObjectStore('users', { keyPath: 'username' });
+        if (!d.objectStoreNames.contains('cycles')) d.createObjectStore('cycles', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('popsChecklists')) d.createObjectStore('popsChecklists', { keyPath: 'date' });
+        if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
         if (!d.objectStoreNames.contains('orders')) {
-          var os = d.createObjectStore('orders', { keyPath: 'id' });
+          os = d.createObjectStore('orders', { keyPath: 'id' });
           os.createIndex('status', 'status', { unique: false });
           os.createIndex('createdAt', 'createdAt', { unique: false });
         }
@@ -667,7 +731,11 @@ function layoutRow() {
     nd.el.style.top = (BASE - nd.h) + 'px';
     nd.el.style.width = nd.w + 'px';
     nd.el.style.height = nd.h + 'px';
-    if (!entering) nd.el.style.opacity = '';
+    /* a opacidade da fileira pertence à linha do tempo de abrir/fechar
+       (uiOp): ao girar com o produto aberto, o resize chamava layoutRow
+       e limpava o estilo embutido, e a fileira inteira reaparecia por
+       cima da vista aberta. Só restaura quando está na fileira mesmo. */
+    if (!entering && state === 'row') nd.el.style.opacity = '';
     nd.el.style.visibility = (cx < -nd.w - 40 || cx > W + nd.w + 40) ? 'hidden' : 'visible';
     /* no celular, a legenda só aparece quando a peça está inteira na tela:
        da próxima peça aparece só um pedaço da foto, nunca o texto cortado */
@@ -707,6 +775,19 @@ function roomMap() {
   var ox = (W - 1024 * sc) * fx;
   var oy = (H - 688 * sc) * 0.5 - (mobile ? H * 0.12 : 0); /* no celular a sala sobe mais, para o vaso maior não colar na folha do card */
   function R(x, y, w, h) { return { x: ox + x * sc, y: oy + y * sc, w: w * sc, h: h * sc }; }
+  if (shortH) {
+    /* paisagem curta: o plinto fica no centro da área livre à esquerda
+       do painel do card, encostado embaixo — a peça se apoia nele e o
+       arco é centralizado atrás dela (layoutRoom usa esse ponto) */
+    var aL = 16, aR = W - cardW() - 16, aB = H - 16;
+    return {
+      sc: sc, ox: ox, oy: oy,
+      arch: R(282, 0, 240, 575),
+      bench: R(0, 360, 345, 328),
+      plinth: R(452, 474, 376, 214),
+      plinthTop: { x: (aL + aR) / 2, y: aB }
+    };
+  }
   return {
     sc: sc, ox: ox, oy: oy,
     arch: R(282, 0, 240, 575),
@@ -718,6 +799,32 @@ function roomMap() {
 function layoutRoom() {
   var m = roomMap();
   var arch = $('arch'), bench = $('bench'), plinth = $('plinth');
+  if (shortH) {
+    /* paisagem curta: arco e plinto seguem a peça (não a placa 1024×688,
+       que estouraria a altura). O arco fica centralizado atrás da peça,
+       com altura cabendo na tela; o plinto é uma base baixa sob ela.
+       O banco fica escondido pelo CSS nesse modo. */
+    var pr = (openPiece && (state === 'open' || state === 'opening')) ? plinthRect(openPiece) : null;
+    var cx = pr ? (pr.x + pr.w / 2) : m.plinthTop.x;
+    var pw = pr ? pr.w : 200, ph = pr ? pr.h : 200;
+    var pTop = pr ? pr.y : (H - 16 - ph);
+    var aw = Math.min(pw + 90, W - cardW() - 32);
+    var ah = Math.min(ph + 64, H - 8);
+    var aTop = Math.max(0, Math.min(pTop - (ah - ph), H - ah));
+    arch.style.left = (cx - aw / 2) + 'px';
+    arch.style.top = aTop + 'px';
+    arch.style.width = aw + 'px';
+    arch.style.height = ah + 'px';
+    arch.style.borderRadius = (aw / 2) + 'px ' + (aw / 2) + 'px 0 0';
+    var plw = Math.min(pw + 120, W - cardW() - 32);
+    plinth.style.left = (cx - plw / 2) + 'px';
+    plinth.style.top = (H - 16 - 34) + 'px';
+    plinth.style.width = plw + 'px';
+    plinth.style.height = '34px';
+    bench.style.left = m.bench.x + 'px'; bench.style.top = m.bench.y + 'px';
+    bench.style.width = m.bench.w + 'px'; bench.style.height = m.bench.h + 'px';
+    return m;
+  }
   if (mobile) {
     /* no celular o arco é centralizado atrás do plinto, enquadrando o vaso,
        em vez de vazar pela borda esquerda como uma mancha */
@@ -742,9 +849,25 @@ function layoutRoom() {
 }
 function plinthRect(p) {
   var m = roomMap();
-  /* peça maior na vista aberta: ×1,55 no desktop e ×1,5 no celular
-     (antes ×1 e ×1,25) — o recorte sem fundo aguenta crescer sem moldura */
-  var h = 213 * m.sc * (FH / 377) * (mobile ? 1.5 : 1.55);
+  if (shortH) {
+    /* paisagem curta: a altura da peça vem da ÁREA LIVRE (à esquerda do
+       painel do card), não da altura da fileira — antes a fórmula usava
+       FH (pequeno em paisagem) e a peça ficava minúscula, ou o topo
+       cortava acima da tela. A peça fica grande, mas inteira à vista. */
+    var cw = cardW();
+    var aL = 16, aR = W - cw - 16, aT = 72, aB = H - 16;
+    var aspect = 1;
+    if (flyNode && flyNode.img && flyNode.img.naturalWidth) aspect = flyNode.img.naturalWidth / flyNode.img.naturalHeight;
+    else if (p) { var im = null; nodes.forEach(function (nd) { if (!im && nd.p === p && nd.img) im = nd.img; }); if (im && im.naturalWidth) aspect = im.naturalWidth / im.naturalHeight; }
+    var hh = aB - aT, ww = hh * aspect;
+    if (ww > aR - aL) { ww = aR - aL; hh = ww / aspect; }
+    var vx = aL + (aR - aL - ww) / 2;
+    return { x: vx, y: aB - hh, w: ww, h: hh, m: m };
+  }
+  /* peça maior na vista aberta: ×1,55 no desktop e ×1,25 no celular
+     (antes ×1,5 no celular — a peça dominava a tela e o card cobria
+     quase tudo; o recorte sem fundo aguenta crescer sem moldura) */
+  var h = 213 * m.sc * (FH / 377) * (mobile ? 1.25 : 1.55);
   var aspect = 1;
   if (flyNode && flyNode.img && flyNode.img.naturalWidth) aspect = flyNode.img.naturalWidth / flyNode.img.naturalHeight;
   else if (p) { var im = null; nodes.forEach(function (nd) { if (!im && nd.p === p && nd.img) im = nd.img; }); if (im && im.naturalWidth) aspect = im.naturalWidth / im.naturalHeight; }
@@ -753,7 +876,7 @@ function plinthRect(p) {
      tela nem entrar por baixo do card: limita a largura e recalcula a
      altura pela proporção — a peça continua grande, mas inteira à vista */
   var maxW;
-  if (mobile) maxW = W * 0.92;
+  if (mobile) maxW = W * 0.86;
   else {
     var ui = Math.max(0.72, Math.min(W / 1440, 1.1));
     var cardLeft = W - 286 * ui; /* card: right 15 + largura 271 */
@@ -772,6 +895,7 @@ function plinthRect(p) {
 /* ---------------- medidas ---------------- */
 function measure() {
   W = window.innerWidth; H = window.innerHeight;
+  shortH = H <= 560;
   var wasMobile = mobile;
   mobile = W <= 820 || (H > W);
   if (wasMobile !== mobile) {
@@ -786,8 +910,11 @@ function measure() {
   var s = mobile ? SI : S;
   if (mobile) {
     /* no celular a fileira é a protagonista: cartões com ~65% da largura,
-       centralizados verticalmente no espaço livre entre o topo e o resumo */
-    FH = Math.round(W * 0.65);
+       centralizados verticalmente no espaço livre entre o topo e o resumo.
+       Em paisagem curta a altura manda: sem o teto, FH (0,65×W) ficava
+       maior que a tela (ex.: 481px num viewport de 360px) e as peças
+       estouravam a altura. */
+    FH = Math.round(Math.min(W * 0.65, Math.max(110, H - 210)));
     GAP = Math.round(W * 0.06);
     var topZone = 120, bottomZone = 76, capH = 66;
     var blockH = FH + capH;
@@ -802,10 +929,21 @@ function measure() {
   measureRow();
   layoutRow();
   fitBrand();
-  if (state === 'open' && openPiece && flyNode) {
-    var r = plinthRect(openPiece);
-    setNodeRect(flyNode, r);
-    positionShadow(r);
+  /* girar o aparelho com a vista aberta (ou no meio da animação de
+     abrir/fechar) tem que recalcular o destino do voo com as medidas
+     novas — antes só o estado 'open' reposicionava, e a peça voava para
+     o retângulo do retrato, fora da tela em paisagem */
+  if (openPiece && flyNode) {
+    if (state === 'open') {
+      var r = plinthRect(openPiece);
+      setNodeRect(flyNode, r);
+      positionShadow(r);
+    } else if (state === 'opening') {
+      flyTo = plinthRect(openPiece);
+    } else if (state === 'closing') {
+      var near = nearestCopy(openPiece);
+      if (near) { var nd = near.node; flyTo = { x: near.cx - nd.w / 2, y: BASE - nd.h, w: nd.w, h: nd.h }; }
+    }
   }
   fitTitle();
 }
@@ -1078,14 +1216,27 @@ function fitTitle() {
   var titleEl = document.querySelector('#pdp .title');
   if (!nameEl || !openPiece || !flyNode) return;
   titleEl.style.fontSize = '';
+  /* orçamento de largura: no celular, a largura da tela; no desktop, até
+     a peça; em paisagem curta, a largura da área livre à esquerda do
+     painel do card (o título fica em cima, não ao lado da peça) */
   var end = mobile ? (W - 32) : (parseFloat(flyNode.el.style.left) - 24 * S);
-  var w = nameEl.offsetWidth * 0.66; /* largura visual (o nome é condensado) */
-  var cur = parseFloat(getComputedStyle(titleEl).fontSize);
-  if (w > end - 30 * (mobile ? 1 : S)) {
-    titleEl.style.fontSize = Math.max(28, cur * (end - 30 * (mobile ? 1 : S)) / w) + 'px';
+  if (shortH) end = W - cardW() - 48;
+  var budget = end - 30 * (mobile ? 1 : S);
+  /* mede a largura VISUAL (depois do scaleX .66), não o offsetWidth
+     estimado: quando a fonte Gloock carrega depois da medição, os
+     glifos alargam e o título cortava na borda direita. Repete o
+     encolhimento até caber (no máx. 3 vezes) para a conta fechar
+     mesmo com a fonte recém-carregada. */
+  var i, vw, cur;
+  for (i = 0; i < 3; i++) {
+    vw = nameEl.getBoundingClientRect().width;
+    if (vw <= budget || vw <= 0) break;
+    cur = parseFloat(getComputedStyle(titleEl).fontSize);
+    titleEl.style.fontSize = Math.max(28, cur * budget / vw) + 'px';
   }
-  /* no celular o título fica logo acima do vaso, junto à área do produto */
-  if (mobile) {
+  /* no celular o título fica logo acima do vaso, junto à área do produto;
+     em paisagem curta o topo é fixo pelo CSS (top:14px) */
+  if (mobile && !shortH) {
     var pr = plinthRect(openPiece);
     var th = titleEl.offsetHeight || 100;
     var top = pr.m.plinthTop.y - pr.h - th - 18;
@@ -1256,7 +1407,10 @@ function boot() {
       layoutRow();
       enter();
       if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(function () { fitBrand(); if (state === 'open') fitTitle(); });
+        /* a Gloock carrega depois da medição do título e os glifos
+           alargam: sem esse segundo ajuste o título cortava na borda.
+           Vale também no meio da abertura, não só com a vista aberta. */
+        document.fonts.ready.then(function () { fitBrand(); if (state === 'open' || state === 'opening') fitTitle(); });
       }
       var m = window.location.hash.match(/^#\/peca\/([A-Z0-9-]+)(?:\/(instant))?$/);
       if (m) { instant = !!m[2]; openPieceBySku(m[1], null); }

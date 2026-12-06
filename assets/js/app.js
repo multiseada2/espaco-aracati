@@ -519,11 +519,18 @@ function loadDB() {
     var legacy = readLegacyLocal();
     if (legacy) {
       db = legacy;
+      /* pedidos feitos na landing antes da primeira abertura do admin
+         não podem se perder na migração/semeadura: o saveDB() abaixo
+         substitui o store `orders` inteiro pelo db.orders. */
+      db.orders = orders || [];
       try { localStorage.removeItem(DB_KEY); } catch (e) {}
       try { localStorage.setItem(MIGRATED_KEY, todayISO()); } catch (e) {}
       return saveDB();
     }
     db = seedDB();
+    /* mesmo motivo: semear os dados de demonstração não pode apagar um
+       pedido que a landing já gravou neste aparelho. */
+    db.orders = orders || [];
     return saveDB();
   }).catch(function () {
     /* IndexedDB indisponível: fallback para localStorage. */
