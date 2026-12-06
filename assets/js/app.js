@@ -56,7 +56,8 @@ var ICONS = {
   chevLeft: '<path d="M15 6l-6 6 6 6"/>',
   chevRight: '<path d="M9 6l6 6-6 6"/>',
   login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>',
-  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5a3.5 3.5 0 0 1 0 6.5M17.5 14.5a6.5 6.5 0 0 1 4 5.5"/>'
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5a3.5 3.5 0 0 1 0 6.5M17.5 14.5a6.5 6.5 0 0 1 4 5.5"/>',
+  clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h4"/>'
 };
 function icon(name) {
   if (!ICONS[name]) return '';
@@ -131,6 +132,18 @@ function fmtDate(iso) {
   var p = iso.split('-');
   return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso;
 }
+/* Data + hora de um ISO completo (ex.: 06/12/2026 15:04). */
+function fmtDateTime(iso) {
+  if (!iso) return '—';
+  try {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }) + ' ' +
+      d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  } catch (e) { return iso; }
+}
+/* Número curto do pedido para o recibo (últimos 6 caracteres do id). */
+function orderNum(o) { return String(o.id || '').slice(-6).toUpperCase() || '—'; }
 function uid(prefix) { return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function clampNum(v, min, max, def) {
   var n = Number(v);
@@ -263,6 +276,7 @@ function seedDB() {
     artisans: artisans,
     pieces: pieces,
     sales: sales,
+    orders: [],
     cycles: [],
     pops: pops,
     popDone: {},
@@ -277,10 +291,10 @@ function seedDB() {
 
 /* ---------------- IndexedDB (banco principal: espacoAracatiDB) ----------------
    Object stores: pieces, artisans, sales, saleItems, users, cycles,
-   popsChecklists, settings. O localStorage fica só como fallback/migração
+   popsChecklists, settings, orders. O localStorage fica só como fallback/migração
    dos dados da v1 inicial (chave ea_db_v1). */
 var IDB_NAME = 'espacoAracatiDB';
-var IDB_VERSION = 1;
+var IDB_VERSION = 2;
 var MIGRATED_KEY = 'ea_migrated_v1';
 var idbDb = null;
 var idbAvailable = false;
@@ -317,6 +331,13 @@ function idbOpen() {
       if (!d.objectStoreNames.contains('cycles')) d.createObjectStore('cycles', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('popsChecklists')) d.createObjectStore('popsChecklists', { keyPath: 'date' });
       if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings', { keyPath: 'key' });
+      /* v2: pedidos feitos na landing (vitrine pública). O store só é criado
+         se ainda não existir — nada do que já estava guardado é apagado. */
+      if (!d.objectStoreNames.contains('orders')) {
+        os = d.createObjectStore('orders', { keyPath: 'id' });
+        os.createIndex('status', 'status', { unique: false });
+        os.createIndex('createdAt', 'createdAt', { unique: false });
+      }
     };
     req.onsuccess = function () { resolve(req.result); };
     req.onerror = function () { reject(req.error || new Error('Falha ao abrir IndexedDB')); };
@@ -348,11 +369,23 @@ function idbClear(store) {
   });
 }
 function idbClearAll() {
-  var stores = ['pieces', 'artisans', 'sales', 'saleItems', 'users', 'cycles', 'popsChecklists', 'settings'];
+  var stores = ['pieces', 'artisans', 'sales', 'saleItems', 'users', 'cycles', 'popsChecklists', 'settings', 'orders'];
   return Promise.all(stores.map(idbClear));
 }
 function idbReplace(store, records) {
   return idbClear(store).then(function () { return idbPutAll(store, records); });
+}
+/* Grava ou atualiza UM registro só (sem apagar os outros do store).
+   Usado para pedidos: a landing pode gravar um pedido enquanto o admin
+   está aberto, e um saveDB() completo não pode apagar esse pedido novo. */
+function idbPutOne(store, record) {
+  return new Promise(function (resolve, reject) {
+    if (!idbAvailable || !idbDb) { reject(new Error('IndexedDB indisponível')); return; }
+    var tx = idbDb.transaction(store, 'readwrite');
+    tx.objectStore(store).put(record);
+    tx.oncomplete = function () { resolve(); };
+    tx.onerror = function () { reject(tx.error || new Error('put falhou: ' + store)); };
+  });
 }
 
 var db = null;
@@ -373,7 +406,7 @@ function writeLegacyLocal() {
 }
 
 /* Remonta o estado em memória a partir dos stores (vendas + itens reunidos). */
-function assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, settings) {
+function assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, settings, orders) {
   var bySale = {};
   items.forEach(function (it) {
     (bySale[it.saleId] = bySale[it.saleId] || []).push({ sku: it.sku, name: it.name, artisanId: it.artisanId, price: it.price, qty: it.qty });
@@ -390,6 +423,7 @@ function assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, se
     sales: sales.map(function (s) {
       return { id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, items: bySale[s.id] || [], total: s.total };
     }),
+    orders: orders || [],
     cycles: cycles,
     pops: seed.pops,
     popDone: popDone,
@@ -408,13 +442,13 @@ function loadDB() {
     return Promise.all([
       idbGetAll('pieces'), idbGetAll('artisans'), idbGetAll('sales'),
       idbGetAll('saleItems'), idbGetAll('users'), idbGetAll('cycles'),
-      idbGetAll('popsChecklists'), idbGetAll('settings')
+      idbGetAll('popsChecklists'), idbGetAll('settings'), idbGetAll('orders')
     ]);
   }).then(function (res) {
     var pieces = res[0], artisans = res[1], sales = res[2], items = res[3];
-    var users = res[4], cycles = res[5], pops = res[6], settings = res[7];
+    var users = res[4], cycles = res[5], pops = res[6], settings = res[7], orders = res[8];
     if (pieces.length || artisans.length || sales.length || users.length) {
-      db = assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, settings);
+      db = assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, settings, orders);
       return;
     }
     var legacy = readLegacyLocal();
@@ -459,7 +493,8 @@ function writeAllToIDB() {
     idbReplace('users', db.users),
     idbReplace('cycles', db.cycles),
     idbReplace('popsChecklists', popRows),
-    idbReplace('settings', [{ key: 'main', value: db.settings }])
+    idbReplace('settings', [{ key: 'main', value: db.settings }]),
+    idbReplace('orders', db.orders || [])
   ]);
 }
 function saveDB() {
@@ -584,7 +619,8 @@ var NAV = [
   { group: 'Balcão', items: [
     { hash: '#/verificar', label: 'Verificar código da peça', icon: 'scan' },
     { hash: '#/repasses-do-dia', label: 'Vendas e Repasses do Dia', icon: 'calendar' },
-    { hash: '#/sales', label: 'Vender', icon: 'bag' }
+    { hash: '#/sales', label: 'Vender', icon: 'bag' },
+    { hash: '#/pedidos', label: 'Pedidos', icon: 'clipboard', badge: 'orders' }
   ]},
   { group: 'Estoque', items: [
     { hash: '#/inventory', label: 'Catálogo e Estoque', icon: 'box' },
@@ -607,6 +643,7 @@ var ROUTES = {
   '/verificar': renderVerificar,
   '/repasses-do-dia': renderRepassesDia,
   '/sales': renderSales,
+  '/pedidos': renderOrders,
   '/inventory': renderInventory,
   '/artesaos': renderArtisans,
   '/labels': renderLabels,
@@ -630,6 +667,7 @@ var HELP = {
   '/verificar': 'Passo 1: digite o código que está na etiqueta da peça (exemplo: EA-PAL-100) ou toque em “Ler com a câmera” e aponte para o quadradinho da etiqueta. Passo 2: toque em “Verificar peça”.',
   '/repasses-do-dia': 'Aqui você confere tudo que foi vendido no dia e quanto cada artesã vai receber.',
   '/sales': 'Passo 1: escolha as peças. Passo 2: confira o carrinho. Passo 3: escolha como o cliente vai pagar e toque em “Finalizar venda”.',
+  '/pedidos': 'Aqui chegam os pedidos feitos na vitrine (landing). Toque em “Marcar entregue” quando o cliente retirar a peça, e em “Recibo” para imprimir o comprovante. O estoque não baixa sozinho: dê a baixa no Ponto de Venda quando entregar.',
   '/inventory': 'Aqui ficam todas as peças. Toque em “+ Cadastrar peça” para colocar uma peça nova, ou em “Editar” para mudar preço e quantidade.',
   '/artesaos': 'Aqui ficam as pessoas que fazem as peças. Toque em “Cadastrar artesã(o)” para incluir alguém novo. Para apagar uma pessoa, primeiro ela não pode ter nenhuma peça cadastrada.',
   '/labels': 'Aqui ficam as etiquetas com o código de cada peça. O quadradinho da etiqueta é um QR de verdade: qualquer leitor de QR lê o código. Toque em “Imprimir” para imprimir em etiqueta térmica e depois em “Já imprimi” ou “Já colei”.',
@@ -666,10 +704,13 @@ function enhanceTables(root) {
 
 function renderNav() {
   var nav = $('#main-nav');
+  var pendingOrders = (db && db.orders ? db.orders : []).filter(function (o) { return o.status === 'pendente'; }).length;
   nav.innerHTML = NAV.map(function (g) {
     return '<div class="nav-group">' + esc(g.group) + '</div>' + g.items.map(function (it) {
       var active = ('#' + currentRoute()) === it.hash ? ' active' : '';
-      return '<a class="nav-link' + active + '" href="' + it.hash + '"' + (active ? ' aria-current="page"' : '') + '>' + icon(it.icon) + esc(it.label) + '</a>';
+      var badge = '';
+      if (it.badge === 'orders' && pendingOrders > 0) badge = ' <span class="nav-badge" aria-label="' + pendingOrders + ' pedidos pendentes">' + pendingOrders + '</span>';
+      return '<a class="nav-link' + active + '" href="' + it.hash + '"' + (active ? ' aria-current="page"' : '') + '>' + icon(it.icon) + esc(it.label) + badge + '</a>';
     }).join('');
   }).join('');
   document.querySelectorAll('#bottom-nav .bottom-link[data-route]').forEach(function (a) {
@@ -1129,6 +1170,156 @@ function renderSales(view) {
   $('#tab-cart').addEventListener('click', function () { $('#pdv-list').hidden = true; $('#pdv-cart').hidden = false; $('#tab-cart').classList.add('active'); $('#tab-ready').classList.remove('active'); drawCart(); updatePdvSteps(); });
   ['pdv-search', 'pdv-cat', 'pdv-art'].forEach(function (id) { $('#' + id).addEventListener('input', drawList); });
   drawList(); drawCart();
+}
+
+/* ---------------- 4b. Pedidos da vitrine ----------------
+   Pedidos feitos pelos clientes na landing (landing.html) caem no store
+   `orders` do mesmo IndexedDB. A landing grava direto no store; o admin
+   lê aqui. O estoque NÃO baixa sozinho com o pedido: a baixa é manual,
+   no Ponto de Venda, quando a peça é entregue. */
+function refreshOrders() {
+  if (!idbAvailable || !idbDb) return Promise.resolve(db.orders || []);
+  return idbGetAll('orders').then(function (rows) {
+    db.orders = rows || [];
+    return db.orders;
+  }).catch(function () { return db.orders || []; });
+}
+/* Filtro da tela de Pedidos, guardado fora da função para sobreviver ao
+   redesenho da tela (ao marcar um pedido como entregue, o filtro muda
+   para "todos" para a pessoa ver o pedido com o status novo). */
+var ordersFilterState = 'pendente', ordersQueryState = '';
+function renderOrders(view) {
+  view.innerHTML =
+    '<h1>Pedidos</h1><p class="muted">Pedidos feitos pelos clientes na vitrine (landing). Marque como entregue quando o cliente retirar a peça.</p>' +
+    '<div class="card"><div class="toolbar">' +
+      '<div class="field"><label for="ord-status">Status</label><select id="ord-status"><option value="todos"' + (ordersFilterState === 'todos' ? ' selected' : '') + '>Todos</option><option value="pendente"' + (ordersFilterState === 'pendente' ? ' selected' : '') + '>Pendentes</option><option value="entregue"' + (ordersFilterState === 'entregue' ? ' selected' : '') + '>Entregues</option></select></div>' +
+      '<div class="field"><label for="ord-search">Buscar</label><input id="ord-search" type="search" placeholder="Cliente ou peça" autocomplete="off" value="' + esc(ordersQueryState) + '"></div>' +
+    '</div><div id="ord-body"><p class="empty">Carregando pedidos…</p></div></div>';
+  var filterStatus = ordersFilterState, query = ordersQueryState;
+  function draw() {
+    var list = (db.orders || []).slice().sort(function (a, b) {
+      if ((a.status === 'pendente') !== (b.status === 'pendente')) return a.status === 'pendente' ? -1 : 1;
+      return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+    }).filter(function (o) {
+      if (filterStatus !== 'todos' && o.status !== filterStatus) return false;
+      if (!query) return true;
+      var q = query.toLowerCase();
+      return ((o.customerName || '') + ' ' + (o.pieceName || '') + ' ' + (o.sku || '')).toLowerCase().indexOf(q) !== -1;
+    });
+    var pend = (db.orders || []).filter(function (o) { return o.status === 'pendente'; });
+    var pendTotal = pend.reduce(function (t, o) { return t + (o.total || 0); }, 0);
+    var done = (db.orders || []).filter(function (o) { return o.status === 'entregue'; });
+    $('#ord-body').innerHTML =
+      '<div class="kpi-grid">' + kpi('Pendentes', String(pend.length), brl(pendTotal) + ' a receber na retirada') + kpi('Entregues', String(done.length), '') + kpi('Todos os pedidos', String((db.orders || []).length), '') + '</div>' +
+      (list.length ? '<table><thead><tr><th>Pedido</th><th>Cliente</th><th>Peça</th><th>Artesã(o)</th><th>Qtd.</th><th>Total</th><th>Status</th><th>Ações</th></tr></thead><tbody>' + list.map(function (o) {
+        var badge = o.status === 'entregue' ? '<span class="badge badge-green">Entregue</span>' : '<span class="badge badge-orange">Pendente</span>';
+        var actions = '<button class="btn btn-sm" data-receipt="' + esc(o.id) + '">Recibo</button> ';
+        if (o.status === 'pendente') actions += '<button class="btn btn-sm btn-primary" data-deliver="' + esc(o.id) + '">Marcar entregue</button>';
+        else actions += '<button class="btn btn-sm" data-reopen="' + esc(o.id) + '">Voltar para pendente</button>';
+        return '<tr><td><strong>#' + esc(orderNum(o)) + '</strong><br><span class="muted">' + esc(fmtDateTime(o.createdAt)) + '</span>' +
+          (o.deliveredAt ? '<br><span class="muted">Entregue: ' + esc(fmtDateTime(o.deliveredAt)) + '</span>' : '') + '</td>' +
+          '<td>' + esc(o.customerName || '—') + (o.phone ? '<br><span class="muted">' + esc(o.phone) + '</span>' : '') + '</td>' +
+          '<td>' + esc(o.pieceName || '—') + '<br><span class="muted">' + esc(o.sku || '') + '</span></td>' +
+          '<td>' + esc(o.artisanName || artisanName(o.artisanId)) + '</td>' +
+          '<td>' + (o.qty || 0) + '</td><td><strong>' + brl(o.total || 0) + '</strong></td>' +
+          '<td>' + badge + '</td><td>' + actions + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="empty">Nenhum pedido ' + (filterStatus === 'todos' ? '' : filterStatus + ' ') + 'por aqui.</p>');
+    view.querySelectorAll('[data-deliver]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var o = (db.orders || []).find(function (x) { return x.id === b.dataset.deliver; });
+        if (!o) return;
+        confirmModal('Marcar como entregue?', 'Pedido #' + orderNum(o) + ' — ' + o.customerName + ', ' + o.pieceName + ' (' + o.qty + ' un., ' + brl(o.total) + '). Confirme só depois que o cliente retirar a peça.', function () {
+          o.status = 'entregue';
+          o.deliveredAt = new Date().toISOString();
+          /* Grava primeiro e só depois redesenha: assim o refreshOrders()
+             lê o estado novo do banco (e o saveDB() geral não é chamado
+             aqui — ele reescreveria todos os stores e poderia reverter
+             este pedido com dados desatualizados da memória). */
+          idbPutOne('orders', o).then(function () {
+            ordersFilterState = 'todos';
+            render(); renderNav();
+            toast('Pedido #' + orderNum(o) + ' marcado como entregue.');
+          }).catch(function () {
+            toast('Não consegui salvar. Tente de novo.');
+          });
+        });
+      });
+    });
+    view.querySelectorAll('[data-reopen]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var o = (db.orders || []).find(function (x) { return x.id === b.dataset.reopen; });
+        if (!o) return;
+        confirmModal('Voltar para pendente?', 'Pedido #' + orderNum(o) + ' — ' + o.customerName + ', ' + o.pieceName + '. Ele volta para a lista de pendentes.', function () {
+          o.status = 'pendente';
+          o.deliveredAt = null;
+          idbPutOne('orders', o).then(function () {
+            ordersFilterState = 'todos';
+            render(); renderNav();
+            toast('Pedido #' + orderNum(o) + ' voltou para pendente.');
+          }).catch(function () {
+            toast('Não consegui salvar. Tente de novo.');
+          });
+        });
+      });
+    });
+    view.querySelectorAll('[data-receipt]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var o = (db.orders || []).find(function (x) { return x.id === b.dataset.receipt; });
+        if (o) printReceipt(o);
+      });
+    });
+  }
+  $('#ord-status').addEventListener('change', function (e) { filterStatus = e.target.value; ordersFilterState = filterStatus; draw(); });
+  $('#ord-search').addEventListener('input', function (e) { query = e.target.value.trim(); ordersQueryState = query; draw(); });
+  refreshOrders().then(function () { renderNav(); draw(); });
+}
+
+/* ---------------- recibo do pedido (térmica 72 mm) ----------------
+   Monta o recibo na folha de impressão (#print-sheet) e imprime.
+   Mesmo padrão das etiquetas: só a folha aparece na impressão. */
+function printReceiptHTML(o) {
+  var s = db.settings || {};
+  function row(k, v) { return '<p class="print-r"><span>' + esc(k) + '</span><span><strong>' + esc(v) + '</strong></span></p>'; }
+  return '<div class="print-receipt">' +
+    '<p class="print-shop">ESPAÇO ARACATI</p>' +
+    '<p class="print-sub">Centro de Artesanato · Aracati/CE</p>' +
+    '<p class="print-sub">' + esc(s.address || '') + '</p>' +
+    '<p class="print-sep">— — — — — — — — — —</p>' +
+    '<p class="print-title">RECIBO Nº ' + esc(orderNum(o)) + '</p>' +
+    '<p class="print-meta">Pedido: ' + esc(fmtDateTime(o.createdAt)) + '</p>' +
+    (o.deliveredAt ? '<p class="print-meta">Entregue: ' + esc(fmtDateTime(o.deliveredAt)) + '</p>' : '') +
+    '<p class="print-sep">— — — — — — — — — —</p>' +
+    row('Cliente', o.customerName || '—') +
+    (o.phone ? row('Telefone', o.phone) : '') +
+    row('Peça', (o.pieceName || '—') + ' (' + (o.sku || '') + ')') +
+    row('Artesã(o)', o.artisanName || artisanName(o.artisanId)) +
+    row('Quantidade', String(o.qty || 0) + ' un.') +
+    row('Preço unitário', brl(o.unitPrice || 0)) +
+    '<p class="print-sep">— — — — — — — — — —</p>' +
+    '<p class="print-total">TOTAL ' + esc(brl(o.total || 0)) + '</p>' +
+    '<p class="print-sep">— — — — — — — — — —</p>' +
+    '<p class="print-meta">Pagamento na retirada na loja.</p>' +
+    '<p class="print-meta">Repasse 100% para a artesã.</p>' +
+    '<p class="print-meta">Status: ' + (o.status === 'entregue' ? 'Entregue' : 'Pendente') + '</p>' +
+    '<p class="print-sep">— — — — — — — — — —</p>' +
+    '<p class="print-thanks">Obrigado pela preferência!</p>' +
+    '<p class="print-sub">Espaço Aracati · feito à mão no Ceará</p>' +
+    '</div>';
+}
+function printReceipt(order) {
+  if (!order) { toast('Pedido não encontrado para o recibo.'); return; }
+  var sheet = document.getElementById('print-sheet');
+  sheet.innerHTML = printReceiptHTML(order);
+  document.body.classList.add('printing-receipt');
+  function cleanup() {
+    document.body.classList.remove('printing-receipt');
+    sheet.innerHTML = '';
+    window.removeEventListener('afterprint', cleanup);
+  }
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+  /* Reserva: se o navegador não disparar afterprint, limpa depois. */
+  setTimeout(function () { if (!document.body.classList.contains('printing-receipt')) return; cleanup(); }, 30000);
 }
 
 /* ---------------- 5. Catálogo e Estoque ---------------- */

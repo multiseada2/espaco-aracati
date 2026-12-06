@@ -211,6 +211,8 @@ th { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-sp
 .badge-orange { background: var(--badge-orange-bg); color: var(--badge-orange-fg); }
 .badge-green { background: var(--badge-green-bg); color: var(--badge-green-fg); }
 .badge-red { background: var(--badge-red-bg); color: var(--badge-red-fg); }
+/* Contador de pedidos pendentes no menu (Pedidos) */
+.nav-badge { display: inline-block; min-width: 1.4rem; padding: .05rem .4rem; margin-left: .35rem; border-radius: 999px; background: var(--orange); color: #fff; font-size: .75rem; font-weight: 700; text-align: center; vertical-align: middle; }
 .toolbar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; margin: .8rem 0; }
 .toolbar .field { flex: 1 1 160px; min-width: 0; }
 .toolbar .field label { margin-top: 0; }
@@ -289,12 +291,17 @@ th { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-sp
 /* Folha de impressão térmica: escondida na tela */
 #print-sheet { display: none; }
 .print-label { width: 72mm; }
+/* Recibo do pedido (térmica 72 mm): texto simples, preto no branco */
+.print-receipt { width: 72mm; }
+.print-receipt p { margin: 0; }
 @media print {
   /* Impressão térmica: só a folha de etiquetas, em preto e branco,
      papel estreito (72 mm), sem cor de fundo e sem o resto do app. */
   .sidebar, .topbar, .footer, .toolbar, .modal-actions, #toast-root, .consent-banner, .no-print, .bottom-nav, #update-banner, .skip-link { display: none !important; }
   body.printing-labels .app, body.printing-labels .view { display: none !important; }
   body.printing-labels #print-sheet { display: block !important; position: static; }
+  body.printing-receipt .app, body.printing-receipt .view { display: none !important; }
+  body.printing-receipt #print-sheet { display: block !important; position: static; }
   body { background: #fff !important; color: #000 !important; }
   #print-sheet { display: block; }
   .print-label { width: 72mm; margin: 0 auto 4mm; padding: 2mm 0; text-align: center; color: #000; background: #fff; page-break-inside: avoid; }
@@ -303,6 +310,15 @@ th { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-sp
   .print-name { font-size: 13pt; font-weight: 700; margin: 2mm 0 1mm; }
   .print-sku { font-size: 15pt; font-weight: 700; letter-spacing: .05em; margin: 0 0 1mm; }
   .print-meta { font-size: 10pt; margin: 0; }
+  /* Recibo: linhas simples, total em destaque, sem cor. */
+  .print-receipt { width: 72mm; margin: 0 auto; padding: 2mm 0; color: #000; background: #fff; font-size: 10pt; line-height: 1.45; }
+  .print-receipt .print-shop { font-size: 13pt; font-weight: 700; text-align: center; letter-spacing: .04em; }
+  .print-receipt .print-sub { font-size: 9pt; text-align: center; }
+  .print-receipt .print-title { font-size: 12pt; font-weight: 700; text-align: center; margin: 2mm 0 1mm; }
+  .print-receipt .print-sep { text-align: center; color: #000; margin: 1.5mm 0; letter-spacing: .1em; }
+  .print-receipt .print-r { display: flex; justify-content: space-between; gap: 4mm; }
+  .print-receipt .print-total { font-size: 13pt; font-weight: 700; text-align: right; margin: 1mm 0; }
+  .print-receipt .print-thanks { text-align: center; font-weight: 700; margin-top: 2mm; }
   /* Impressão comum (fora das etiquetas): sem navegação, sem cor. */
   body:not(.printing-labels) .sidebar, body:not(.printing-labels) .topbar { display: none !important; }
   body:not(.printing-labels) .app { display: block; }

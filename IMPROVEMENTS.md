@@ -235,3 +235,65 @@ exagero de movimento. O que refinei ou removi por parecer genérico:
   impressão térmica (folha só com etiquetas, sem cor), lembrete de
   backup (aparece com +7 dias, some ao fazer a cópia), aviso de nova
   versão e selo offline, overflow em 320/360/390/768 (claro e escuro).
+
+## Pedidos da vitrine — v3.2 (2026-12-06)
+
+### Por quê
+A landing mostrava as peças, mas o cliente não conseguia pedir por ela:
+o pedido só existia se alguém anotasse à mão. Agora o pedido feito na
+vitrine chega direto no admin, com nome do cliente e quantidade.
+
+### O que faz
+- **Landing:** o botão "Quero esta peça" abre um formulário (nome
+  obrigatório, telefone opcional, quantidade até o estoque). Ao enviar,
+  grava o pedido no mesmo IndexedDB do admin e mostra a confirmação com
+  o número do pedido. É uma reserva para retirar e pagar na loja — não
+  há pagamento na landing.
+- **Admin, secção Pedidos (#/pedidos):** lista com data/hora, cliente,
+  peça (+SKU), artesã, quantidade, total e status; pendentes primeiro,
+  filtro por status e busca por cliente ou peça; selo com o número de
+  pendentes no menu.
+- **Marcar entregue:** pede confirmação e registra a data/hora da
+  entrega (dá para voltar para pendente).
+- **Recibo automático:** botão "Recibo" em cada pedido abre o comprovante
+  em formato térmico (72 mm) — loja, endereço, número do pedido, datas,
+  cliente, peça, artesã, valores, "Pagamento na retirada na loja" e
+  "Repasse 100% para a artesã" — pronto para imprimir.
+- **Banco:** novo store `orders` no IndexedDB; versão do banco subiu de
+  1 para 2. A migração só cria o store se ele ainda não existir — peças,
+  artesãs, vendas e o resto continuam intactos.
+- **Próximo passo (não feito):** a baixa de estoque continua manual no
+  Ponto de Venda quando a peça é entregue; o pedido não baixa o estoque
+  sozinho.
+
+## Rolagem suave + liquid glass na landing — v3.3 (2026-12-06)
+
+- **Fileira com física de iPhone:** o dedo move 1:1 sem atraso; ao
+  soltar, o deslize continua com decaimento exponencial de cauda longa
+  (constante de tempo 0,9 s, era 0,38 s) e para devagar. A velocidade do
+  arremesso é a média das amostras dos últimos 120 ms do dedo (antes
+  era um único passo), então não há tranco ao soltar nem parada seca.
+- **Abrir/fechar suaves:** a linha do tempo do produto e a entrada usam
+  a curva de mola estilo iOS `cubic-bezier(.22,1,.36,1)` (em JS,
+  `iosOut(x) = 1-(1-x)^4`) no lugar do ease-out cúbico; os tempos do
+  prompt Halden (1 s de entrada, 2,6 s de abertura) foram mantidos.
+- **Liquid glass:** menu sanduíche, painel de navegação, card do
+  produto, pílula Fechar e resumo usam `backdrop-filter: blur(20px)
+  saturate(1.8) brightness(1.1)`, fundo em degradê translúcido claro,
+  borda de 1 px em degradê (clara em cima, escura embaixo), cantos
+  generosos e brilho especular interno. O botão hambúrguer virou vidro
+  fosco arredondado e vira X com morph suave (0,5 s, mesma curva). A
+  folha do menu abre com mola (escala 0,96 + fade + deslocamento de
+  8 px em 0,45 s), nunca de repente.
+- **Cache do PWA:** `espaco-aracati-v6` → `v7` (a landing mudou).
+
+- **Correção encontrada no teste:** o loop principal só rodava durante
+  abrir/fechar, então o arremesso da fileira nunca animava (a
+  velocidade era calculada, mas nada a aplicava). Agora `onPointerUp`,
+  `onWheel` e as setas do teclado religam o loop — o deslize de
+  verdade acontece.
+- **Legibilidade do card:** o card fica por cima da foto da peça
+  (clara, no celular), então o preenchimento dele é escuro
+  (`rgba(46,32,22,.58)` → `rgba(22,16,12,.48)`) para o texto creme
+  continuar legível; blur, borda em degradê e brilho seguem de vidro.
+  Menu, botão, Fechar e resumo mantêm o degradê claro do briefing.

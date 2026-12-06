@@ -15,6 +15,11 @@
   --u: min(100vw/1440, 100vh/900);
   --ui: clamp(.72px, 100vw/1440, 1.1px);
   --cream:#f3e6da; --ink:#0b0a09; --orange:#c2571b; --amber:#e0a149;
+  /* curva de mola suave estilo iOS (cubic-bezier(.22,1,.36,1)): começa
+     rápido e pousa com uma cauda longa e macia, sem parada seca */
+  --ease-ios:cubic-bezier(.22,1,.36,1);
+  /* vidro líquido (liquid glass): desfoque forte + saturação e brilho */
+  --glass-blur:blur(20px) saturate(1.8) brightness(1.1);
 }
 *{box-sizing:border-box}
 html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--cream)}
@@ -67,14 +72,21 @@ a{color:inherit;text-decoration:none}
 #brand .sq{transform-origin:50% 50%}
 #summary{position:absolute;top:calc(17 * var(--ui));left:calc(13 * var(--ui));z-index:5;
   display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
-  background:rgba(30,22,17,.62);border:1px solid rgba(243,230,218,.09);
-  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  background:linear-gradient(180deg, rgba(255,248,238,.20), rgba(255,248,238,.07)) padding-box,
+    linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.12) 45%, rgba(0,0,0,.10)) border-box;
+  border:1px solid transparent;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:0 8px 24px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.08);
   font-size:12.5px;font-weight:500;color:rgba(243,230,218,.85);opacity:0}
 #summary .dot{width:8px;height:8px;border-radius:50%;background:#7fc97f;flex:none}
 #summary .dot.demo{background:var(--amber)}
 #nav{position:absolute;top:calc(17 * var(--ui));right:calc(13 * var(--ui));width:calc(164 * var(--ui));
-  border-radius:calc(18 * var(--ui));padding:calc(8 * var(--ui)) calc(8 * var(--ui)) calc(20 * var(--ui));
-  background:rgba(30,22,17,.62);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);
+  border-radius:calc(20 * var(--ui));padding:calc(8 * var(--ui)) calc(8 * var(--ui)) calc(20 * var(--ui));
+  background:linear-gradient(180deg, rgba(255,248,238,.20), rgba(255,248,238,.07)) padding-box,
+    linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.12) 45%, rgba(0,0,0,.10)) border-box;
+  border:1px solid transparent;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:0 18px 44px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.08);
   z-index:5;opacity:0}
 #nav .search{display:flex;align-items:center;height:calc(30 * var(--ui));padding:0 calc(10 * var(--ui));
   border-radius:calc(12 * var(--ui));background:rgba(243,230,218,.05)}
@@ -85,7 +97,7 @@ a{color:inherit;text-decoration:none}
 #nav ul{list-style:none;margin:calc(22 * var(--ui)) 0 0;padding:0 calc(10 * var(--ui))}
 #nav ul li{margin:0}
 #nav ul a{display:block;font-family:Gloock,serif;font-size:calc(31 * var(--ui));line-height:calc(30.5 * var(--ui));
-  color:var(--cream);transition:opacity .25s}
+  color:var(--cream);transition:opacity .35s var(--ease-ios)}
 #nav ul a:hover{opacity:.6}
 #nav ul a.on{color:var(--amber)}
 .nav-admin{display:none}
@@ -100,9 +112,15 @@ a{color:inherit;text-decoration:none}
 #pdp .title .sub{display:block;font-family:Inter,sans-serif;font-size:calc(15 * var(--u));font-weight:500;
   letter-spacing:.14em;text-transform:uppercase;color:rgba(243,230,218,.6);margin-bottom:calc(10 * var(--u))}
 #card{position:absolute;right:calc(15 * var(--ui));top:50%;transform:translateY(-50%);width:calc(271 * var(--ui));
-  padding:calc(26 * var(--ui)) calc(25 * var(--ui)) calc(25 * var(--ui));border-radius:calc(16 * var(--ui));
-  background:rgba(22,16,12,.55);border:1px solid rgba(243,230,218,.09);
-  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  padding:calc(26 * var(--ui)) calc(25 * var(--ui)) calc(25 * var(--ui));border-radius:calc(20 * var(--ui));
+  /* o card fica por cima da foto da peça (clara, no celular): o
+     preenchimento é escuro para o texto creme continuar legível; o
+     blur, a borda em degradê e o brilho especular seguem de vidro */
+  background:linear-gradient(180deg, rgba(46,32,22,.58), rgba(22,16,12,.48)) padding-box,
+    linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.12) 45%, rgba(0,0,0,.10)) border-box;
+  border:1px solid transparent;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:0 18px 44px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.08);
   opacity:0;pointer-events:none}
 #card .copy{font-size:calc(13.4 * var(--ui));line-height:1.63;color:rgba(243,230,218,.72);margin:0 0 calc(6 * var(--ui))}
 #card .rows{margin-top:calc(14 * var(--ui))}
@@ -115,15 +133,45 @@ a{color:inherit;text-decoration:none}
 #card .price small{font-family:Inter,sans-serif;font-size:calc(12 * var(--ui));color:rgba(243,230,218,.55);display:block;margin-top:4px}
 #want{display:block;width:100%;height:calc(37 * var(--ui));margin-top:calc(22 * var(--ui));border-radius:999px;
   background:#fbf3ea;color:#1a120d;font-size:calc(13.4 * var(--ui));font-weight:500;
-  transition:transform .25s}
+  transition:transform .45s var(--ease-ios)}
 #want:hover{transform:scale(1.04)}
 #want:disabled{background:rgba(243,230,218,.25);color:rgba(243,230,218,.6);cursor:default;transform:none}
 #avail{display:none;margin-top:calc(14 * var(--ui));font-size:calc(12.5 * var(--ui));line-height:1.55;color:#e8c98f}
 #avail.show{display:block}
 #avail b{color:var(--cream)}
+/* ---------- formulário do pedido (dentro do card) ---------- */
+#order-form{grid-column:1 / -1;margin-top:calc(16 * var(--ui));padding-top:calc(14 * var(--ui));
+  border-top:1px solid rgba(243,230,218,.12)}
+#order-form .of-title{font-family:Gloock,serif;font-size:calc(20 * var(--ui));margin:0 0 calc(10 * var(--ui));color:var(--cream)}
+#order-form label{display:block;font-size:calc(12 * var(--ui));font-weight:500;color:rgba(243,230,218,.65);margin:calc(10 * var(--ui)) 0 4px}
+#order-form input[type=text],#order-form input[type=tel]{width:100%;height:44px;padding:0 12px;border-radius:10px;
+  border:1px solid rgba(243,230,218,.2);background:rgba(243,230,218,.07);color:var(--cream);
+  font-family:Inter,sans-serif;font-size:15px;outline:0}
+#order-form input:focus{border-color:var(--amber)}
+#order-form .of-qty-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#order-form .of-qty-row label{margin:0}
+#order-form .of-qty{display:flex;align-items:center;gap:2px}
+#order-form .of-qty button{width:44px;height:44px;border-radius:10px;border:1px solid rgba(243,230,218,.2);
+  background:rgba(243,230,218,.07);font-size:20px;line-height:1;color:var(--cream)}
+#order-form .of-qty input{width:64px;height:44px;text-align:center;border-radius:10px;
+  border:1px solid rgba(243,230,218,.2);background:rgba(243,230,218,.07);color:var(--cream);
+  font-family:Inter,sans-serif;font-size:16px;outline:0;-moz-appearance:textfield}
+#order-form .of-qty input::-webkit-outer-spin-button,#order-form .of-qty input::-webkit-inner-spin-button{-webkit-appearance:none}
+#order-form .of-total{font-family:Gloock,serif;font-size:calc(28 * var(--ui));margin:calc(12 * var(--ui)) 0 0}
+#order-form .of-total small{font-family:Inter,sans-serif;font-size:calc(11 * var(--ui));color:rgba(243,230,218,.55);display:block;margin-top:2px}
+#order-form .of-note{font-size:calc(12 * var(--ui));line-height:1.5;color:rgba(243,230,218,.6);margin:calc(8 * var(--ui)) 0 0}
+#order-form .of-actions{display:flex;gap:10px;margin-top:calc(14 * var(--ui))}
+#order-form .of-send{flex:1;height:44px;border-radius:999px;background:#fbf3ea;color:#1a120d;font-size:14px;font-weight:500}
+#order-form .of-cancel{height:44px;padding:0 16px;border-radius:999px;border:1px solid rgba(243,230,218,.25);font-size:14px;font-weight:500;color:var(--cream)}
+#order-form .of-error{display:none;margin:calc(10 * var(--ui)) 0 0;font-size:calc(12.5 * var(--ui));line-height:1.5;color:#f0b09b}
+#order-form .of-error.show{display:block}
 #close{position:absolute;top:calc(18 * var(--ui));right:calc(15 * var(--ui));height:calc(38 * var(--ui));
-  padding:0 calc(14 * var(--ui));border-radius:999px;background:rgba(22,16,12,.62);
-  border:1px solid rgba(243,230,218,.1);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  padding:0 calc(14 * var(--ui));border-radius:999px;
+  background:linear-gradient(180deg, rgba(255,248,238,.20), rgba(255,248,238,.07)) padding-box,
+    linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.12) 45%, rgba(0,0,0,.10)) border-box;
+  border:1px solid transparent;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:0 8px 24px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.08);
   font-size:calc(13.4 * var(--ui));font-weight:500;opacity:0;pointer-events:none;z-index:8}
 #stage.open #card,#stage.open #close{pointer-events:auto}
 #stage.opening #card,#stage.opening #close{pointer-events:auto}
@@ -138,17 +186,26 @@ a{color:inherit;text-decoration:none}
   /* resumo vivo discreto, no canto inferior direito, sem competir com o título */
   #summary{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:auto;right:12px;
     transform:none;padding:6px 10px;font-size:11px;white-space:nowrap}
-  /* navegação vira botão de menu compacto; o painel só abre como folha */
-  #nav{display:none;top:66px;right:12px;width:min(248px,calc(100vw - 24px));
-    max-height:calc(100dvh - 90px);overflow-y:auto;border-radius:14px;padding:8px 8px 14px;touch-action:pan-y}
-  #stage.menu-open #nav{display:block}
-  #menu-btn{display:flex;position:absolute;top:14px;right:12px;width:44px;height:44px;border-radius:12px;
-    background:rgba(30,22,17,.62);border:1px solid rgba(243,230,218,.1);
-    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);z-index:7;
-    align-items:center;justify-content:center;flex-direction:column;gap:5px}
-  #menu-btn span{display:block;width:18px;height:2px;background:var(--cream);border-radius:2px;transition:transform .25s,opacity .25s}
+  /* navegação vira botão de menu compacto; o painel só abre como folha,
+     com mola suave (escala ~0,96 + fade + leve deslocamento), nunca seco */
+  #nav{top:66px;right:12px;width:min(248px,calc(100vw - 24px));
+    max-height:calc(100dvh - 90px);overflow-y:auto;border-radius:20px;padding:8px 8px 14px;touch-action:pan-y;
+    opacity:0;transform:translateY(-8px) scale(.96);transform-origin:top right;pointer-events:none;visibility:hidden;
+    transition:opacity .45s var(--ease-ios), transform .45s var(--ease-ios), visibility 0s linear .45s}
+  #stage.menu-open #nav{opacity:1;transform:translateY(0) scale(1);pointer-events:auto;visibility:visible;
+    transition:opacity .45s var(--ease-ios), transform .45s var(--ease-ios), visibility 0s}
+  #menu-btn{display:flex;position:absolute;top:14px;right:12px;width:44px;height:44px;border-radius:16px;
+    background:linear-gradient(180deg, rgba(255,248,238,.20), rgba(255,248,238,.07)) padding-box,
+      linear-gradient(180deg, rgba(255,255,255,.55), rgba(255,255,255,.12) 45%, rgba(0,0,0,.10)) border-box;
+    border:1px solid transparent;
+    backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+    box-shadow:0 8px 24px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.08);
+    z-index:7;align-items:center;justify-content:center;flex-direction:column;gap:5px;
+    transition:transform .45s var(--ease-ios)}
+  #menu-btn:active{transform:scale(.93)}
+  #menu-btn span{display:block;width:18px;height:2px;background:var(--cream);border-radius:2px;transition:transform .5s var(--ease-ios),opacity .35s ease}
   #stage.menu-open #menu-btn span:nth-child(1){transform:translateY(7px) rotate(45deg)}
-  #stage.menu-open #menu-btn span:nth-child(2){opacity:0}
+  #stage.menu-open #menu-btn span:nth-child(2){opacity:0;transform:scaleX(.2)}
   #stage.menu-open #menu-btn span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
   #nav .search{height:44px;padding:0 10px}
   #nav .search input{font-size:13px}
@@ -211,6 +268,28 @@ a{color:inherit;text-decoration:none}
       <div class="rows" id="card-rows"></div>
       <div class="price"><span class="sq" id="card-price"></span><small id="card-price-note"></small></div>
       <button id="want" type="button">Quero esta peça</button>
+      <form id="order-form" hidden>
+        <p class="of-title">Fazer o pedido</p>
+        <label for="of-name">Seu nome</label>
+        <input id="of-name" type="text" required maxlength="80" placeholder="Como devemos chamar você?" autocomplete="name">
+        <label for="of-phone">Telefone (opcional)</label>
+        <input id="of-phone" type="tel" maxlength="20" placeholder="(88) 99999-9999" autocomplete="tel">
+        <div class="of-qty-row">
+          <label for="of-qty">Quantidade</label>
+          <div class="of-qty">
+            <button type="button" id="of-minus" aria-label="Diminuir quantidade">−</button>
+            <input id="of-qty" type="number" min="1" step="1" value="1" inputmode="numeric" aria-label="Quantidade">
+            <button type="button" id="of-plus" aria-label="Aumentar quantidade">+</button>
+          </div>
+        </div>
+        <p class="of-total" id="of-total"></p>
+        <p class="of-note">Reserva para retirar e pagar na loja. Não pedimos pagamento aqui.</p>
+        <div class="of-actions">
+          <button type="submit" id="of-send" class="of-send">Enviar pedido</button>
+          <button type="button" id="of-cancel">Voltar</button>
+        </div>
+        <p class="of-error" id="of-error" role="alert"></p>
+      </form>
       <p id="avail"></p>
     </div>
     <button id="close" type="button">Fechar</button>
@@ -219,10 +298,11 @@ a{color:inherit;text-decoration:none}
 </div>
 <script>
 /* Espaço Aracati — vitrine pública (landing.html).
-   Lê os dados VIVOS do mesmo IndexedDB do app de gestão (espacoAracatiDB v1,
-   stores pieces/artisans/settings, só leitura). Se o banco estiver vazio ou
-   indisponível, usa o seed de demonstração embutido abaixo (copiado do
-   seedDB() do app). Uma só tela, sem rolagem. */
+   Lê os dados VIVOS do mesmo IndexedDB do app de gestão (espacoAracatiDB v2,
+   stores pieces/artisans/settings, só leitura) e grava os pedidos dos
+   clientes no store `orders`. Se o banco estiver vazio ou indisponível,
+   usa o seed de demonstração embutido abaixo (copiado do seedDB() do app).
+   Uma só tela, sem rolagem. */
 (function () {
 'use strict';
 
@@ -265,8 +345,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 function lerp(a, b, f) { return a + (b - a) * f; }
 function mod(n, m) { return ((n % m) + m) % m; }
-function cubicOut(x) { return 1 - Math.pow(1 - x, 3); }
 function cubicInOut(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+/* saída suave estilo iOS (cubic-bezier(.22,1,.36,1)): começa rápido e
+   pousa com uma cauda longa e macia, sem corte seco no fim */
+function iosOut(x) { return 1 - Math.pow(1 - x, 4); }
 function sineInOut(x) { return -(Math.cos(Math.PI * x) - 1) / 2; }
 var BRL = (function () { try { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }); } catch (e) { return null; } })();
 function fmtBRL(v) { if (BRL) return BRL.format(v); return 'R$ ' + Number(v).toFixed(2).replace('.', ','); }
@@ -288,6 +370,13 @@ var copyCount = 3;           /* cópias por peça para a fileira infinita */
 var catFilter = 'Todas', query = '';
 var W = 0, H = 0, S = 1, SI = 1, BASE = 0, FH = 0, GAP = 0, PERIOD = 1, mobile = false;
 var scroll = 0, target = 0, vel = 0;
+/* física do deslize (estilo iOS): a velocidade do arremesso é a média
+   das amostras recentes do dedo (janela de 120 ms), não um único passo —
+   sem tranco ao soltar. A cauda do decaimento exponencial é longa
+   (constante de tempo 0,9 s; era 0,38 s): o deslize continua e para
+   devagar, como a rolagem do iPhone. */
+var FLING_TAU = 0.9, VEL_WINDOW_MS = 120, VEL_MAX = 6000, VEL_STOP = 8;
+var velSamples = []; /* {dx, dt, t} — amostras recentes do arrastar */
 var dragging = false, downX = 0, downY = 0, moved = 0, lastX = 0, lastT = 0, lastMoveT = 0, downNode = null;
 var state = 'row';           /* row | opening | open | closing */
 var openPiece = null, flyNode = null, flyFrom = null, flyTo = null, homeRect = null;
@@ -313,6 +402,22 @@ function idbGetAll(store) {
   });
 }
 var idbDb = null;
+var lastOrder = null;
+/* Grava um pedido no store `orders` (só esse store é escrito pela
+   landing; peças, artesãs e configurações continuam só de leitura). */
+function saveOrder(order) {
+  return new Promise(function (resolve, reject) {
+    if (!idbDb) { reject(new Error('Banco de dados indisponível')); return; }
+    var tx, req;
+    try {
+      tx = idbDb.transaction('orders', 'readwrite');
+      req = tx.objectStore('orders').add(order);
+    } catch (e) { reject(e); return; }
+    req.onsuccess = function () { lastOrder = order; resolve(order); };
+    req.onerror = function () { reject(req.error || new Error('Não consegui gravar o pedido')); };
+    tx.onerror = function () { reject(tx.error || new Error('Não consegui gravar o pedido')); };
+  });
+}
 function loadLiveData() {
   return new Promise(function (resolve) {
     var done = false;
@@ -321,12 +426,22 @@ function loadLiveData() {
     var req;
     try {
       if (!('indexedDB' in window)) { clearTimeout(timer); finish(null); return; }
-      req = indexedDB.open('espacoAracatiDB', 1);
+      req = indexedDB.open('espacoAracatiDB', 2);
     } catch (e) { clearTimeout(timer); finish(null); return; }
-    req.onupgradeneeded = function () {
-      /* Banco ainda não existe: não criar nada aqui (o app cria na
-         primeira abertura). Aborta a atualização e usa o seed. */
-      try { req.transaction.abort(); } catch (e) {}
+    req.onupgradeneeded = function (ev) {
+      /* Banco ainda não existe (oldVersion 0): não criar nada aqui (o app
+         cria na primeira abertura). Aborta a atualização e usa o seed.
+         Se o banco já existe (v1), cria só o store de pedidos, sem tocar
+         em nenhum dado — o mesmo store que o app cria na migração v2. */
+      try {
+        if (ev && ev.oldVersion === 0) { req.transaction.abort(); return; }
+        var d = req.result;
+        if (!d.objectStoreNames.contains('orders')) {
+          var os = d.createObjectStore('orders', { keyPath: 'id' });
+          os.createIndex('status', 'status', { unique: false });
+          os.createIndex('createdAt', 'createdAt', { unique: false });
+        }
+      } catch (e) {}
     };
     req.onsuccess = function () {
       clearTimeout(timer);
@@ -564,7 +679,15 @@ function plinthRect(p) {
 /* ---------------- medidas ---------------- */
 function measure() {
   W = window.innerWidth; H = window.innerHeight;
+  var wasMobile = mobile;
   mobile = W <= 820 || (H > W);
+  if (wasMobile !== mobile) {
+    /* a visibilidade do painel de navegação muda de dono: no celular é o
+       menu (CSS); no desktop é a linha do tempo/entrada (estilo embutido).
+       Sem isso, girar o aparelho deixaria o painel invisível ou preso. */
+    if (mobile) { navEl.style.opacity = ''; navEl.style.visibility = ''; navEl.style.transition = ''; }
+    else if (state === 'row') { navEl.style.opacity = 1; navEl.style.visibility = ''; }
+  }
   S = Math.min(W / 1440, H / 900);
   SI = Math.min(H / 900 * 0.74, W / 520);
   var s = mobile ? SI : S;
@@ -632,7 +755,7 @@ function onPointerDown(e) {
   dragging = true; moved = 0;
   downX = e.clientX; downY = e.clientY; lastX = e.clientX; lastT = performance.now(); lastMoveT = lastT;
   downNode = e.target.closest('.piece');
-  vel = 0;
+  vel = 0; velSamples = [];
   stage.classList.add('dragging');
   try { stage.setPointerCapture(e.pointerId); } catch (err) {}
 }
@@ -642,8 +765,13 @@ function onPointerMove(e) {
   var now = performance.now();
   var dx = e.clientX - lastX;
   var dt = Math.max(1, now - lastT);
-  var inst = dx / dt * 1000;
-  vel = vel * 0.6 + inst * 0.4;
+  /* velocidade média da janela recente: soma dos deslocamentos dividida
+     pela soma dos tempos — um único passo barulhento não dá tranco */
+  velSamples.push({ dx: dx, dt: dt, t: now });
+  while (velSamples.length && now - velSamples[0].t > VEL_WINDOW_MS) velSamples.shift();
+  var sdx = 0, sdt = 0, i;
+  for (i = 0; i < velSamples.length; i++) { sdx += velSamples[i].dx; sdt += velSamples[i].dt; }
+  if (sdt > 0) vel = clamp(sdx / sdt * 1000, -VEL_MAX, VEL_MAX);
   scroll += dx; target = scroll;
   lastX = e.clientX; lastT = now; lastMoveT = now;
   moved = Math.max(moved, Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY));
@@ -661,12 +789,17 @@ function onPointerUp(e) {
     if (p) openPieceBySku(sku, downNode);
   }
   downNode = null;
+  /* o loop principal só roda durante abrir/fechar: sem ele aqui, o
+     arremesso nunca animaria — o loop precisa estar vivo para a
+     inércia levar a fileira depois de soltar o dedo */
+  if (Math.abs(vel) >= VEL_STOP) startLoop();
 }
 function onWheel(e) {
   if (state !== 'row') return;
   var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
   var lines = e.deltaMode === 1 ? 32 : 1;
   target -= d * lines;
+  startLoop();
   e.preventDefault();
 }
 function onKey(e) {
@@ -675,8 +808,8 @@ function onKey(e) {
     return;
   }
   if (state === 'row') {
-    if (e.key === 'ArrowLeft') { target += 380 * SI; e.preventDefault(); }
-    else if (e.key === 'ArrowRight') { target -= 380 * SI; e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { target += 380 * SI; startLoop(); e.preventDefault(); }
+    else if (e.key === 'ArrowRight') { target -= 380 * SI; startLoop(); e.preventDefault(); }
     else if (e.key === 'Enter') {
       var best = null, bestD = Infinity;
       var s = mod(scroll, PERIOD);
@@ -717,6 +850,11 @@ function fillCard(p) {
   var avail = $('avail');
   avail.className = '';
   avail.innerHTML = '';
+  /* o formulário do pedido sempre começa fechado ao trocar de peça */
+  $('order-form').hidden = true;
+  want.style.display = '';
+  $('of-error').className = 'of-error';
+  $('of-error').textContent = '';
   if (st.key === 'out') {
     want.disabled = true;
     want.textContent = 'Esgotado no momento';
@@ -785,12 +923,17 @@ function applyTimeline(t) {
   var spinF = sineInOut(clamp(t / 0.8, 0, 1));
   if (flyNode) flyNode.spin.style.transform = 'rotateY(' + (360 * spinF) + 'deg)';
   /* ui some: 0.8 → 1.2 */
-  var uiF = cubicOut(clamp((t - 0.8) / 0.4, 0, 1));
+  var uiF = iosOut(clamp((t - 0.8) / 0.4, 0, 1));
   var uiOp = 1 - uiF;
   brandEl.style.opacity = uiOp;
-  navEl.style.opacity = uiOp;
   $('summary').style.opacity = uiOp;
-  navEl.style.visibility = uiOp < 0.02 ? 'hidden' : 'visible';
+  /* no celular o painel de navegação é governado pelo menu (classe
+     menu-open + transição CSS): a linha do tempo não toca nele, senão o
+     estilo embutido deixaria o menu visível com ele fechado */
+  if (!mobile) {
+    navEl.style.opacity = uiOp;
+    navEl.style.visibility = uiOp < 0.02 ? 'hidden' : 'visible';
+  }
   adminLink.style.opacity = 0.45 * uiOp;
   adminLink.style.visibility = uiOp < 0.02 ? 'hidden' : 'visible';
   menuBtn.style.opacity = uiOp;
@@ -827,12 +970,12 @@ function applyTimeline(t) {
   shadowEl.style.opacity = roomOp * shF * shF;
   positionShadow(r);
   /* título: 1.8 → 2.2 */
-  var tiF = cubicOut(clamp((t - 1.8) / 0.4, 0, 1));
+  var tiF = iosOut(clamp((t - 1.8) / 0.4, 0, 1));
   var titleEl = document.querySelector('#pdp .title');
   titleEl.style.opacity = tiF;
   titleEl.style.transform = 'translateY(' + ((1 - tiF) * 18 * s) + 'px)';
   /* card e fechar: 2.05 → 2.6 */
-  var caF = cubicOut(clamp((t - 2.05) / 0.55, 0, 1));
+  var caF = iosOut(clamp((t - 2.05) / 0.55, 0, 1));
   cardEl.style.opacity = caF;
   closeEl.style.opacity = caF;
   fitTitle();
@@ -918,12 +1061,12 @@ function startLoop() {
   var step = function (ts) {
     var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
     lastTs = ts;
-    /* inércia da fileira */
+    /* inércia da fileira: decaimento exponencial de cauda longa */
     if (state === 'row') {
       if (!dragging) {
-        if (Math.abs(vel) >= 1) { target += vel * dt; vel *= Math.exp(-dt / 0.38); }
+        if (Math.abs(vel) >= VEL_STOP) { target += vel * dt; vel *= Math.exp(-dt / FLING_TAU); }
         else vel = 0;
-        var k = 1 - Math.exp(-dt / 0.16);
+        var k = 1 - Math.exp(-dt / 0.12);
         scroll += (target - scroll) * k;
         if (Math.abs(scroll) > PERIOD * 4) { scroll = mod(scroll, PERIOD); target = mod(target, PERIOD); }
         if (Math.abs(target - scroll) > 0.01 || vel !== 0) layoutRow();
@@ -955,18 +1098,20 @@ function enter() {
   if (entered) return;
   entered = true;
   entering = true;
-  /* entrada Halden: wordmark, nav e fileira surgem juntos em 1 s com
-     ease-out cúbico 1-(1-x)^3 (cubic-bezier(.215,.61,.355,1)) e as peças
-     sobem 40·SI px até o lugar */
-  var ease = 'cubic-bezier(.215,.61,.355,1)';
+  /* entrada Halden: wordmark, nav e fileira surgem juntos em 1 s, com a
+     curva de mola suave estilo iOS (cubic-bezier(.22,1,.36,1)) no lugar
+     do ease-out cúbico original; as peças sobem 40·SI px até o lugar.
+     No celular o painel de navegação é governado pelo menu: a entrada
+     não impõe opacidade embutida nele. */
+  var ease = 'cubic-bezier(.22,1,.36,1)';
   var rise = 40 * SI;
   brandEl.style.transition = 'opacity 1s ' + ease;
-  navEl.style.transition = 'opacity 1s ' + ease;
+  if (!mobile) navEl.style.transition = 'opacity 1s ' + ease;
   $('summary').style.transition = 'opacity 1s ' + ease;
   menuBtn.style.transition = 'opacity 1s ' + ease;
   adminLink.style.transition = 'opacity 1s ' + ease;
   brandEl.style.opacity = 1;
-  navEl.style.opacity = 1;
+  if (!mobile) navEl.style.opacity = 1;
   $('summary').style.opacity = 1;
   menuBtn.style.opacity = 1;
   adminLink.style.opacity = 0.45;
@@ -1048,13 +1193,91 @@ function setMenu(open) {
   menuBtn.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
 }
 menuBtn.addEventListener('click', function () { setMenu(!stage.classList.contains('menu-open')); });
+/* ---------------- pedido (formulário dentro do card) ----------------
+   O cliente informa o nome (e o telefone, se quiser) e a quantidade.
+   O pedido cai no store `orders` do mesmo IndexedDB do admin, com status
+   `pendente`. É uma reserva para retirar e pagar na loja — não há
+   pagamento aqui. O estoque não baixa: a baixa é manual, no PDV. */
+function orderQtyMax() { return Math.max(1, openPiece ? (openPiece.qty || 0) : 1); }
+function orderQty() {
+  var q = parseInt($('of-qty').value, 10);
+  if (!isFinite(q)) q = 1;
+  return Math.min(orderQtyMax(), Math.max(1, q));
+}
+function updateOrderTotal() {
+  if (!openPiece) return;
+  var q = orderQty();
+  $('of-qty').value = q;
+  $('of-total').innerHTML = '<span class="sq">' + esc(fmtBRL(openPiece.price * q)) + '</span><small>' + q + ' un. × ' + esc(fmtBRL(openPiece.price)) + ' · pagamento na retirada</small>';
+}
+function showOrderForm(show) {
+  var form = $('order-form');
+  form.hidden = !show;
+  $('want').style.display = show ? 'none' : '';
+  if (show) {
+    $('of-error').className = 'of-error';
+    $('of-error').textContent = '';
+    $('of-qty').value = 1;
+    updateOrderTotal();
+    setTimeout(function () { $('of-name').focus(); }, 60);
+  }
+}
 $('want').addEventListener('click', function () {
-  var avail = $('avail');
   if (!openPiece) return;
   var st = stockOf(openPiece);
   if (st.key === 'out') return;
-  avail.innerHTML = '<b>' + esc(st.label) + ' — ' + esc(openPiece.qty + ' un. em estoque.') + '</b><br>Disponível na loja — Centro de Artesanato, Aracati/CE.<br>' + esc(settings.address || '') + '.';
-  avail.className = 'show';
+  showOrderForm(true);
+});
+$('of-cancel').addEventListener('click', function () { showOrderForm(false); });
+$('of-minus').addEventListener('click', function () { $('of-qty').value = orderQty() - 1; updateOrderTotal(); });
+$('of-plus').addEventListener('click', function () { $('of-qty').value = orderQty() + 1; updateOrderTotal(); });
+$('of-qty').addEventListener('input', updateOrderTotal);
+$('order-form').addEventListener('submit', function (ev) {
+  ev.preventDefault();
+  if (!openPiece) return;
+  var errEl = $('of-error');
+  function fail(msg) { errEl.textContent = msg; errEl.className = 'of-error show'; }
+  var name = $('of-name').value.trim();
+  if (name.length < 2) { fail('Digite seu nome para fazer o pedido.'); $('of-name').focus(); return; }
+  var qty = orderQty();
+  var st = stockOf(openPiece);
+  if (st.key === 'out' || qty > (openPiece.qty || 0)) { fail('Essa peça não tem essa quantidade em estoque no momento.'); return; }
+  var a = artisanOf(openPiece);
+  var order = {
+    id: 'ord-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    createdAt: new Date().toISOString(),
+    customerName: name,
+    phone: $('of-phone').value.trim(),
+    sku: openPiece.sku,
+    pieceName: openPiece.name,
+    artisanId: openPiece.artisanId,
+    artisanName: a.name,
+    qty: qty,
+    unitPrice: openPiece.price,
+    total: openPiece.price * qty,
+    status: 'pendente',
+    deliveredAt: null,
+    source: 'landing'
+  };
+  var sendBtn = $('of-send');
+  sendBtn.disabled = true;
+  sendBtn.textContent = 'Enviando…';
+  saveOrder(order).then(function () {
+    sendBtn.disabled = false;
+    sendBtn.textContent = 'Enviar pedido';
+    $('of-name').value = '';
+    $('of-phone').value = '';
+    showOrderForm(false);
+    var num = '#' + String(order.id).slice(-6).toUpperCase();
+    var avail = $('avail');
+    avail.innerHTML = '<b>Pedido enviado! Nº ' + esc(num) + '</b><br>' + qty + ' un. de ' + esc(openPiece.name) + ' — total ' + esc(fmtBRL(order.total)) + '.<br>Retire na loja e pague lá: Centro de Artesanato, Aracati/CE — ' + esc(settings.address || '') + '.';
+    avail.className = 'show';
+  }).catch(function () {
+    sendBtn.disabled = false;
+    sendBtn.textContent = 'Enviar pedido';
+    /* os dados digitados ficam no formulário: nada se perde */
+    fail('Não consegui registrar o pedido agora (banco de dados indisponível). Anote o nome da peça e fale com a loja — seus dados continuam aqui.');
+  });
 });
 $('search').addEventListener('input', function () { query = this.value; applyFilter(); });
 document.addEventListener('DOMContentLoaded', boot);
@@ -1065,6 +1288,9 @@ window.__landing = {
   get state() { return state; },
   get pieces() { return allPieces; },
   get live() { return liveData; },
+  get lastOrder() { return lastOrder; },
+  get scroll() { return scroll; },
+  get vel() { return vel; },
   open: openPieceBySku,
   close: closeProduct
 };
