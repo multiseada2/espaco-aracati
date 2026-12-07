@@ -915,6 +915,48 @@ function clearToken() {
   emitStatus();
   return Promise.resolve({ ok: true });
 }
+
+/* ---------------- importar o token por link de um toque ----------------
+   O lojista não precisa digitar nem colar nada: basta tocar no link que o
+   Muse manda no chat, no formato
+     https://multiseada2.github.io/espaco-aracati/#gh-token=<token>
+   O token vem no fragmento (#...): ele nunca é enviado ao servidor, nunca
+   aparece em logs, é apagado da barra de endereço assim que é lido e fica
+   guardado só neste aparelho, como quando colado nas Configurações.
+   Só aceita token do GitHub (github_pat_... ou ghp_...). Qualquer outro
+   valor é ignorado sem tocar no token já guardado. Outros hashes (#/,
+   #tab=...) são do roteamento do app e nunca são apagados. */
+var fragmentListenerBound = false;
+function parseTokenFromHash(hash) {
+  var h = String(hash || '');
+  if (h.indexOf('#gh-token=') !== 0) return '';
+  var raw = h.slice('#gh-token='.length);
+  var v = raw;
+  try { v = decodeURIComponent(raw); } catch (e) { v = raw; }
+  v = String(v || '').trim();
+  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,200}$/.test(v)) return '';
+  return v;
+}
+function importTokenFromFragment() {
+  var v = parseTokenFromHash(window.location && window.location.hash);
+  if (!v) return;
+  /* apaga o token da barra de endereço antes de guardar */
+  try {
+    if (window.history && typeof window.history.replaceState === 'function') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+  } catch (e) {}
+  saveToken(v).then(function () {
+    if (typeof callbacks.onToast === 'function') {
+      try { callbacks.onToast('Chave salva. Sincronização ligada.', 6500); } catch (e) {}
+    }
+    syncNow();
+  }, function () {
+    if (typeof callbacks.onToast === 'function') {
+      try { callbacks.onToast('Não consegui salvar a chave do link. Cole o token nas Configurações.', 6500); } catch (e) {}
+    }
+  });
+}
 function setSyncEnabled(on) {
   enabled = !!on;
   try { localStorage.setItem(ENABLED_KEY, enabled ? '1' : '0'); } catch (e) {}
@@ -958,6 +1000,11 @@ function stopPolling() {
   if (pullTimer) { clearInterval(pullTimer); pullTimer = null; }
 }
 function startBoot() {
+  importTokenFromFragment();
+  if (!fragmentListenerBound && typeof window.addEventListener === 'function') {
+    fragmentListenerBound = true;
+    window.addEventListener('hashchange', importTokenFromFragment);
+  }
   if (!enabled) setState('disabled', '');
   else setState(isOnline() ? 'connected' : 'offline', '');
   bindNetworkEvents();

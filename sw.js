@@ -1,5 +1,6 @@
-/* Espaço Aracati — service worker v20 (v4.0, cache-first, offline total) */
-var CACHE = 'espaco-aracati-v20';
+/* Espaço Aracati — service worker v21 (v4.1, cache-first, offline total)
+   v4.1: importar o token do GitHub por link de um toque (#gh-token=...) */
+var CACHE = 'espaco-aracati-v21';
 var ASSETS = [
   './',
   './index.html',
