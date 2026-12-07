@@ -278,6 +278,10 @@ a{color:inherit;text-decoration:none}
   /* telas bem estreitas: preço e botão cabem lado a lado sem quebrar linha */
   #card .price{font-size:32px}
   #want{padding:0 14px;font-size:12px;white-space:nowrap}
+  /* em 320px a pílula de resumo (canto inferior direito) cobre o link
+     "Área do lojista" (canto inferior esquerdo): sobe o link para cima
+     da pílula (29px de altura + 12px da borda + respiro) */
+  #admin-link{bottom:calc(54px + env(safe-area-inset-bottom,0px))}
 }
 /* ---------- paisagem curta (celular deitado, altura <= 560px) ----------
    Nem a geometria de retrato nem a de desktop cabem aqui: o título

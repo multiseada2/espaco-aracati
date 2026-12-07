@@ -1,3 +1,11 @@
+# Melhorias — v3.1.5: link do lojista legível em tela de 320px (2026-12-07)
+
+Verificação independente da landing publicada (v3.1.4, sw v12) em Chromium headless, em 320×568, 360×640, 390×844, 768×1024 e 844×390: sem transbordamento horizontal em nenhum tamanho; menu compacto de 44px; peças grandes e centralizadas no retrato; título da vista aberta inteiro; card completo com preço, artesã e botão "Quero esta peça" de 44px; formulário de pedido com campo de 44px e botão "Enviar pedido" alcançável por rolagem do card; pedido de teste gravado no IndexedDB (0 → 1); zero erros de JavaScript. 64 de 65 verificações passaram.
+- **Link "Área do lojista" coberto em 320px (`landing.html`):** em telas de até 380px de largura, a pílula de resumo ("12 peças · 172 em estoque · 6 artesãs", canto inferior direito) cobria o final do link do lojista ("Área do lojista", canto inferior esquerdo). O link agora fica acima da pílula nessas telas (`bottom: 54px`), inteiro e legível, sem tocar na legenda da peça. Revalidado em 320×568 e 360×640 (9/9).
+- **Service worker (`sw.js`):** versão do cache atualizada de v12 para v13.
+
+---
+
 # Melhorias — v3.1.4: acabamento final, produtos do admin na landing, som de pedido e menos avisos (2026-12-07)
 
 Acabamento final sobre a v3.1.3, com auditoria completa em 4 tamanhos (1280×720, 1280×900, 390×844, 844×390) e verificação ponta a ponta em Chromium headless:
