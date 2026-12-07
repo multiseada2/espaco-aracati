@@ -692,7 +692,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .backup-reminder .backup-body { flex: 1 1 320px; min-width: 0; }
 .backup-reminder h2 { margin: 0 0 .2rem; font-size: 1.04rem; }
 .backup-reminder p { margin: 0; font-size: .92rem; line-height: 1.4; }
-.backup-reminder .backup-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; flex-shrink: 0; }
+.backup-reminder .backup-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; flex: 1 1 auto; min-width: 0; }
+
+/* Senha do catálogo compartilhado (dentro do cartão de sincronização) */
+.pw-block { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: .9rem; }
+.pw-block p { overflow-wrap: anywhere; }
 
 /* Banner de nova versão */
 .update-banner {

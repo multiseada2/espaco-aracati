@@ -199,6 +199,14 @@ a{color:inherit;text-decoration:none}
 #avail{display:none;margin-top:calc(14 * var(--ui));font-size:calc(12.5 * var(--ui));line-height:1.55;color:#7a4d12}
 #avail.show{display:block}
 #avail b{color:var(--ink)}
+/* ---------- código do pedido (QR para ler na loja) ---------- */
+#order-qr{display:none;margin-top:calc(12 * var(--ui));text-align:center}
+#order-qr.show{display:block}
+#order-qr .of-qr-title{font-size:calc(12.5 * var(--ui));line-height:1.5;color:var(--ink-60);margin:0 0 8px}
+#order-qr canvas{background:#fff;border-radius:12px;padding:8px;box-shadow:0 4px 14px rgba(93,64,36,.18)}
+#order-qr .of-qr-code{font-size:calc(12.5 * var(--ui));color:var(--ink);margin:8px 0}
+#order-qr .of-qr-copy{height:44px;padding:0 16px;border-radius:999px;border:1px solid rgba(46,32,22,.3);
+  font-size:14px;font-weight:500;color:var(--ink);background:rgba(255,255,255,.65)}
 /* ---------- formulário do pedido (dentro do card) ---------- */
 #order-form{grid-column:1 / -1;margin-top:calc(16 * var(--ui));padding-top:calc(14 * var(--ui));
   border-top:1px solid var(--line)}
@@ -384,13 +392,19 @@ a{color:inherit;text-decoration:none}
         <p class="of-error" id="of-error" role="alert"></p>
       </form>
       <p id="avail"></p>
+      <div id="order-qr" hidden>
+        <p class="of-qr-title">Mostre este código na loja para o lojista ler seu pedido:</p>
+        <canvas id="order-qr-canvas" width="180" height="180" role="img" aria-label="Código do pedido para leitura na loja"></canvas>
+        <p class="of-qr-code">Código: <strong id="order-qr-code"></strong></p>
+        <p><button type="button" class="of-qr-copy" id="order-qr-copy">Copiar dados do pedido</button></p>
+      </div>
     </div>
     <button id="close" type="button">Fechar</button>
   </section>
   <div class="sr-only" id="sr-list" aria-label="Peças à venda"></div>
 </div>
-<script src="assets/js/firebase-vendor.js"></script>
-<script src="assets/js/cloud-sync.js"></script>
+<script src="assets/js/github-sync.js"></script>
+<script src="assets/js/qrcode-generator.js"></script>
 <script>
 /* Espaço Aracati — vitrine pública (landing.html).
    Lê os dados VIVOS do mesmo IndexedDB do app de gestão (espacoAracatiDB v2,
@@ -1270,6 +1284,7 @@ function fillCard(p) {
   avail.className = '';
   avail.innerHTML = '';
   avail.dataset.state = '';
+  hideOrderQR();
   /* o formulário do pedido sempre começa fechado ao trocar de peça */
   $('order-form').hidden = true;
   want.style.display = '';
@@ -1843,6 +1858,60 @@ $('of-cancel').addEventListener('click', function () { showOrderForm(false); });
 $('of-minus').addEventListener('click', function () { $('of-qty').value = orderQty() - 1; updateOrderTotal(); });
 $('of-plus').addEventListener('click', function () { $('of-qty').value = orderQty() + 1; updateOrderTotal(); });
 $('of-qty').addEventListener('input', updateOrderTotal);
+/* Dados do pedido em formato curto para o QR (lido na loja pelo admin).
+   Só vão nome, peça e quantidade — o telefone fica só neste aparelho e
+   não entra no código. Preço, artesã e total o admin completa pela peça. */
+function orderPayloadJSON(order) {
+  return JSON.stringify({
+    v: 1, id: order.id, n: order.customerName, s: order.sku, q: order.qty
+  });
+}
+/* Desenha o QR no canvas com a biblioteca vendada (qrcode-generator). */
+function drawOrderQR(canvas, text) {
+  try {
+    if (typeof qrcode !== 'function') return false;
+    var qr = qrcode(0, 'M');
+    qr.addData(String(text || ''));
+    qr.make();
+    var n = qr.getModuleCount();
+    var quiet = 4;
+    var total = n + quiet * 2;
+    var cell = Math.max(1, Math.floor(canvas.width / total));
+    var size = cell * total;
+    var offset = Math.max(0, Math.floor((canvas.width - size) / 2));
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return false;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) {
+      if (qr.isDark(y, x)) ctx.fillRect(offset + (x + quiet) * cell, offset + (y + quiet) * cell, cell, cell);
+    }
+    return true;
+  } catch (e) { return false; }
+}
+function showOrderQR(order) {
+  var box = $('order-qr');
+  if (!box) return;
+  $('order-qr-code').textContent = '#' + String(order.id).slice(-6).toUpperCase();
+  drawOrderQR($('order-qr-canvas'), orderPayloadJSON(order));
+  box.hidden = false;
+  box.classList.add('show');
+  var copyBtn = $('order-qr-copy');
+  copyBtn.onclick = function () {
+    var text = orderPayloadJSON(order);
+    function done() { copyBtn.textContent = 'Copiado!'; setTimeout(function () { copyBtn.textContent = 'Copiar dados do pedido'; }, 2000); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { copyBtn.textContent = 'Não consegui copiar'; });
+    } else {
+      copyBtn.textContent = 'Não consegui copiar';
+    }
+  };
+}
+function hideOrderQR() {
+  var box = $('order-qr');
+  if (box) { box.hidden = true; box.classList.remove('show'); }
+}
 $('order-form').addEventListener('submit', function (ev) {
   ev.preventDefault();
   if (!openPiece) return;
@@ -1893,6 +1962,7 @@ $('order-form').addEventListener('submit', function (ev) {
     avail.innerHTML = '<b>Pedido enviado! Nº ' + esc(num) + '</b><br>' + qty + ' un. de ' + esc(openPiece.name) + ' — total ' + esc(fmtBRL(order.total)) + '.<br>Retire na loja e pague lá: Centro de Artesanato, Aracati/CE — ' + esc(settings.address || '') + '.';
     avail.className = 'show';
     avail.dataset.state = 'order';
+    showOrderQR(order);
   }).catch(function () {
     sendBtn.disabled = false;
     sendBtn.textContent = 'Enviar pedido';

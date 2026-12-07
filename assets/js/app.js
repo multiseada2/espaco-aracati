@@ -75,7 +75,7 @@ function icon(name) {
 var PHOTO_PLACEHOLDER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.5 10a2 2 0 0 1-2 1.8h-9A2 2 0 0 1 5.5 19L4 9Z"/><path d="M8.5 9V7a4 4 0 0 1 7 0v2"/><path d="M4 13.5h16M8.5 9l1 11M15.5 9l-1 11"/></svg>';
 var PHOTO_DATA_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
 var PHOTO_ASSET_RE = /^assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i;
-var PHOTO_URL_RE = /^(https:\/\/(firebasestorage\.googleapis\.com|[A-Za-z0-9.-]+\.firebasestorage\.app)\/|http:\/\/(127\.0\.0\.1|localhost):9199\/)/i;
+var PHOTO_URL_RE = /^https:\/\/multiseada2\.github\.io\/espaco-aracati\/assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i;
 function photoSrc(piece) {
   var v = piece && typeof piece.photo === 'string' ? piece.photo.trim() : '';
   if (PHOTO_DATA_RE.test(v)) return v;
@@ -345,6 +345,15 @@ function seedDB() {
     settings: { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará', theme: 'auto', soundMuted: false, lastBackupAt: '' },
     createdAt: todayISO()
   };
+}
+
+/* Contas iniciais (admin/operador). O hash da senha é gerado pelo
+   initAuth() na primeira abertura, nunca fica salvo em claro. */
+function seedUsers() {
+  return [
+    { username: 'admin', role: 'admin', salt: '', hash: '', mustChange: true, active: true },
+    { username: 'operador', role: 'operador', salt: '', hash: '', mustChange: true, active: true }
+  ];
 }
 
 /* ---------------- IndexedDB (banco principal: espacoAracatiDB) ----------------
@@ -661,6 +670,13 @@ function loadDB() {
     var users = res[4], cycles = res[5], pops = res[6], settings = res[7], orders = res[8];
     if (pieces.length || artisans.length || sales.length || users.length) {
       db = assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, settings, orders);
+      if (!db.users.length) {
+        /* Aparelho novo que puxou o catálogo compartilhado antes de
+           semear: sem usuários ninguém consegue entrar. Recria só as
+           contas iniciais (o hash é gerado pelo initAuth logo depois). */
+        db.users = seedUsers();
+        return saveDB().then(function () { captureSyncSnapshot(db); });
+      }
       captureSyncSnapshot(db);
       return;
     }
@@ -912,18 +928,20 @@ function initCrossTabSync() {
 }
 /* Apaga tudo (IndexedDB + localStorage) — LGPD: apagar meus dados. */
 function eraseAllData() {
-  var signOutDone = (window.CloudSync && typeof window.CloudSync.signOut === 'function')
-    ? window.CloudSync.signOut().catch(function () {})
-    : Promise.resolve();
   var done = (idbAvailable && idbDb) ? idbClearAll().catch(function () {}) : Promise.resolve();
-  return Promise.all([signOutDone, done]).then(function () {
+  return Promise.all([done]).then(function () {
     try {
       localStorage.removeItem(DB_KEY); localStorage.removeItem(MIGRATED_KEY);
       localStorage.removeItem(CONSENT_KEY); localStorage.removeItem(THEME_KEY);
       localStorage.removeItem(SOUND_MUTE_KEY); localStorage.removeItem(LOCK_KEY);
-      localStorage.removeItem('ea_cloud_migrated_v1');
-      localStorage.removeItem('ea_cloud_tombstones_v1');
-      localStorage.removeItem('ea_cloud_last_sync_v1');
+      localStorage.removeItem('ea_gh_token_v1');
+      localStorage.removeItem('ea_gh_tombstones_v1');
+      localStorage.removeItem('ea_gh_last_sync_v1');
+      localStorage.removeItem('ea_gh_last_pushed_v1');
+      localStorage.removeItem('ea_gh_catalog_applied_v1');
+      localStorage.removeItem('ea_gh_pending_orders_v1');
+      localStorage.removeItem('ea_gh_orders_form_v1');
+      localStorage.removeItem('ea_gh_sent_orders_v1');
     } catch (e) {}
     clearSession();
     location.reload();
@@ -966,7 +984,19 @@ function isAdmin() { var u = currentUser(); return u && u.role === 'admin'; }
 
 function initAuth() {
   // Gera o hash das senhas iniciais na primeira execução (nunca armazena senha em claro).
-  var pending = db.users.filter(function (u) { return !u.hash; });
+  // Conta inicial com hash mas sem salt (gravação interrompida na primeira
+  // abertura, ex.: recarga do service worker no meio da inicialização)
+  // não consegue mais entrar: volta para a senha inicial e gera o hash
+  // de novo. Só vale para as contas iniciais (admin/operador, que ainda
+  // precisam trocar a senha); contas criadas pelo coletivo nunca são
+  // tocadas aqui.
+  var pending = db.users.filter(function (u) {
+    if (!u.hash || !u.salt) {
+      if (!u.hash && !u.salt) return true;
+      return (u.username === 'admin' || u.username === 'operador') && !!u.mustChange;
+    }
+    return false;
+  });
   if (!pending.length) return Promise.resolve();
   var jobs = pending.map(function (u) {
     var salt = makeSalt();
@@ -975,7 +1005,10 @@ function initAuth() {
     var initial = u.username === 'admin' ? 'admin123' : 'operador123';
     return hashPassword(initial, salt).then(function (h) { u.hash = h; });
   });
-  return Promise.all(jobs).then(function () { saveDB(); });
+  /* aguarda a gravação: a tela de login só aparece depois que as
+     credenciais estão persistidas, senão a recarga do service worker
+     pode interromper a gravação e deixar a conta sem salt */
+  return Promise.all(jobs).then(function () { return saveDB(); });
 }
 
 /* ---------------- tema claro / escuro ----------------
@@ -1930,6 +1963,111 @@ function refreshOrders() {
     return db.orders;
   }).catch(function () { return db.orders || []; });
 }
+/* ---------------- Pedidos de outros aparelhos (QR da vitrine) ----------------
+   O cliente mostra o código do pedido na tela dele (ou copia os dados) e
+   o lojista lê aqui: o pedido entra na lista sem precisar de internet.
+   O código traz só nome, peça, quantidade e valores — nunca o telefone. */
+function importOrderPayload(text) {
+  var data = null;
+  try { data = JSON.parse(String(text || '').trim()); } catch (e) {}
+  if (!data || data.v !== 1 || !data.id || typeof data.id !== 'string' || data.id.indexOf('ord-') !== 0) {
+    toast('Esse código não é um pedido válido. Confira e tente de novo.');
+    return Promise.resolve(false);
+  }
+  var existing = (db.orders || []).find(function (x) { return x.id === data.id; });
+  if (existing) {
+    toast('Esse pedido já está na lista.');
+    return Promise.resolve(false);
+  }
+  var piece = data.s ? pieceBySKU(data.s) : null;
+  var order = {
+    id: data.id,
+    createdAt: data.c || new Date().toISOString(),
+    customerName: String(data.n || ''),
+    phone: '',
+    sku: data.s || '',
+    pieceName: data.p || (piece ? piece.name : ''),
+    artisanId: data.a || (piece ? piece.artisanId : ''),
+    artisanName: '',
+    qty: Math.max(1, parseInt(data.q, 10) || 1),
+    unitPrice: Number(data.u) || (piece ? piece.price : 0),
+    total: Number(data.t) || 0,
+    status: 'pendente',
+    deliveredAt: null,
+    source: 'qr',
+    updatedAt: Date.now()
+  };
+  if (!order.total) order.total = order.unitPrice * order.qty;
+  return idbPutOne('orders', order).then(function () {
+    db.orders = (db.orders || []).concat([order]);
+    lastKnownSyncState.orders[order.id] = recordSyncFingerprint(order);
+    notifyDBChange('orders');
+    renderNav();
+    render();
+    toast('Pedido #' + orderNum(order) + ' lido e adicionado à lista.');
+    try { playOrderAlertSound(); } catch (e) {}
+    return true;
+  }).catch(function () {
+    toast('Não consegui salvar o pedido. Tente de novo.');
+    return false;
+  });
+}
+function openOrderScanModal() {
+  openModal('<h2>Ler pedido por QR</h2><p>Aponte a câmera para o código na tela do cliente. Sem câmera, cole os dados do pedido no campo abaixo.</p>' +
+    '<div id="ordscan-area"><p><button type="button" class="btn btn-primary" id="ordscan-start">Abrir câmera</button></p></div>' +
+    '<p><label for="ordscan-paste">Ou cole os dados do pedido</label><textarea id="ordscan-paste" rows="3" placeholder="Cole aqui o texto copiado do pedido"></textarea></p>' +
+    '<p id="ordscan-error" class="error" role="alert" hidden></p>' +
+    '<div class="modal-actions"><button type="button" class="btn btn-primary" id="ordscan-import">Importar pedido</button><button type="button" class="btn" id="ordscan-close">Fechar</button></div>');
+  var closed = false;
+  function close() { if (!closed) { closed = true; closeModal(); } }
+  $('#ordscan-close').addEventListener('click', close);
+  $('#ordscan-import').addEventListener('click', function () {
+    var text = $('#ordscan-paste').value;
+    var errEl = $('#ordscan-error');
+    importOrderPayload(text).then(function (ok) {
+      if (ok) close();
+      else if (errEl) {
+        errEl.textContent = 'Não consegui ler esses dados. Confira o texto copiado e tente de novo.';
+        errEl.hidden = false;
+      }
+    });
+  });
+  $('#ordscan-start').addEventListener('click', function () {
+    var area = $('#ordscan-area');
+    area.innerHTML = '<p>Aponte a câmera para o código na tela do cliente.</p><video id="ordscan-video" autoplay playsinline></video><p><button class="btn" id="ordscan-stop">Parar câmera</button></p>';
+    var video = $('#ordscan-video');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      area.innerHTML = '<p class="error">Não consegui abrir a câmera. Cole os dados do pedido no campo abaixo.</p>';
+      return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (stream) {
+      video.srcObject = stream;
+      var detector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+      var timer = null;
+      function stop() {
+        if (timer) clearInterval(timer);
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        if (!closed) area.innerHTML = '<p>Câmera parada.</p>';
+      }
+      $('#ordscan-stop').addEventListener('click', stop);
+      if (!detector) {
+        toast('A leitura pela câmera não funciona aqui. Cole os dados do pedido no campo abaixo.');
+        return;
+      }
+      timer = setInterval(function () {
+        detector.detect(video).then(function (codes) {
+          if (codes && codes.length) {
+            var code = codes[0].rawValue;
+            stop();
+            importOrderPayload(code).then(function (ok) { if (ok) close(); });
+          }
+        }).catch(function () {});
+      }, 500);
+    }).catch(function () {
+      area.innerHTML = '<p class="error">Não consegui abrir a câmera. Veja se você permitiu o uso da câmera e, se não der, cole os dados do pedido no campo abaixo.</p>';
+    });
+  });
+}
 /* Filtro da tela de Pedidos, guardado fora da função para sobreviver ao
    redesenho da tela (ao marcar um pedido como entregue, o filtro muda
    para "todos" para a pessoa ver o pedido com o status novo). */
@@ -1940,7 +2078,8 @@ function renderOrders(view) {
     '<div class="card"><div class="toolbar">' +
       '<div class="field"><label for="ord-status">Status</label><select id="ord-status"><option value="todos"' + (ordersFilterState === 'todos' ? ' selected' : '') + '>Todos</option><option value="pendente"' + (ordersFilterState === 'pendente' ? ' selected' : '') + '>Pendentes</option><option value="entregue"' + (ordersFilterState === 'entregue' ? ' selected' : '') + '>Entregues</option></select></div>' +
       '<div class="field"><label for="ord-search">Buscar</label><input id="ord-search" type="search" placeholder="Cliente ou peça" autocomplete="off" value="' + esc(ordersQueryState) + '"></div>' +
-    '</div><div id="ord-body"><p class="empty">Carregando pedidos…</p></div></div>';
+      '<div class="actions"><button type="button" class="btn" id="btn-scan-order">Ler pedido por QR</button></div>' +
+    '</div><p class="muted">O cliente mostra o código na tela dele — ou cola os dados do pedido — e ele entra aqui na lista.</p><div id="ord-body"><p class="empty">Carregando pedidos…</p></div></div>';
   var filterStatus = ordersFilterState, query = ordersQueryState;
   function draw() {
     var list = (db.orders || []).slice().sort(function (a, b) {
@@ -2024,6 +2163,8 @@ function renderOrders(view) {
   }
   $('#ord-status').addEventListener('change', function (e) { filterStatus = e.target.value; ordersFilterState = filterStatus; draw(); });
   $('#ord-search').addEventListener('input', function (e) { query = e.target.value.trim(); ordersQueryState = query; draw(); });
+  var scanBtn = $('#btn-scan-order');
+  if (scanBtn) scanBtn.addEventListener('click', openOrderScanModal);
   refreshOrders().then(function () { renderNav(); draw(); });
 }
 
@@ -3079,7 +3220,7 @@ function formatCloudLastSync(ts) {
 }
 function renderCloudSyncCardBody(container) {
   if (!container) return;
-  var st = window.CloudSync ? window.CloudSync.getStatus() : { state: 'disabled', label: 'Desligada', email: '', lastSyncAt: 0, configured: false, active: false };
+  var st = window.CloudSync ? window.CloudSync.getStatus() : { state: 'disabled', label: 'Desligada', email: '', lastSyncAt: 0, configured: false, active: false, hasToken: false };
   var badge = document.getElementById('cloud-status-badge');
   var lastEl = document.getElementById('cloud-last-sync');
   if (badge) {
@@ -3088,22 +3229,27 @@ function renderCloudSyncCardBody(container) {
   }
   if (lastEl) lastEl.textContent = formatCloudLastSync(st.lastSyncAt);
 
-  var mode = !st.configured ? 'unconfigured' : (st.active ? 'signed-in' : 'signed-out');
-  if (container.dataset.mode === mode && (mode !== 'signed-in' || container.dataset.email === st.email)) {
+  var mode = !st.configured ? 'off' : (st.hasToken ? 'token' : 'no-token');
+  if (container.dataset.mode === mode) {
     return;
   }
   container.dataset.mode = mode;
-  container.dataset.email = st.email || '';
 
-  if (mode === 'unconfigured') {
-    container.innerHTML = '<p class="muted">Sincronização desligada neste aparelho. O app continua funcionando 100% local e offline.</p>';
+  if (mode === 'off') {
+    container.innerHTML = '<p class="muted">Sincronização desligada neste aparelho. O app continua funcionando 100% local e offline.</p>' +
+      '<p><button type="button" class="btn" id="cloud-enable-btn">Ligar sincronização</button></p>';
+    var enableBtn = document.getElementById('cloud-enable-btn');
+    if (enableBtn) enableBtn.addEventListener('click', function () {
+      if (window.CloudSync) window.CloudSync.setSyncEnabled(true);
+      updateCloudSyncUI();
+    });
     return;
   }
-  if (mode === 'signed-in') {
+  if (mode.indexOf('token') === 0) {
     container.innerHTML =
-      '<p>Conta do coletivo conectada: <strong id="cloud-user-email">' + esc(st.email || 'Conta do coletivo') + '</strong></p>' +
-      '<p class="muted">Peças, artesãs, vendas, rodízios e pedidos sincronizam automaticamente. Suas senhas locais não saem deste aparelho.</p>' +
-      '<p><button type="button" class="btn" id="cloud-sync-now">Sincronizar agora</button> <button type="button" class="btn" id="cloud-logout-btn">Sair</button></p>';
+      '<p>Este aparelho envia as mudanças para o catálogo do coletivo no GitHub. Os outros aparelhos leem o catálogo sem precisar de token.</p>' +
+      '<p class="muted">O token fica guardado só neste aparelho e nunca vai para o site publicado nem para as cópias de segurança.</p>' +
+      '<p><button type="button" class="btn" id="cloud-sync-now">Sincronizar agora</button> <button type="button" class="btn" id="cloud-clear-token">Apagar token</button> <button type="button" class="btn" id="cloud-disable-btn">Desligar sincronização</button></p>';
     var syncNowBtn = document.getElementById('cloud-sync-now');
     if (syncNowBtn) syncNowBtn.addEventListener('click', function () {
       syncNowBtn.disabled = true;
@@ -3111,61 +3257,77 @@ function renderCloudSyncCardBody(container) {
         syncNowBtn.disabled = false;
         if (res && res.ok) toast('Sincronização concluída.');
         else if (res && res.offline) toast('Sem internet agora. Sincroniza assim que a conexão voltar.');
+        else toast('Não consegui sincronizar agora. Tente de novo.');
       });
     });
-    var logoutBtn = document.getElementById('cloud-logout-btn');
-    if (logoutBtn) logoutBtn.addEventListener('click', function () {
-      logoutBtn.disabled = true;
-      window.CloudSync.signOut().then(function () {
-        toast('Conta do coletivo desconectada. Seus dados continuam salvos neste aparelho.');
+    var clearBtn = document.getElementById('cloud-clear-token');
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      if (window.CloudSync) window.CloudSync.clearToken().then(function () {
+        toast('Token apagado. Este aparelho continua recebendo as mudanças, mas não envia mais.');
         updateCloudSyncUI();
       });
+    });
+    var disableBtn = document.getElementById('cloud-disable-btn');
+    if (disableBtn) disableBtn.addEventListener('click', function () {
+      if (window.CloudSync) window.CloudSync.setSyncEnabled(false);
+      updateCloudSyncUI();
     });
     return;
   }
   container.innerHTML =
-    '<p class="muted">Entre com a conta do coletivo para manter peças, vendas e pedidos sincronizados entre aparelhos. Suas senhas locais (admin/operador) nunca vão para a nuvem.</p>' +
-    '<form id="cloud-login-form" novalidate>' +
-    '<label for="cloud-email">E-mail da conta do coletivo</label>' +
-    '<input id="cloud-email" type="email" required maxlength="120" autocomplete="email" placeholder="coletivo@exemplo.com">' +
-    passFieldHTML('cloud-pass', 'Senha da conta do coletivo', 'required maxlength="128" autocomplete="current-password"') +
-    '<p id="cloud-error" class="error" role="alert" hidden></p>' +
-    '<p><button type="submit" class="btn btn-primary" id="cloud-login-btn">Entrar com a conta do coletivo</button></p>' +
-    '</form>';
-  var form = document.getElementById('cloud-login-form');
+    '<p class="muted">Este aparelho já recebe as peças, artesãs e rodízios dos outros aparelhos sem precisar de nada. Para este aparelho também ENVIAR as mudanças, cole o token do GitHub abaixo (uma única vez).</p>' +
+    '<form id="gh-token-form" novalidate>' +
+    '<label for="gh-token">Token do GitHub</label>' +
+    '<input id="gh-token" type="password" required maxlength="200" autocomplete="off" placeholder="Cole o token aqui">' +
+    '<p id="gh-token-error" class="error" role="alert" hidden></p>' +
+    '<p><button type="submit" class="btn btn-primary" id="gh-token-save">Salvar token</button></p></form>' +
+    '<details class="advanced"><summary>Como criar o token (2 min, no celular ou no computador)</summary><p>1. Abra <strong>github.com/settings/tokens?type=beta</strong> e entre com a conta do coletivo (multiseada2).<br>2. Toque em “Generate new token”, dê o nome “Espaço Aracati” e marque só o repositório <strong>multiseada2/espaco-aracati</strong>, com a permissão <strong>Contents: leitura e escrita</strong> (nada mais).<br>3. Copie o token — ele só aparece uma vez — e cole aqui. O token fica guardado só neste aparelho.</p></details>' +
+    '<p><button type="button" class="btn" id="cloud-sync-now">Sincronizar agora</button> <button type="button" class="btn" id="cloud-disable-btn">Desligar sincronização</button></p>';
+  var form = document.getElementById('gh-token-form');
   if (form) form.addEventListener('submit', function (e) {
     e.preventDefault();
-    var errEl = document.getElementById('cloud-error');
-    var emailInput = document.getElementById('cloud-email');
-    var passInput = document.getElementById('cloud-pass');
-    var btn = document.getElementById('cloud-login-btn');
+    var errEl = document.getElementById('gh-token-error');
+    var tokenInput = document.getElementById('gh-token');
+    var btn = document.getElementById('gh-token-save');
     clearFieldErrors(form);
     if (errEl) errEl.hidden = true;
-    var email = emailInput.value.trim();
-    var pass = passInput.value;
-    if (!email || email.indexOf('@') === -1) {
-      markFieldError(emailInput, errEl, 'Digite o e-mail da conta do coletivo.');
-      return;
-    }
-    if (!pass) {
-      markFieldError(passInput, errEl, 'Digite a senha da conta do coletivo.');
+    var v = tokenInput.value.trim();
+    if (!v) {
+      markFieldError(tokenInput, errEl, 'Cole o token do GitHub.');
       return;
     }
     btn.disabled = true;
-    btn.textContent = 'Entrando…';
-    window.CloudSync.signIn(email, pass).then(function () {
-      toast('Sincronização ligada com a conta do coletivo.');
+    btn.textContent = 'Salvando…';
+    window.CloudSync.saveToken(v).then(function () {
+      toast('Token salvo. Este aparelho agora envia as mudanças para os outros.');
       updateCloudSyncUI();
+      window.CloudSync.syncNow();
     }, function (err) {
       btn.disabled = false;
-      btn.textContent = 'Entrar com a conta do coletivo';
+      btn.textContent = 'Salvar token';
       if (errEl) {
-        errEl.textContent = (err && err.message) ? err.message : 'Não consegui entrar na conta do coletivo.';
+        errEl.textContent = (err && err.message) ? err.message : 'Não consegui salvar o token.';
         errEl.hidden = false;
       }
     });
   });
+  var syncBtn = document.getElementById('cloud-sync-now');
+  if (syncBtn) syncBtn.addEventListener('click', function () {
+    syncBtn.disabled = true;
+    window.CloudSync.syncNow().then(function (res) {
+      syncBtn.disabled = false;
+      if (res && res.ok) toast('Sincronização concluída.');
+      else if (res && res.offline) toast('Sem internet agora. Sincroniza assim que a conexão voltar.');
+      else toast('Não consegui sincronizar agora. Tente de novo.');
+    });
+  });
+  var disBtn = document.getElementById('cloud-disable-btn');
+  if (disBtn) disBtn.addEventListener('click', function () {
+    if (window.CloudSync) window.CloudSync.setSyncEnabled(false);
+    updateCloudSyncUI();
+  });
 }
+
 function updateCloudSyncUI() {
   var body = document.getElementById('cloud-sync-body');
   if (body) renderCloudSyncCardBody(body);
@@ -3190,6 +3352,8 @@ function renderSettings(view) {
     '<p>Estado: <span id="cloud-status-badge" class="' + cloudBadgeClass(cloudSt.state) + '">' + esc(cloudSt.label) + '</span></p>' +
     '<p class="muted" id="cloud-last-sync">' + esc(formatCloudLastSync(cloudSt.lastSyncAt)) + '</p>' +
     '<div id="cloud-sync-body"></div></section>' +
+    '<section class="card"><h2>Pedidos de outros aparelhos</h2>' +
+    '<p>Pedidos ficam só no aparelho onde foram feitos e não sincronizam. Pedido feito na vitrine de outro aparelho chega aqui pelo código QR: na tela de Pedidos, toque em “Ler pedido por QR” e aponte a câmera para o código que aparece na confirmação do pedido.</p></section>' +
     '<section class="card"><h2>Minha conta</h2><p>Usuário: <strong>' + esc(user.username) + '</strong><br>Papel: ' + esc(user.role === 'admin' ? 'Administrador' : 'Operador') + '</p>' +
     '<form id="pass-form" novalidate>' +
     passFieldHTML('pass-current', 'Senha atual', 'required maxlength="128" autocomplete="current-password"') +
@@ -3293,8 +3457,8 @@ function renderPrivacy(view) {
   view.innerHTML =
     '<h1>Privacidade e LGPD</h1><p class="muted">Lei Geral de Proteção de Dados (Lei nº 13.709/2018).</p>' +
     '<div class="card"><h2>Como tratamos seus dados</h2>' +
-    '<p><strong>Onde ficam os dados:</strong> quando a sincronização entre aparelhos está <strong>desligada</strong>, tudo fica somente neste aparelho, no banco de dados do navegador. Quando a sincronização está <strong>ligada</strong>, peças, vendas, repasses e os nomes e telefones dos pedidos ficam TAMBÉM guardados numa nuvem (Firebase/Google), com acesso apenas pela conta do coletivo. Estado atual neste aparelho: <strong>' + (syncOn ? 'sincronização ligada' : 'sincronização desligada (só neste aparelho)') + '</strong>. Não usamos rastreadores nem propaganda.</p>' +
-    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Banco local IndexedDB, nome <code>espacoAracatiDB</code>. Quando a sincronização está ligada, usa Firebase (Auth, Firestore e Storage, Google) apenas para peças, artesãs, vendas, rodízios e pedidos — usuários locais, senhas, configurações e checklists de POPs nunca saem deste aparelho.</p></details>' +
+    '<p><strong>Onde ficam os dados:</strong> quando a sincronização entre aparelhos está <strong>desligada</strong>, tudo fica somente neste aparelho, no banco de dados do navegador. Quando a sincronização está <strong>ligada</strong>, peças, artesãs e rodízios ficam TAMBÉM guardados no repositório do coletivo no GitHub (que é público). Os pedidos ficam só no aparelho onde foram feitos e não sincronizam. Estado atual neste aparelho: <strong>' + (syncOn ? 'sincronização ligada' : 'sincronização desligada (só neste aparelho)') + '</strong>. Não usamos rastreadores nem propaganda.</p>' +
+    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Banco local IndexedDB, nome <code>espacoAracatiDB</code>. Quando a sincronização está ligada, usa o repositório do coletivo no GitHub (arquivo <code>data/catalog.json</code>) apenas para peças, artesãs e rodízios — usuários locais, senhas, configurações, checklists de POPs e pedidos nunca saem deste aparelho. O telefone do cliente nunca vai para o catálogo.</p></details>' +
     '<p><strong>O que guardamos:</strong> apenas o necessário para gerir o coletivo — nome e técnica das artesãs, peças, preços, vendas, repasses e, nos pedidos da vitrine, o nome e o telefone informados pelo cliente. Não pedimos CPF, endereço ou dados sensíveis.</p>' +
     '<p><strong>Por que guardamos:</strong> para a loja funcionar — estoque, pedidos, vendas e repasses — e porque a equipe concordou.</p>' +
     '<p><strong>Quem acessa:</strong> quem usa este aparelho com login local e, quando a sincronização estiver ligada, quem tem acesso à conta do coletivo. A conta de administrador gerencia acessos; o operador não pode excluir peças.</p>' +
@@ -3368,7 +3532,7 @@ function bindLogin() {
   });
   $('#login-privacy-link').addEventListener('click', function (e) {
     e.preventDefault();
-    openModal('<h2>Privacidade (resumo)</h2><p>Com a sincronização desligada, os dados ficam somente neste aparelho. Quando a sincronização entre aparelhos estiver ligada, nomes e telefones dos pedidos, peças, vendas e repasses ficam também numa nuvem (Firebase/Google), com acesso só à conta do coletivo — suas senhas locais continuam só neste aparelho. Após entrar, veja a política completa em Privacidade e LGPD.</p><div class="modal-actions"><button type="button" class="btn btn-primary" id="pr-close">Fechar</button></div>');
+    openModal('<h2>Privacidade (resumo)</h2><p>Com a sincronização desligada, os dados ficam somente neste aparelho. Quando a sincronização entre aparelhos estiver ligada, peças, artesãs e rodízios ficam também no repositório do coletivo no GitHub. Os pedidos ficam só no aparelho onde foram feitos. Suas senhas locais continuam só neste aparelho. Após entrar, veja a política completa em Privacidade e LGPD.</p><div class="modal-actions"><button type="button" class="btn btn-primary" id="pr-close">Fechar</button></div>');
     $('#pr-close').addEventListener('click', closeModal);
   });
 }

@@ -1,13 +1,12 @@
-/* Espaço Aracati — service worker v15 (cache-first, offline total) */
-var CACHE = 'espaco-aracati-v15';
+/* Espaço Aracati — service worker v20 (v4.0, cache-first, offline total) */
+var CACHE = 'espaco-aracati-v20';
 var ASSETS = [
   './',
   './index.html',
   './landing.html',
   './manifest.webmanifest',
   './assets/css/app.css',
-  './assets/js/firebase-vendor.js',
-  './assets/js/cloud-sync.js',
+  './assets/js/github-sync.js',
   './assets/js/app.js',
   './assets/js/qrcode-generator.js',
   './assets/icons/icon.svg',
@@ -73,35 +72,37 @@ self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
   var reqUrl;
   try { reqUrl = new URL(event.request.url); } catch (e) { return; }
-  /* Nunca intercepta requisições externas (Firebase / emuladores em outras portas) */
+  /* Nunca intercepta requisições externas (API do GitHub) */
   if (reqUrl.origin !== self.location.origin) return;
 
-  /* firebase-config.js é opcional e NÃO entra em ASSETS: tenta a rede primeiro;
-     se existir (200), guarda cópia para offline; se não existir (404) ou offline
-     sem cópia, devolve JS vazio sem erro. */
-  if (/\/assets\/js\/firebase-config\.js$/i.test(reqUrl.pathname)) {
+  /* O catálogo compartilhado (data/catalog.json) é rede primeiro: o
+     cache-first serviria o catálogo velho e as peças novas não apareceriam.
+     Sem rede, usa a cópia guardada; sem cópia, responde 503. */
+  if (/\/data\/catalog\.json$/i.test(reqUrl.pathname)) {
+    /* chave fixa sem o ?v= do cache-buster: cada leitura gravaria com
+       uma chave diferente e a cópia offline nunca seria encontrada */
+    var catalogKey = new Request('./data/catalog.json');
     event.respondWith(
-      fetch(event.request).then(function (response) {
+      fetch(event.request, { cache: 'no-store' }).then(function (response) {
         if (response && response.ok) {
           var copy = response.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); });
-          return response;
+          caches.open(CACHE).then(function (cache) { cache.put(catalogKey, copy); });
         }
-        caches.open(CACHE).then(function (cache) { cache.delete(event.request); });
-        return new Response('/* firebase-config.js ausente */\n', {
-          status: 200,
-          headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
-        });
+        return response;
       }).catch(function () {
-        return caches.match(event.request).then(function (cached) {
+        return caches.match(catalogKey).then(function (cached) {
           if (cached) return cached;
-          return new Response('/* firebase-config.js offline */\n', {
-            status: 200,
-            headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
-          });
+          return new Response('Offline', { status: 503, statusText: 'Offline' });
         });
       })
     );
+    return;
+  }
+
+  /* Rotas de API (só existem em testes locais, atrás de ?ghapi=)
+     nunca passam pelo cache: a resposta é dinâmica e o
+     cache-first serviria dado velho. */
+  if (reqUrl.pathname.indexOf('/gh-api/') === 0) {
     return;
   }
 
