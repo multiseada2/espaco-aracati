@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": 1796682983850,
+  "updatedAt": 1796683043690,
   "pieces": [
     {
       "id": "pc-ea-cer-300",
@@ -241,6 +241,26 @@
       "createdAt": "2026-11-20",
       "sold": 0,
       "updatedAt": 0
+    },
+    {
+      "id": "pc-mxduoucxkvhm4",
+      "sku": "EA-CER-302",
+      "name": "Vaso de cerâmica (cópia)",
+      "artisanId": "art-jose",
+      "category": "Cerâmica",
+      "technique": "Modelagem em torno",
+      "nature": "Artesanato Tradicional Manual",
+      "price": 140,
+      "qty": 0,
+      "minQty": 6,
+      "location": "Salão 1",
+      "abc": "A",
+      "labelStatus": "Colada",
+      "description": "Vaso decorativo esmaltado.",
+      "photo": "assets/img/ea-cer-300.jpg",
+      "createdAt": "2026-11-20",
+      "sold": 0,
+      "updatedAt": 1796683035081
     }
   ],
   "artisans": [
