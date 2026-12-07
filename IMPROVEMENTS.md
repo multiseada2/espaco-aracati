@@ -1,3 +1,32 @@
+# Melhorias — v3.1.2: sincronização entre abas, pedidos protegidos e animações (2026-12-07)
+
+Dois defeitos reais, reproduzidos em teste antes de corrigir:
+- Vender numa aba não atualizava outra aba já aberta (o estoque parecia não
+  baixar). Agora as abas se avisam por `BroadcastChannel` (com o evento
+  `storage` de reserva) e a outra aba relê o banco e redesenha a tela sem
+  recarregar — e sem fechar modal aberto nem apagar o que estava digitado.
+  A vitrine faz o mesmo: o estoque do card aberto atualiza ao vivo.
+- Um `saveDB()` do admin apagava pedidos feitos na landing enquanto o admin
+  estava aberto (o `orders` era substituído pela cópia em memória, sem o
+  pedido novo). Agora `orders` e `sales`/`saleItems` são unidos com o que
+  está no banco (a memória vence nos ids que ela conhece; o resto é
+  preservado). Peças continuam sendo substituídas por inteiro, para uma
+  peça apagada não voltar. Restaurar backup e voltar aos dados de exemplo
+  continuam substituindo tudo, de propósito.
+- `saveDB()` não falha mais em silêncio: loga o erro, tenta de novo após
+  1 s, usa o localStorage de reserva e mostra um aviso na tela.
+- Animações: a fileira da vitrine agora se move só com `transform` (sem
+  reflow por quadro), o card entra suave e os botões respondem ao toque; no
+  admin, o menu lateral e o fundo têm fade e o modal sobe de baixo no
+  celular. `FLING_TAU`, a janela de 120 ms, a curva iOS e
+  `prefers-reduced-motion` não mudaram.
+- O reload do service worker e o botão "Atualizar agora" esperam as
+  gravações por até 8 s (antes 3 s / 1,5 s). Cache do service worker v9 → v10.
+- Verificado em Chromium headless (16 testes E2E, 0 falhas): login, venda no
+  PDV com baixa de estoque, sincronização entre abas, pedido da landing
+  sobrevivendo ao `saveDB()`, vitrine ao vivo, modal preservado, QR,
+  recibo e abertura offline. `finishSale()` não foi alterado.
+
 # Merge v3.1.1 reaplicada (2026-12-06)
 
 A v3.1.1 do AntiGravity estava só no clone (base `c6b6cfc`) e ficou para trás:

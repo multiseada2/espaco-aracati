@@ -200,6 +200,10 @@ tbody tr:last-child td { border-bottom: 0; }
   from { opacity: 0; transform: translateY(10px) scale(.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+@keyframes sheetIn {
+  from { opacity: 0; transform: translateY(24px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 @keyframes toastOut { to { opacity: 0; transform: translateY(6px); } }
 
 .view-enter > * { animation: fadeUp .24s var(--ease-studio) both; }
@@ -216,7 +220,10 @@ tbody tr:last-child td { border-bottom: 0; }
 .nav-link, .bottom-link, .tab, .pay-card {
   transition: background-color .16s ease, color .16s ease, border-color .16s ease, transform .14s var(--ease-studio);
 }
+/* toque responde na hora (sem o atraso de ~300 ms do toque duplo) */
+.btn, .nav-link, .bottom-link, .tab, .pay-card { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .tab:active, .pay-card:active { transform: scale(.98); }
+.nav-link:active, .bottom-link:active { transform: scale(.97); }
 .card, .kpi, .sector {
   transition: border-color .18s ease, box-shadow .18s ease;
 }
@@ -295,8 +302,13 @@ tbody tr:last-child td { border-bottom: 0; }
   inset: 0;
   background: rgba(18, 10, 5, .58);
   z-index: 45;
-  animation: fadeIn .2s ease both;
+  /* aparece e some com fade; fechado, nunca captura toque. O JS tira o
+     atributo hidden só depois do fade (ver setSidebarOpen). */
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .35s var(--ease-studio);
 }
+.sidebar-backdrop.open { opacity: 1; pointer-events: auto; }
 .sidebar {
   width: 268px;
   flex-shrink: 0;
@@ -789,7 +801,8 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
     top: 0;
     z-index: 70;
     transform: translateX(-100%);
-    transition: transform .24s var(--ease-studio);
+    transition: transform .38s var(--ease-studio);
+    will-change: transform;
     box-shadow: var(--shadow-lift);
   }
   .sidebar.open { transform: translateX(0); }
@@ -806,7 +819,8 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
   .toolbar .actions { width: 100%; }
   .toolbar .actions .btn { flex: 1 1 auto; }
   .modal-backdrop { padding: 0; align-items: flex-end; }
-  .modal { border-radius: 16px 16px 0 0; max-height: 92vh; overflow-y: auto; }
+  /* no celular a janela sobe de baixo como uma folha (só transform/opacity) */
+  .modal { border-radius: 16px 16px 0 0; max-height: 92vh; overflow-y: auto; animation: sheetIn .34s var(--ease-studio) both; }
   .modal-actions .btn { flex: 1 1 140px; }
   .label-print { flex-wrap: wrap; }
   .label-actions { margin-left: 0; width: 100%; }

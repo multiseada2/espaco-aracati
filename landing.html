@@ -58,7 +58,10 @@ a{color:inherit;text-decoration:none}
   background:radial-gradient(closest-side, rgba(93,64,36,.38), rgba(93,64,36,.18) 55%, rgba(93,64,36,0))}
 /* ---------- row ---------- */
 #row{position:absolute;inset:0;z-index:3;pointer-events:none}
-.piece{position:absolute;pointer-events:auto;cursor:pointer;perspective:1200px;will-change:left,top,width,height,opacity,transform}
+.piece{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;perspective:1200px;will-change:transform}
+/* a fileira anda só com transform (composição na GPU, sem recalcular layout);
+   opacity entra no will-change só enquanto anima, para poupar memória de GPU */
+#stage.dragging .piece,#stage.opening .piece,#stage.closing .piece{will-change:transform,opacity}
 .piece .spin{width:100%;height:100%;transform-style:preserve-3d;will-change:transform}
 .frame{position:relative;width:100%;height:100%;border-radius:18px;overflow:hidden;background:#f6ead6;
   /* moldura intencional: filete interno creme + borda terracota fina e
@@ -118,7 +121,7 @@ a{color:inherit;text-decoration:none}
 #nav ul li{margin:0}
 #nav ul a{display:block;font-family:Gloock,serif;font-size:calc(31 * var(--ui));line-height:calc(30.5 * var(--ui));
   color:var(--ink);transition:opacity .35s var(--ease-ios)}
-#nav ul a:hover{opacity:.6}
+@media (hover:hover){#nav ul a:hover{opacity:.6}}
 #nav ul a.on{color:var(--orange)}
 .nav-admin{display:none}
 #menu-btn{display:none;opacity:0}
@@ -155,7 +158,14 @@ a{color:inherit;text-decoration:none}
   background:#fbf3ea;color:#1a120d;font-size:calc(13.4 * var(--ui));font-weight:500;
   border:1px solid rgba(198,90,30,.35);box-shadow:0 4px 14px rgba(93,64,36,.18);
   transition:transform .45s var(--ease-ios)}
-#want:hover{transform:scale(1.04)}
+@media (hover:hover){#want:hover:not(:disabled){transform:scale(1.04)}}
+/* feedback de toque: o botão afunda um pouco ao ser pressionado, com a
+   mesma curva suave do resto; touch-action tira o atraso do toque */
+#want,#close,#order-form .of-send,#order-form .of-cancel,#order-form .of-qty button,#nav ul a{
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  transition:transform .35s var(--ease-ios),opacity .35s var(--ease-ios)}
+#want:active:not(:disabled),#close:active,#order-form .of-send:active:not(:disabled),#order-form .of-cancel:active,
+#order-form .of-qty button:active,#nav ul a:active{transform:scale(.96)}
 #want:disabled{background:rgba(46,32,22,.10);color:var(--ink-60);border-color:transparent;box-shadow:none;cursor:default;transform:none}
 #avail{display:none;margin-top:calc(14 * var(--ui));font-size:calc(12.5 * var(--ui));line-height:1.55;color:#7a4d12}
 #avail.show{display:block}
@@ -444,6 +454,7 @@ var scroll = 0, target = 0, vel = 0;
    (constante de tempo 0,9 s; era 0,38 s): o deslize continua e para
    devagar, como a rolagem do iPhone. */
 var FLING_TAU = 0.9, VEL_WINDOW_MS = 120, VEL_MAX = 6000, VEL_STOP = 8;
+var rowDirty = false;
 var velSamples = []; /* {dx, dt, t} — amostras recentes do arrastar */
 var dragging = false, downX = 0, downY = 0, moved = 0, lastX = 0, lastT = 0, lastMoveT = 0, downNode = null;
 var state = 'row';           /* row | opening | open | closing */
@@ -471,6 +482,17 @@ function idbGetAll(store) {
 }
 var idbDb = null;
 var lastOrder = null;
+/* Sincronização entre abas (mesmo canal e mesma chave do admin): o admin
+   avisa quando muda o banco (venda, edição) e a landing avisa quando grava
+   um pedido. 100% local ao navegador, sem rede. */
+var SYNC_CHANNEL = 'espaco-aracati-db', SYNC_LS_KEY = 'ea_db_sync_v1';
+var LANDING_TAB_ID = 'lnd-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+var syncSeq = 0, lastSyncMsgId = '', syncChannel = null, syncStarted = false;
+function notifyLandingChange(reason) {
+  var payload = { id: LANDING_TAB_ID + ':' + (++syncSeq), source: LANDING_TAB_ID, ts: Date.now(), reason: reason || 'order' };
+  try { if (syncChannel) syncChannel.postMessage(payload); } catch (e) {}
+  try { localStorage.setItem(SYNC_LS_KEY, JSON.stringify(payload)); } catch (e) {}
+}
 /* Grava um pedido no store `orders` (só esse store é escrito pela
    landing; peças, artesãs e configurações continuam só de leitura). */
 function saveOrder(order) {
@@ -481,12 +503,38 @@ function saveOrder(order) {
       tx = idbDb.transaction('orders', 'readwrite');
       req = tx.objectStore('orders').add(order);
     } catch (e) { reject(e); return; }
-    req.onsuccess = function () { lastOrder = order; resolve(order); };
+    req.onsuccess = function () { lastOrder = order; };
+    /* só avisa o admin depois que a transação foi confirmada no banco */
+    tx.oncomplete = function () { notifyLandingChange('order'); resolve(order); };
     req.onerror = function () { reject(req.error || new Error('Não consegui gravar o pedido')); };
     tx.onerror = function () { reject(tx.error || new Error('Não consegui gravar o pedido')); };
+    tx.onabort = function () { reject(tx.error || new Error('Não consegui gravar o pedido')); };
   });
 }
+/* Lê peças, artesãs e configurações da conexão JÁ aberta (idbDb). */
+function readLive() {
+  return new Promise(function (resolve, reject) {
+    try {
+      if (!idbDb.objectStoreNames.contains('pieces') || !idbDb.objectStoreNames.contains('artisans')) { resolve(null); return; }
+      Promise.all([idbGetAll('pieces'), idbGetAll('artisans'), idbGetAll('settings')]).then(function (res) {
+        var pcs = res[0] || [], arts = res[1] || [], sets = res[2] || [];
+        var st = null;
+        sets.forEach(function (s) { if (s && s.key === 'main') st = s.value; });
+        if (!pcs.length) { resolve(null); return; }
+        resolve({ pieces: pcs, artisans: arts, settings: st || null });
+      }).catch(reject);
+    } catch (e) { reject(e); }
+  });
+}
+/* Reaproveita a conexão aberta; só reabre o banco se ainda não houver
+   conexão ou se a leitura falhar (conexão fechada pelo navegador). */
 function loadLiveData() {
+  if (idbDb) {
+    return readLive().catch(function () { idbDb = null; return openAndReadLive(); });
+  }
+  return openAndReadLive();
+}
+function openAndReadLive() {
   return new Promise(function (resolve) {
     var done = false;
     function finish(result) { if (!done) { done = true; resolve(result); } }
@@ -543,16 +591,8 @@ function loadLiveData() {
     req.onsuccess = function () {
       clearTimeout(timer);
       idbDb = req.result;
-      try {
-        if (!idbDb.objectStoreNames.contains('pieces') || !idbDb.objectStoreNames.contains('artisans')) { finish(null); return; }
-        Promise.all([idbGetAll('pieces'), idbGetAll('artisans'), idbGetAll('settings')]).then(function (res) {
-          var pcs = res[0] || [], arts = res[1] || [], sets = res[2] || [];
-          var st = null;
-          sets.forEach(function (s) { if (s && s.key === 'main') st = s.value; });
-          if (!pcs.length) { finish(null); return; }
-          finish({ pieces: pcs, artisans: arts, settings: st || null });
-        }).catch(function () { finish(null); });
-      } catch (e) { finish(null); }
+      idbDb.onversionchange = function () { try { idbDb.close(); } catch (e) {} idbDb = null; };
+      readLive().then(finish, function () { finish(null); });
     };
     req.onerror = function () { clearTimeout(timer); finish(null); };
     req.onblocked = function () { clearTimeout(timer); finish(null); };
@@ -562,6 +602,7 @@ function applyData(data) {
   if (data) {
     liveData = true;
     allPieces = data.pieces.slice();
+    artisansById = {}; /* artesãs removidas no admin não ficam em cache */
     data.artisans.forEach(function (a) { artisansById[a.id] = a; });
     if (data.settings) settings = data.settings;
   } else {
@@ -575,7 +616,10 @@ function applyData(data) {
     if (!artisansById[p.artisanId]) artisansById[p.artisanId] = { id: p.artisanId, name: 'Artesã do coletivo', craft: p.category || '' };
     if (!p.photo && PHOTOS[p.sku]) p.photo = PHOTOS[p.sku];
   });
-  viewPieces = allPieces.slice();
+  /* mantém a categoria e a busca que o cliente já escolheu */
+  var catOk = catFilter === 'Todas' || allPieces.some(function (p) { return p.category === catFilter; });
+  if (!catOk) catFilter = 'Todas';
+  viewPieces = filterPieces();
   updateSummary();
   buildCats();
   buildSRList();
@@ -608,14 +652,17 @@ function buildCats() {
     });
   }
 }
-function applyFilter() {
+function filterPieces() {
   var q = query.trim().toLowerCase();
-  viewPieces = allPieces.filter(function (p) {
+  return allPieces.filter(function (p) {
     if (catFilter !== 'Todas' && p.category !== catFilter) return false;
     if (!q) return true;
     var a = artisanOf(p);
     return (p.name + ' ' + a.name + ' ' + p.sku + ' ' + (p.category || '')).toLowerCase().indexOf(q) !== -1;
   });
+}
+function applyFilter() {
+  viewPieces = filterPieces();
   scroll = 0; target = 0; vel = 0;
   buildCats();
   buildRow();
@@ -697,7 +744,7 @@ function buildRow() {
         '<span class="pr">' + esc(fmtBRL(p.price)) + '</span>' +
         '<span class="st">' + esc(st.label) + '</span></div>';
       rowEl.appendChild(el);
-      nodes.push({ p: p, el: el, spin: el.querySelector('.spin'), img: el.querySelector('img'), cap: el.querySelector('.cap'), w: FH, h: FH, center: 0, copy: k });
+      nodes.push({ p: p, el: el, spin: el.querySelector('.spin'), img: el.querySelector('img'), cap: el.querySelector('.cap'), w: FH, h: FH, center: 0, copy: k, x: 0, y: 0, sw: 0, sh: 0, fly: false, hid: null, capVis: null });
     }
   });
   measureRow();
@@ -711,6 +758,12 @@ function measureRow() {
     if (nd.img && nd.img.naturalWidth) aspect = nd.img.naturalWidth / nd.img.naturalHeight;
     nd.w = FH * aspect;
     nd.h = FH;
+    /* tamanho escrito UMA vez (quando muda); o movimento é só transform */
+    if (!nd.fly && (nd.sw !== nd.w || nd.sh !== nd.h)) {
+      nd.sw = nd.w; nd.sh = nd.h;
+      nd.el.style.width = nd.w + 'px';
+      nd.el.style.height = nd.h + 'px';
+    }
     if (!seen[nd.p.sku]) { seen[nd.p.sku] = true; nd.center = x + nd.w / 2; x += nd.w + GAP; }
   });
   PERIOD = Math.max(x, 1);
@@ -723,25 +776,27 @@ function measureRow() {
 }
 function layoutRow() {
   var s = mod(scroll, PERIOD);
+  var clearOp = !entering && state === 'row';
   nodes.forEach(function (nd) {
     if (nd === flyNode) return;
     var cx = nd.center + s;
-    var left = cx - nd.w / 2;
-    nd.el.style.left = left + 'px';
-    nd.el.style.top = (BASE - nd.h) + 'px';
-    nd.el.style.width = nd.w + 'px';
-    nd.el.style.height = nd.h + 'px';
+    var left = cx - nd.w / 2, top = BASE - nd.h;
+    nd.x = left; nd.y = top;
+    /* só transform: mover a fileira não recalcula layout (nada de
+       left/top/width/height a cada quadro) */
+    nd.el.style.transform = 'translate3d(' + left.toFixed(2) + 'px,' + top.toFixed(2) + 'px,0)';
     /* a opacidade da fileira pertence à linha do tempo de abrir/fechar
        (uiOp): ao girar com o produto aberto, o resize chamava layoutRow
        e limpava o estilo embutido, e a fileira inteira reaparecia por
        cima da vista aberta. Só restaura quando está na fileira mesmo. */
-    if (!entering && state === 'row') nd.el.style.opacity = '';
-    nd.el.style.visibility = (cx < -nd.w - 40 || cx > W + nd.w + 40) ? 'hidden' : 'visible';
+    if (clearOp && nd.el.style.opacity !== '') nd.el.style.opacity = '';
+    var hid = (cx < -nd.w - 40 || cx > W + nd.w + 40);
+    if (hid !== nd.hid) { nd.hid = hid; nd.el.style.visibility = hid ? 'hidden' : 'visible'; }
     /* no celular, a legenda só aparece quando a peça está inteira na tela:
        da próxima peça aparece só um pedaço da foto, nunca o texto cortado */
     if (nd.cap) {
-      if (mobile) nd.cap.style.visibility = (left >= -8 && left + nd.w <= W + 8) ? 'visible' : 'hidden';
-      else nd.cap.style.visibility = '';
+      var cv = mobile ? (left >= -8 && left + nd.w <= W + 8) : null;
+      if (cv !== nd.capVis) { nd.capVis = cv; nd.cap.style.visibility = cv === null ? '' : (cv ? 'visible' : 'hidden'); }
     }
   });
 }
@@ -936,6 +991,7 @@ function measure() {
   if (openPiece && flyNode) {
     if (state === 'open') {
       var r = plinthRect(openPiece);
+      flyTo = r;
       setNodeRect(flyNode, r);
       positionShadow(r);
     } else if (state === 'opening') {
@@ -945,6 +1001,8 @@ function measure() {
       if (near) { var nd = near.node; flyTo = { x: near.cx - nd.w / 2, y: BASE - nd.h, w: nd.w, h: nd.h }; }
     }
   }
+  /* girar o aparelho com a vista aberta troca a geometria do card */
+  if (state !== 'row') cardEl.style.transform = cardTransformFor(lastCaF);
   fitTitle();
 }
 function fitBrand() {
@@ -958,13 +1016,18 @@ function fitBrand() {
     brandEl.style.fontSize = Math.max(24, cur * max / w) + 'px';
   }
 }
+/* peça voadora (abrir/fechar): posição por left/top/width/height de UM
+   elemento só; a fileira inteira usa transform (ver layoutRow) */
 function setNodeRect(nd, r) {
+  nd.fly = true;
+  nd.el.style.transform = '';
   nd.el.style.left = r.x + 'px';
   nd.el.style.top = r.y + 'px';
   nd.el.style.width = r.w + 'px';
   nd.el.style.height = r.h + 'px';
 }
 function nodeRect(nd) {
+  if (!nd.fly) return { x: nd.x, y: nd.y, w: nd.w, h: nd.h }; /* sem ler o DOM */
   return { x: parseFloat(nd.el.style.left) || 0, y: parseFloat(nd.el.style.top) || 0, w: parseFloat(nd.el.style.width) || nd.w, h: parseFloat(nd.el.style.height) || nd.h };
 }
 function positionShadow(r) {
@@ -1006,11 +1069,15 @@ function onPointerMove(e) {
   scroll += dx; target = scroll;
   lastX = e.clientX; lastT = now; lastMoveT = now;
   moved = Math.max(moved, Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY));
-  layoutRow();
+  /* o desenho da fileira acontece no próximo quadro (no máximo 1 por
+     quadro), não a cada evento do ponteiro */
+  rowDirty = true;
+  startLoop();
 }
 function onPointerUp(e) {
   if (!dragging) return;
   dragging = false;
+  if (rowDirty) { rowDirty = false; layoutRow(); }
   stage.classList.remove('dragging');
   if (performance.now() - lastMoveT > 80) vel = 0;
   if (moved < 6 && downNode) {
@@ -1060,37 +1127,84 @@ function onKey(e) {
 }
 
 /* ---------------- abrir / fechar ---------------- */
-function fillCard(p) {
+function rowsHTML(rows, st) {
+  return rows.map(function (r) {
+    return '<div class="r rk-' + r[0] + '"><span class="k">' + esc(r[1]) + '</span><span class="v' + (r[0] === 'estoque' && st.key !== 'ok' ? ' warn' : '') + '">' + esc(r[2]) + '</span></div>';
+  }).join('');
+}
+function cardRowsOf(p) {
   var a = artisanOf(p), st = stockOf(p);
-  $('pdp-sub').textContent = a.name + ' · ' + (a.craft || p.category);
-  $('pdp-name').textContent = p.name;
-  $('card-copy').textContent = p.description || '';
-  var rows = [
+  return [
     ['artesa', 'Artesã', a.name + (a.craft ? ' · ' + a.craft : '')],
     ['tecnica', 'Técnica', p.technique || '—'],
     ['categoria', 'Categoria', p.category || '—'],
     ['setor', 'Setor / vitrine', p.location || '—'],
     ['estoque', 'Estoque', (p.qty || 0) + ' un. — ' + st.label]
   ];
-  $('card-rows').innerHTML = rows.map(function (r) {
-    return '<div class="r rk-' + r[0] + '"><span class="k">' + esc(r[1]) + '</span><span class="v' + (r[0] === 'estoque' && st.key !== 'ok' ? ' warn' : '') + '">' + esc(r[2]) + '</span></div>';
-  }).join('');
+}
+function outOfStockHTML() {
+  return '<b>Esgotado no momento.</b> Fale com a loja para encomendar uma peça igual — ' + esc(settings.address || '') + '.';
+}
+/* Atualização viva da vista aberta (estoque mudou em outra aba): troca só
+   os textos, SEM fechar o formulário do pedido nem apagar o que o cliente
+   digitou, e sem apagar a confirmação de um pedido recém-enviado. */
+function refreshOpenCard(p) {
+  var a = artisanOf(p), st = stockOf(p);
+  $('pdp-sub').textContent = a.name + ' · ' + (a.craft || p.category);
+  $('pdp-name').textContent = p.name;
+  $('card-copy').textContent = p.description || '';
+  $('card-rows').innerHTML = rowsHTML(cardRowsOf(p), st);
+  $('card-price').textContent = fmtBRL(p.price);
+  var want = $('want'), avail = $('avail'), errEl = $('of-error'), sendBtn = $('of-send');
+  if ($('order-form').hidden) {
+    if (st.key === 'out') {
+      want.disabled = true;
+      want.textContent = 'Esgotado no momento';
+      avail.innerHTML = outOfStockHTML();
+      avail.className = 'show';
+      avail.dataset.state = 'out';
+    } else {
+      want.disabled = false;
+      want.textContent = 'Quero esta peça';
+      if (avail.dataset.state === 'out') { avail.className = ''; avail.innerHTML = ''; avail.dataset.state = ''; }
+    }
+  } else if (st.key === 'out') {
+    sendBtn.disabled = true;
+    errEl.textContent = 'Esta peça acabou de esgotar no estoque.';
+    errEl.className = 'of-error show';
+    errEl.dataset.state = 'out';
+  } else {
+    if (sendBtn.textContent !== 'Enviando…') sendBtn.disabled = false;
+    if (errEl.dataset.state === 'out') { errEl.className = 'of-error'; errEl.textContent = ''; errEl.dataset.state = ''; }
+    updateOrderTotal(); /* ajusta a quantidade se passou do novo máximo */
+  }
+}
+function fillCard(p) {
+  var a = artisanOf(p), st = stockOf(p);
+  $('pdp-sub').textContent = a.name + ' · ' + (a.craft || p.category);
+  $('pdp-name').textContent = p.name;
+  $('card-copy').textContent = p.description || '';
+  $('card-rows').innerHTML = rowsHTML(cardRowsOf(p), st);
   $('card-price').textContent = fmtBRL(p.price);
   $('card-price-note').textContent = 'repassado 100% para a artesã';
   var want = $('want');
   var avail = $('avail');
   avail.className = '';
   avail.innerHTML = '';
+  avail.dataset.state = '';
   /* o formulário do pedido sempre começa fechado ao trocar de peça */
   $('order-form').hidden = true;
   want.style.display = '';
   $('of-error').className = 'of-error';
   $('of-error').textContent = '';
+  $('of-error').dataset.state = '';
+  $('of-send').disabled = false;
   if (st.key === 'out') {
     want.disabled = true;
     want.textContent = 'Esgotado no momento';
-    avail.innerHTML = '<b>Esgotado no momento.</b> Fale com a loja para encomendar uma peça igual — ' + esc(settings.address || '') + '.';
+    avail.innerHTML = outOfStockHTML();
     avail.className = 'show';
+    avail.dataset.state = 'out';
   } else {
     want.disabled = false;
     want.textContent = 'Quero esta peça';
@@ -1116,9 +1230,12 @@ function openPieceBySku(sku, node) {
   /* a cópia mais próxima pode estar fora da tela (visibility hidden):
      a peça voadora tem que aparecer */
   flyNode.el.style.visibility = 'visible';
+  /* passa da fileira (transform) para o voo (left/top/width/height) sem
+     salto: o primeiro quadro já parte do mesmo retângulo */
+  setNodeRect(flyNode, homeRect);
   setMenu(false);
   /* a transição do fade-in inicial não pode atrasar a linha do tempo */
-  nodes.forEach(function (n2) { n2.el.style.transition = ''; });
+  nodes.forEach(function (n2) { n2.el.style.transition = ''; n2.spin.style.transition = ''; });
   brandEl.style.transition = ''; navEl.style.transition = ''; $('summary').style.transition = '';
   menuBtn.style.transition = ''; adminLink.style.transition = '';
   state = 'opening';
@@ -1127,6 +1244,7 @@ function openPieceBySku(sku, node) {
   stage.classList.add('opening');
   pdpEl.setAttribute('aria-hidden', 'false');
   flyNode.el.style.zIndex = '6';
+  fitTitle(); /* uma vez só aqui (antes rodava a cada quadro da linha do tempo) */
   if (reduced || instant) { clockT = 2.6; applyTimeline(2.6); finishOpen(); instant = false; return; }
   if (window.location.hash !== '#/peca/' + p.sku) { try { history.replaceState(null, '', '#/peca/' + p.sku); } catch (e) {} }
   startLoop();
@@ -1207,9 +1325,19 @@ function applyTimeline(t) {
   titleEl.style.transform = 'translateY(' + ((1 - tiF) * 18 * s) + 'px)';
   /* card e fechar: 2.05 → 2.6 */
   var caF = iosOut(clamp((t - 2.05) / 0.55, 0, 1));
+  lastCaF = caF;
   cardEl.style.opacity = caF;
+  cardEl.style.transform = cardTransformFor(caF);
   closeEl.style.opacity = caF;
-  fitTitle();
+}
+/* entrada suave do card: sobe uns pixels e cresce de 97% a 100%, só com
+   transform. No desktop o card é centrado verticalmente (translateY(-50%)
+   no CSS); no celular e em paisagem curta o CSS usa transform:none. */
+var lastCaF = 0;
+function cardTransformFor(caF) {
+  var k = 1 - caF;
+  if (!mobile && !shortH) return 'translate3d(0,calc(-50% + ' + (k * 16).toFixed(2) + 'px),0) scale(' + (0.97 + 0.03 * caF).toFixed(4) + ')';
+  return 'translate3d(0,' + (k * 18).toFixed(2) + 'px,0) scale(' + (0.98 + 0.02 * caF).toFixed(4) + ')';
 }
 function fitTitle() {
   var nameEl = $('pdp-name');
@@ -1219,7 +1347,7 @@ function fitTitle() {
   /* orçamento de largura: no celular, a largura da tela; no desktop, até
      a peça; em paisagem curta, a largura da área livre à esquerda do
      painel do card (o título fica em cima, não ao lado da peça) */
-  var end = mobile ? (W - 32) : (parseFloat(flyNode.el.style.left) - 24 * S);
+  var end = mobile ? (W - 32) : (((flyTo ? flyTo.x : 0) || 0) - 24 * S);
   if (shortH) end = W - cardW() - 48;
   var budget = end - 30 * (mobile ? 1 : S);
   /* mede a largura VISUAL (depois do scaleX .66), não o offsetWidth
@@ -1248,6 +1376,7 @@ function finishOpen() {
   stage.classList.remove('opening');
   stage.classList.add('open');
   applyTimeline(2.6);
+  fitTitle();
   try { closeEl.focus({ preventScroll: true }); } catch (e) { try { closeEl.focus(); } catch (e2) {} }
 }
 function finishClose() {
@@ -1255,6 +1384,14 @@ function finishClose() {
   stage.classList.remove('closing');
   stage.classList.remove('open');
   if (flyNode) {
+    /* volta da peça voadora para a fileira: layoutRow volta a posicionar
+       por transform; o tamanho próprio vem de nd.w/nd.h */
+    flyNode.fly = false; flyNode.hid = null;
+    flyNode.el.style.left = ''; flyNode.el.style.top = '';
+    flyNode.el.style.width = flyNode.w + 'px'; flyNode.el.style.height = flyNode.h + 'px';
+    flyNode.sw = flyNode.w; flyNode.sh = flyNode.h;
+    flyNode.el.style.transform = ''; flyNode.el.style.translate = '';
+    shadowEl.style.translate = '';
     flyNode.el.style.zIndex = '';
     flyNode.spin.style.transform = '';
     flyNode.el.style.opacity = '';
@@ -1277,9 +1414,14 @@ function finishClose() {
   document.querySelector('#pdp .title').style.opacity = 0;
   document.querySelector('#pdp .title').style.transform = '';
   cardEl.style.opacity = 0;
+  cardEl.style.transform = '';
+  lastCaF = 0;
   closeEl.style.opacity = 0;
   pdpEl.setAttribute('aria-hidden', 'true');
   $('avail').className = '';
+  $('avail').dataset.state = '';
+  /* a lista de peças mudou enquanto a vista estava aberta: refaz agora */
+  if (needsRowRebuild) { needsRowRebuild = false; buildRow(); measure(); }
   layoutRow();
 }
 
@@ -1307,7 +1449,9 @@ function startLoop() {
     lastTs = ts;
     /* inércia da fileira: decaimento exponencial de cauda longa */
     if (state === 'row') {
-      if (!dragging) {
+      if (dragging) {
+        if (rowDirty) { rowDirty = false; layoutRow(); }
+      } else {
         if (Math.abs(vel) >= VEL_STOP) { target += vel * dt; vel *= Math.exp(-dt / FLING_TAU); }
         else vel = 0;
         var k = 1 - Math.exp(-dt / 0.12);
@@ -1359,20 +1503,28 @@ function enter() {
   $('summary').style.opacity = 1;
   menuBtn.style.opacity = 1;
   adminLink.style.opacity = 0.45;
+  /* a subida de entrada anima o .spin (filho); o transform do próprio
+     .piece guarda a posição na fileira e não pode ser sobrescrito */
   nodes.forEach(function (nd) {
     nd.el.style.transition = 'none';
     nd.el.style.opacity = '0';
-    nd.el.style.transform = 'translateY(' + rise + 'px)';
+    nd.spin.style.transition = 'none';
+    nd.spin.style.transform = 'translateY(' + rise + 'px)';
   });
   void stage.offsetWidth;
   nodes.forEach(function (nd) {
-    nd.el.style.transition = 'opacity 1s ' + ease + ', transform 1s ' + ease;
+    nd.el.style.transition = 'opacity 1s ' + ease;
     nd.el.style.opacity = '1';
-    nd.el.style.transform = '';
+    nd.spin.style.transition = 'transform 1s ' + ease;
+    nd.spin.style.transform = '';
   });
   setTimeout(function () {
     entering = false;
-    nodes.forEach(function (nd) { nd.el.style.transition = ''; nd.el.style.transform = ''; });
+    nodes.forEach(function (nd) {
+      nd.el.style.transition = '';
+      nd.spin.style.transition = '';
+      if (nd !== flyNode) nd.spin.style.transform = '';
+    });
     brandEl.style.transition = ''; navEl.style.transition = ''; $('summary').style.transition = '';
     menuBtn.style.transition = ''; adminLink.style.transition = '';
   }, 1100);
@@ -1391,16 +1543,89 @@ function preloadImages() {
     });
   });
 }
+/* ---------------- atualização viva (outra aba mexeu no banco) ---------------- */
+var needsRowRebuild = false, syncing = false, syncAgain = false;
+function findPieceBySku(sku) {
+  for (var i = 0; i < allPieces.length; i++) { if (allPieces[i].sku === sku) return allPieces[i]; }
+  return null;
+}
+function piecesSig() {
+  return viewPieces.map(function (p) { return p.sku + '|' + displayPhotoOf(p); }).join(',');
+}
+/* Atualiza textos e estado de cada cópia da fileira SEM recriá-las: a peça
+   voadora (flyNode) e a rolagem ficam exatamente onde estão. */
+function updateNodesInPlace() {
+  nodes.forEach(function (nd) {
+    var up = findPieceBySku(nd.p.sku);
+    if (!up) return;
+    nd.p = up;
+    var st = stockOf(up);
+    nd.el.classList.toggle('soldout', st.key === 'out');
+    nd.el.setAttribute('aria-label', up.name + ', ' + fmtBRL(up.price));
+    var nm = nd.el.querySelector('.cap .nm'), pr = nd.el.querySelector('.cap .pr'), sl = nd.el.querySelector('.cap .st');
+    if (nm) nm.textContent = up.name;
+    if (pr) pr.textContent = fmtBRL(up.price);
+    if (sl) sl.textContent = st.label;
+  });
+}
+function syncLiveData() {
+  if (!entered && !nodes.length) return;
+  if (syncing) { syncAgain = true; return; }
+  syncing = true;
+  loadLiveData().then(function (d) {
+    if (!d) return;
+    var prevSig = piecesSig();
+    applyData(d);
+    var nextSig = piecesSig();
+    if (state === 'row') {
+      if (nextSig === prevSig) updateNodesInPlace();
+      else { buildRow(); measure(); layoutRow(); }
+    } else {
+      /* vista aberta (ou abrindo/fechando): nunca recria a fileira aqui —
+         destruiria a peça voadora. Só atualiza no lugar. */
+      updateNodesInPlace();
+      if (openPiece) {
+        var up = findPieceBySku(openPiece.sku);
+        if (up) { openPiece = up; refreshOpenCard(up); if (state === 'open') fitTitle(); }
+      }
+      if (nextSig !== prevSig) needsRowRebuild = true;
+    }
+  }).catch(function () {}).then(function () {
+    syncing = false;
+    if (syncAgain) { syncAgain = false; syncLiveData(); }
+  });
+}
+function onSyncMessage(msg) {
+  if (!msg || typeof msg !== 'object' || msg.source === LANDING_TAB_ID) return;
+  if (msg.id && msg.id === lastSyncMsgId) return; /* BroadcastChannel + storage: mesmo aviso */
+  lastSyncMsgId = msg.id || '';
+  syncLiveData();
+}
+function startSync() {
+  if (syncStarted) return;
+  syncStarted = true;
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      syncChannel = new BroadcastChannel(SYNC_CHANNEL);
+      syncChannel.onmessage = function (e) { onSyncMessage(e.data); };
+    }
+  } catch (e) { syncChannel = null; }
+  window.addEventListener('storage', function (e) {
+    if (e.key !== SYNC_LS_KEY || !e.newValue) return;
+    var msg = null;
+    try { msg = JSON.parse(e.newValue); } catch (err) {}
+    onSyncMessage(msg);
+  });
+}
 function boot() {
+  startSync();
   loadLiveData().then(function (data) {
     applyData(data);
     buildRow();
     measure();
     window.addEventListener('resize', function () { measure(); });
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden && state === 'row') {
-        loadLiveData().then(function (d) { if (d) { applyData(d); buildRow(); measure(); layoutRow(); } });
-      }
+      if (!document.hidden) syncLiveData();
     });
     preloadImages().then(function () {
       measureRow();
@@ -1519,6 +1744,7 @@ $('order-form').addEventListener('submit', function (ev) {
     var avail = $('avail');
     avail.innerHTML = '<b>Pedido enviado! Nº ' + esc(num) + '</b><br>' + qty + ' un. de ' + esc(openPiece.name) + ' — total ' + esc(fmtBRL(order.total)) + '.<br>Retire na loja e pague lá: Centro de Artesanato, Aracati/CE — ' + esc(settings.address || '') + '.';
     avail.className = 'show';
+    avail.dataset.state = 'order';
   }).catch(function () {
     sendBtn.disabled = false;
     sendBtn.textContent = 'Enviar pedido';

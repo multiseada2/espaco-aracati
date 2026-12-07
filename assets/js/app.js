@@ -160,8 +160,9 @@ function clampNum(v, min, max, def) {
   if (!isFinite(n)) return def;
   return Math.min(max, Math.max(min, n));
 }
-function toast(msg) {
+function toast(msg, durationMs) {
   var root = $('#toast-root');
+  if (!root) return;
   var el = document.createElement('div');
   el.className = 'toast';
   el.setAttribute('role', 'status');
@@ -170,7 +171,7 @@ function toast(msg) {
   setTimeout(function () {
     el.classList.add('leaving');
     setTimeout(function () { el.remove(); }, 220);
-  }, 4000);
+  }, durationMs || 4000);
 }
 function download(filename, text, mime) {
   var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
@@ -440,6 +441,82 @@ function idbReplace(store, records) {
     tx.onabort = function () { reject(tx.error || new Error('replace abortado: ' + store)); };
   });
 }
+/* União atômica: lê o que já está no store, junta com a cópia em memória
+   (a memória vence nos ids que ela conhece; o que só existe no banco —
+   ex.: pedido novo feito na landing — é preservado) e regrava tudo na
+   MESMA transação. Transações readwrite no mesmo store são serializadas
+   pelo IndexedDB, então não corre contra o saveOrder() da landing.
+   Resolve com a lista final (união). */
+function idbMergeReplace(store, memRecords, keyField) {
+  return new Promise(function (resolve, reject) {
+    var tx = idbDb.transaction(store, 'readwrite');
+    var os = tx.objectStore(store);
+    var merged = [];
+    var req = os.getAll();
+    req.onsuccess = function () {
+      var map = {}, order = [];
+      (req.result || []).forEach(function (r) {
+        var k = r[keyField];
+        if (!(k in map)) order.push(k);
+        map[k] = r;
+      });
+      (memRecords || []).forEach(function (r) {
+        var k = r[keyField];
+        if (!(k in map)) order.push(k);
+        map[k] = r;
+      });
+      merged = order.map(function (k) { return map[k]; });
+      os.clear();
+      merged.forEach(function (r) { os.put(r); });
+    };
+    req.onerror = function () { reject(req.error || new Error('getAll falhou: ' + store)); };
+    tx.oncomplete = function () { resolve(merged); };
+    tx.onerror = function () { reject(tx.error || new Error('merge falhou: ' + store)); };
+    tx.onabort = function () { reject(tx.error || new Error('merge abortado: ' + store)); };
+  });
+}
+/* União de vendas + itens (vendas nunca são excluídas na interface).
+   Vendas que só existem no banco (feitas em outra aba) são preservadas,
+   junto com seus itens. Resolve com as vendas extras já no formato da
+   memória (items embutidos), para o chamador incorporar a db.sales. */
+function idbMergeSales(saleRows, itemRows) {
+  return new Promise(function (resolve, reject) {
+    var tx = idbDb.transaction(['sales', 'saleItems'], 'readwrite');
+    var sOs = tx.objectStore('sales'), iOs = tx.objectStore('saleItems');
+    var extras = [];
+    var dbSales = null, dbItems = null;
+    function step() {
+      if (!dbSales || !dbItems) return;
+      var memIds = {};
+      saleRows.forEach(function (s) { memIds[s.id] = true; });
+      var extraRows = dbSales.filter(function (s) { return !memIds[s.id]; });
+      var extraIds = {};
+      extraRows.forEach(function (s) { extraIds[s.id] = true; });
+      var extraItemRows = dbItems.filter(function (it) { return extraIds[it.saleId]; });
+      extraItemRows.sort(function (a, b) {
+        return (parseInt(String(a.id).split(':').pop(), 10) || 0) - (parseInt(String(b.id).split(':').pop(), 10) || 0);
+      });
+      extras = extraRows.map(function (s) {
+        return {
+          id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, total: s.total,
+          items: extraItemRows.filter(function (it) { return it.saleId === s.id; }).map(function (it) {
+            return { sku: it.sku, name: it.name, artisanId: it.artisanId, price: it.price, qty: it.qty };
+          })
+        };
+      });
+      sOs.clear(); iOs.clear();
+      saleRows.concat(extraRows).forEach(function (r) { sOs.put(r); });
+      itemRows.concat(extraItemRows).forEach(function (r) { iOs.put(r); });
+    }
+    var r1 = sOs.getAll(), r2 = iOs.getAll();
+    r1.onsuccess = function () { dbSales = r1.result || []; step(); };
+    r2.onsuccess = function () { dbItems = r2.result || []; step(); };
+    r1.onerror = r2.onerror = function () { reject(new Error('getAll falhou: sales/saleItems')); };
+    tx.oncomplete = function () { resolve(extras); };
+    tx.onerror = function () { reject(tx.error || new Error('merge de vendas falhou')); };
+    tx.onabort = function () { reject(tx.error || new Error('merge de vendas abortado')); };
+  });
+}
 /* Grava ou atualiza UM registro só (sem apagar os outros do store).
    Usado para pedidos: a landing pode gravar um pedido enquanto o admin
    está aberto, e um saveDB() completo não pode apagar esse pedido novo. */
@@ -467,7 +544,10 @@ function readLegacyLocal() {
   } catch (e) { return null; }
 }
 function writeLegacyLocal() {
-  try { localStorage.setItem(DB_KEY, JSON.stringify(db)); } catch (e) { /* sem espaço */ }
+  try { localStorage.setItem(DB_KEY, JSON.stringify(db)); return true; } catch (e) {
+    console.error('[Espaço Aracati] Fallback localStorage falhou:', e);
+    return false;
+  }
 }
 
 /* Remonta o estado em memória a partir dos stores (vendas + itens reunidos). */
@@ -545,8 +625,9 @@ function loadDB() {
 /* Persiste o estado inteiro no IndexedDB (vendas normalizadas: sales +
    saleItems). Chamadas enfileiradas para não perder escrita concorrente.
    Retorna uma Promise que resolve quando a escrita termina. */
-function writeAllToIDB() {
-  if (!idbAvailable || !idbDb) { writeLegacyLocal(); return Promise.resolve(); }
+function writeAllToIDB(opts) {
+  var replaceAll = !!(opts && opts.replaceAll);
+  if (!idbAvailable || !idbDb) { return Promise.resolve(writeLegacyLocal()); }
   var saleRows = db.sales.map(function (s) {
     return { id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, total: s.total };
   });
@@ -557,24 +638,187 @@ function writeAllToIDB() {
     });
   });
   var popRows = Object.keys(db.popDone).map(function (d) { return { date: d, done: db.popDone[d] }; });
+  /* `pieces` NÃO usa união: peças podem ser apagadas, e a união as
+     traria de volta. A consistência entre abas vem da sincronização. */
+  var ordersJob = replaceAll
+    ? idbReplace('orders', db.orders || [])
+    : idbMergeReplace('orders', db.orders || [], 'id').then(function (merged) {
+        if (db) db.orders = merged;
+      });
+  var salesJob = replaceAll
+    ? Promise.all([idbReplace('sales', saleRows), idbReplace('saleItems', itemRows)])
+    : idbMergeSales(saleRows, itemRows).then(function (extras) {
+        if (db && extras.length) db.sales = db.sales.concat(extras);
+      });
   return Promise.all([
     idbReplace('pieces', db.pieces),
     idbReplace('artisans', db.artisans),
-    idbReplace('sales', saleRows),
-    idbReplace('saleItems', itemRows),
+    salesJob,
     idbReplace('users', db.users),
     idbReplace('cycles', db.cycles),
     idbReplace('popsChecklists', popRows),
     idbReplace('settings', [{ key: 'main', value: db.settings }]),
-    idbReplace('orders', db.orders || [])
-  ]);
+    ordersJob
+  ]).then(function () { return true; });
 }
-function saveDB() {
-  saveQueue = saveQueue.then(function () { return writeAllToIDB(); }).catch(function () { writeLegacyLocal(); });
+var SAVE_ERROR_MSG = 'Não consegui gravar agora. Feche e abra o app de novo; se continuar, faça uma cópia de segurança.';
+var lastSaveErrToastAt = 0;
+function reportSaveError() {
+  var now = Date.now();
+  if (now - lastSaveErrToastAt < 5000) return;
+  lastSaveErrToastAt = now;
+  toast(SAVE_ERROR_MSG, 6500);
+}
+/* Grava no banco. Nunca falha em silêncio: erro vai para o console, tenta
+   de novo 1 vez após ~1 s e, se ainda falhar, grava no localStorage (reserva)
+   e avisa na tela. A fila nunca fica rejeitada. Resolve true/false. */
+function saveDB(opts) {
+  saveQueue = saveQueue.then(function () {
+    if (!idbAvailable || !idbDb) {
+      if (writeLegacyLocal()) { notifyDBChange('save'); return true; }
+      reportSaveError();
+      return false;
+    }
+    return writeAllToIDB(opts).catch(function (err1) {
+      console.error('[Espaço Aracati] Erro ao gravar no IndexedDB (tentativa 1/2):', err1);
+      return new Promise(function (r) { setTimeout(r, 1000); }).then(function () {
+        return writeAllToIDB(opts);
+      });
+    }).then(function () {
+      notifyDBChange('save');
+      return true;
+    }, function (err2) {
+      console.error('[Espaço Aracati] Erro ao gravar no IndexedDB após nova tentativa:', err2);
+      writeLegacyLocal();
+      reportSaveError();
+      return false;
+    });
+  }).catch(function (err) {
+    console.error('[Espaço Aracati] Erro inesperado em saveDB:', err);
+    return false;
+  });
   return saveQueue;
 }
 /* Aguarda todas as escritas pendentes — usado por testes e antes de recarregar. */
 function flushDB() { return saveQueue; }
+
+/* ---------------- sincronização entre abas ----------------
+   Quando uma aba grava (saveDB com sucesso), avisa as outras por
+   BroadcastChannel e, como reserva, pelo evento `storage` (localStorage).
+   Quem recebe recarrega o `db` do IndexedDB (SÓ LEITURA — nunca chama
+   saveDB, senão duas abas se avisariam para sempre) e redesenha a tela,
+   adiando o redesenho se houver modal aberto ou campo em edição.
+   Tudo local ao navegador: nenhuma rede. */
+var SYNC_CHANNEL = 'espaco-aracati-db';
+var SYNC_LS_KEY = 'ea_db_sync_v1';
+var TAB_ID = 'adm-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+var syncSeq = 0, syncChannel = null, lastSyncMsgId = '';
+var syncReloading = false, syncReloadAgain = false, pendingSyncRender = false;
+function notifyDBChange(reason) {
+  var payload = { id: TAB_ID + ':' + (++syncSeq), source: TAB_ID, ts: Date.now(), reason: reason || 'save' };
+  try { if (syncChannel) syncChannel.postMessage(payload); } catch (e) {}
+  /* o evento `storage` só dispara nas OUTRAS abas */
+  try { localStorage.setItem(SYNC_LS_KEY, JSON.stringify(payload)); } catch (e) {}
+}
+/* Atualiza a lista antiga com os dados novos MANTENDO os mesmos objetos
+   (uma janela de edição aberta guarda referência à peça/artesã). */
+function reconcileList(oldArr, newArr, key) {
+  var map = {};
+  (oldArr || []).forEach(function (o) { map[o[key]] = o; });
+  return (newArr || []).map(function (n) {
+    var o = map[n[key]];
+    if (!o) return n;
+    Object.keys(o).forEach(function (k) { if (!(k in n)) delete o[k]; });
+    Object.assign(o, n);
+    return o;
+  });
+}
+function adoptFreshDB(fresh) {
+  fresh.pieces = reconcileList(db.pieces, fresh.pieces, 'id');
+  fresh.artisans = reconcileList(db.artisans, fresh.artisans, 'id');
+  fresh.orders = reconcileList(db.orders, fresh.orders, 'id');
+  fresh.users = reconcileList(db.users, fresh.users, 'username');
+  Object.assign(db, fresh);
+}
+/* Somente leitura. Espera a fila de gravação desta aba terminar antes de ler. */
+function reloadDBFromIDB() {
+  return saveQueue.then(function () {
+    if (!db) return false;
+    if (idbAvailable && idbDb) {
+      return Promise.all([
+        idbGetAll('pieces'), idbGetAll('artisans'), idbGetAll('sales'),
+        idbGetAll('saleItems'), idbGetAll('users'), idbGetAll('cycles'),
+        idbGetAll('popsChecklists'), idbGetAll('settings'), idbGetAll('orders')
+      ]).then(function (r) {
+        if (!(r[0].length || r[1].length || r[2].length || r[4].length)) return false;
+        adoptFreshDB(assembleFromIDB(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]));
+        return true;
+      });
+    }
+    var legacy = readLegacyLocal();
+    if (legacy) { legacy.orders = legacy.orders || []; adoptFreshDB(legacy); return true; }
+    return false;
+  }).then(function (ok) {
+    if (ok) applyTheme();
+    return ok;
+  }).catch(function (err) {
+    console.error('[Espaço Aracati] Falha ao recarregar dados de outra aba:', err);
+    return false;
+  });
+}
+/* Há algo que um redesenho da tela estragaria? */
+function isUserBusyEditing() {
+  var mr = $('#modal-root');
+  if (mr && mr.innerHTML.trim()) return true;
+  if (document.body.classList.contains('printing-labels') || document.body.classList.contains('printing-receipt')) return true;
+  if ($('#scan-video')) return true;
+  var view = $('#view'), ae = document.activeElement;
+  if (view && ae && view.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return true;
+  if (currentRoute() === '/sales' && cart.length > 0) return true;
+  return false;
+}
+function applySyncedRender() {
+  var appView = $('#app-view');
+  if (!appView || appView.hidden) return; /* tela de login: só mantém db atualizado */
+  if (!currentUser()) { showLogin('Sua sessão foi encerrada. Entre de novo para continuar.'); return; }
+  if (isUserBusyEditing()) {
+    pendingSyncRender = true;
+    renderNav(); /* só o contador de pedidos do menu */
+    return;
+  }
+  render({ silent: true });
+}
+function runSyncReload() {
+  syncReloading = true;
+  reloadDBFromIDB().then(function (ok) { if (ok) applySyncedRender(); }).catch(function () {}).then(function () {
+    syncReloading = false;
+    if (syncReloadAgain) { syncReloadAgain = false; runSyncReload(); }
+  });
+}
+function onSyncMessage(msg) {
+  if (!msg || typeof msg !== 'object' || msg.source === TAB_ID) return;
+  if (msg.id && msg.id === lastSyncMsgId) return; /* BroadcastChannel + storage: mesmo aviso */
+  lastSyncMsgId = msg.id || '';
+  if (!db) return;
+  if (syncReloading) { syncReloadAgain = true; return; }
+  runSyncReload();
+}
+function initCrossTabSync() {
+  if (syncChannel || initCrossTabSync.done) return;
+  initCrossTabSync.done = true;
+  try {
+    if (typeof BroadcastChannel === 'function') {
+      syncChannel = new BroadcastChannel(SYNC_CHANNEL);
+      syncChannel.onmessage = function (e) { onSyncMessage(e.data); };
+    }
+  } catch (e) { syncChannel = null; }
+  window.addEventListener('storage', function (e) {
+    if (e.key !== SYNC_LS_KEY || !e.newValue) return;
+    var msg = null;
+    try { msg = JSON.parse(e.newValue); } catch (err) {}
+    onSyncMessage(msg);
+  });
+}
 /* Apaga tudo (IndexedDB + localStorage) — LGPD: apagar meus dados. */
 function eraseAllData() {
   var done = (idbAvailable && idbDb) ? idbClearAll().catch(function () {}) : Promise.resolve();
@@ -774,12 +1018,26 @@ function enhanceTables(root) {
   });
 }
 
+var sidebarBackdropTimer = 0;
 function setSidebarOpen(open) {
   var sb = $('#sidebar');
   var bd = $('#sidebar-backdrop');
   if (!sb) return;
   sb.classList.toggle('open', !!open);
-  if (bd) bd.hidden = !open;
+  if (bd) {
+    /* fade: ao abrir tira o hidden e acende a classe no quadro seguinte;
+       ao fechar apaga a classe (pointer-events:none na hora) e só esconde
+       depois do fade. O timer é cancelado se reabrir rápido. */
+    clearTimeout(sidebarBackdropTimer);
+    if (open) {
+      bd.hidden = false;
+      void bd.offsetWidth;
+      bd.classList.add('open');
+    } else if (!bd.hidden) {
+      bd.classList.remove('open');
+      sidebarBackdropTimer = setTimeout(function () { bd.hidden = true; }, 360);
+    }
+  }
   ['#btn-menu', '#btn-bottom-menu'].forEach(function (sel) {
     var b = $(sel);
     if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -827,23 +1085,44 @@ function showLogin(msg) {
   var errEl = $('#login-error');
   if (msg) { errEl.textContent = msg; errEl.hidden = false; } else { errEl.hidden = true; }
 }
-function render() {
+/* render({ silent: true }) = redesenho vindo de sincronização entre abas:
+   mantém a rolagem, não repete a animação de entrada, não fecha o menu e
+   devolve o que estava digitado nos filtros da tela. */
+function render(opts) {
+  var silent = !!(opts && opts.silent);
+  pendingSyncRender = false;
   var user = currentUser();
   if (!user) { showLogin('Sua sessão expirou depois de 12 horas. Entre de novo para continuar.'); return; }
   renderNav();
   var view = $('#view');
   var fn = ROUTES[currentRoute()] || renderDashboard;
+  var sy = window.scrollY, filters = null;
+  if (silent) {
+    filters = [];
+    view.querySelectorAll('.toolbar input[id], .toolbar select[id]').forEach(function (el) { filters.push([el.id, el.value]); });
+  }
   view.innerHTML = '';
   fn(view);
   var help = HELP[currentRoute()];
   if (help) view.insertAdjacentHTML('afterbegin', helpBox(help));
   enhanceTables(view);
-  setSidebarOpen(false);
-  window.scrollTo(0, 0);
-  /* Animação de entrada da tela (respeita quem prefere sem animação). */
-  view.classList.remove('view-enter');
-  void view.offsetWidth;
-  view.classList.add('view-enter');
+  if (silent) {
+    filters.forEach(function (f) {
+      var el = document.getElementById(f[0]);
+      if (!el || !view.contains(el) || el.value === f[1]) return;
+      el.value = f[1];
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    window.scrollTo(0, sy);
+  } else {
+    setSidebarOpen(false);
+    window.scrollTo(0, 0);
+    /* Animação de entrada da tela (respeita quem prefere sem animação). */
+    view.classList.remove('view-enter');
+    void view.offsetWidth;
+    view.classList.add('view-enter');
+  }
   if (user.mustChange && !$('#mc-form')) showMustChangeModal();
 }
 
@@ -913,6 +1192,15 @@ function closeModal() {
     try { modalLastFocused.focus(); } catch (e) {}
   }
   modalLastFocused = null;
+  /* Se chegou uma atualização de outra aba enquanto a janela estava aberta,
+     redesenha agora. O setTimeout deixa quem chamou closeModal() já ter
+     chamado render() (que limpa pendingSyncRender) — evita redesenho duplo. */
+  if (pendingSyncRender) {
+    setTimeout(function () {
+      var av = $('#app-view');
+      if (pendingSyncRender && av && !av.hidden && !isUserBusyEditing() && currentUser()) render({ silent: true });
+    }, 0);
+  }
 }
 
 /* Troca obrigatória da senha de exemplo ou temporária: enquanto mustChange
@@ -1477,6 +1765,7 @@ function renderOrders(view) {
              aqui — ele reescreveria todos os stores e poderia reverter
              este pedido com dados desatualizados da memória). */
           idbPutOne('orders', o).then(function () {
+            notifyDBChange('orders');
             ordersFilterState = 'todos';
             render(); renderNav();
             toast('Pedido #' + orderNum(o) + ' marcado como entregue.');
@@ -1494,6 +1783,7 @@ function renderOrders(view) {
           o.status = 'pendente';
           o.deliveredAt = null;
           idbPutOne('orders', o).then(function () {
+            notifyDBChange('orders');
             ordersFilterState = 'todos';
             render(); renderNav();
             toast('Pedido #' + orderNum(o) + ' voltou para pendente.');
@@ -2617,7 +2907,7 @@ function renderSettings(view) {
           var hasActiveAdmin = clean.users.some(function (u) { return u.role === 'admin' && u.active !== false; });
           db = clean;
           if (!db.users.length || !hasActiveAdmin) db.users = keepUsers;
-          saveDB(); toast('Cópia recuperada. Seus dados voltaram.'); render();
+          saveDB({ replaceAll: true }); toast('Cópia recuperada. Seus dados voltaram.'); render();
         });
       } catch (err) { toast('Esse arquivo não é uma cópia válida. Escolha o arquivo que você baixou antes.'); }
     };
@@ -2627,7 +2917,7 @@ function renderSettings(view) {
   $('#btn-reset-demo').addEventListener('click', function () {
     confirmModal('Voltar aos dados de exemplo', 'Voltar aos dados de exemplo? As peças e vendas que você cadastrou serão apagadas.', function () {
       var users = db.users;
-      db = seedDB(); db.users = users; saveDB(); toast('Dados de exemplo de volta.'); render();
+      db = seedDB(); db.users = users; saveDB({ replaceAll: true }); toast('Dados de exemplo de volta.'); render();
     });
   });
   $('#btn-erase').addEventListener('click', function () {
@@ -2727,6 +3017,7 @@ function registerFail() {
   setLock(lock);
 }
 function bindShell() {
+  initCrossTabSync();
   $('#btn-logout').addEventListener('click', function () { clearSession(); cart = []; showLogin(); });
   $('#btn-menu').addEventListener('click', function () { setSidebarOpen(!$('#sidebar').classList.contains('open')); });
   $('#btn-bottom-menu').addEventListener('click', function () { setSidebarOpen(!$('#sidebar').classList.contains('open')); });
@@ -2742,9 +3033,21 @@ function bindShell() {
     else if (!$('#app-view').hidden) showLogin('Sua sessão expirou depois de 12 horas. Entre de novo para continuar.');
   });
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && !$('#app-view').hidden && !currentUser()) {
+    if (document.hidden) return;
+    if (!$('#app-view').hidden && !currentUser()) {
       showLogin('Sua sessão expirou depois de 12 horas. Entre de novo para continuar.');
+      return;
     }
+    /* aba que voltou de segundo plano pode ter perdido avisos: relê o banco */
+    if (!$('#app-view').hidden && !syncReloading) runSyncReload();
+  });
+  /* Ao sair de um campo, aplica o redesenho que ficou adiado. */
+  var viewEl = $('#view');
+  if (viewEl) viewEl.addEventListener('focusout', function () {
+    setTimeout(function () {
+      var av = $('#app-view');
+      if (pendingSyncRender && av && !av.hidden && !isUserBusyEditing() && currentUser()) render({ silent: true });
+    }, 150);
   });
   function updateOfflineBadge() {
     var badge = $('#offline-badge');
@@ -2783,12 +3086,22 @@ function bindShell() {
   if (updateBtn) updateBtn.addEventListener('click', function () {
     updateBtn.disabled = true;
     updateBtn.textContent = 'Atualizando…';
-    if (window.__swWaiting) {
-      window.__swWaiting.postMessage('skipWaiting');
-      setTimeout(function () { location.reload(); }, 1500);
-    } else {
-      location.reload();
+    /* espera as gravações pendentes (no máximo 8 s) antes de trocar a
+       versão: recarregar no meio de um saveDB lento perderia dados */
+    var proceeded = false;
+    function proceed() {
+      if (proceeded) return;
+      proceeded = true;
+      if (window.__swWaiting) {
+        window.__swWaiting.postMessage('skipWaiting');
+        setTimeout(function () { location.reload(); }, 2000);
+      } else {
+        location.reload();
+      }
     }
+    try {
+      Promise.race([flushDB(), new Promise(function (r) { setTimeout(r, 8000); })]).then(proceed, proceed);
+    } catch (e) { proceed(); }
   });
   var updateLater = $('#btn-update-later');
   if (updateLater) updateLater.addEventListener('click', function () { $('#update-banner').hidden = true; });
@@ -2843,7 +3156,7 @@ if ('serviceWorker' in navigator) {
       reg.update().catch(function () {});
     }).catch(function () {});
     /* Quando a versão nova assume, recarrega uma vez para mostrar ela —
-       mas só depois que as gravações pendentes terminarem (no máximo 3 s),
+       mas só depois que as gravações pendentes terminarem (no máximo 8 s),
        para não recarregar no meio de um saveDB e perder dados. */
     var reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
@@ -2852,7 +3165,7 @@ if ('serviceWorker' in navigator) {
         var done = false;
         function go() { if (!done) { done = true; location.reload(); } }
         try {
-          Promise.race([flushDB(), new Promise(function (r) { setTimeout(r, 3000); })]).then(go, go);
+          Promise.race([flushDB(), new Promise(function (r) { setTimeout(r, 8000); })]).then(go, go);
         } catch (e) { go(); }
       }
     });
