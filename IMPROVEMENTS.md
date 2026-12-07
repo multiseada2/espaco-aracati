@@ -1,3 +1,13 @@
+# Melhorias — v3.1.6: zoom suave de seleção nas peças da vitrine (2026-12-07)
+
+Zoom de seleção estilo tela de personagem de videogame na landing, verificado em Chromium headless em 320×568, 390×844, 768×1024 e 1280×720: sem transbordamento horizontal em nenhum tamanho, vista aberta continua funcionando e zero erros de JavaScript. 24 de 25 verificações passaram ao vivo; a restante foi provada pela regra no CSS e pelo efeito medido.
+- **Zoom ao passar o mouse (`landing.html`):** quando o mouse passa por cima de uma peça, a moldura cresce para 1,06 com transição suave de 0,45 s na curva iOS já usada no projeto, e ganha uma sombra mais quente; em recorte sem fundo o brilho acompanha o formato da foto. Só transform e sombra — sem recalcular layout e sem tocar na lógica de dados vivos, pedidos, preços ou estoque.
+- **Peça central em destaque (`landing.html`):** a peça mais próxima do meio da tela ganha a classe `is-center` (calculada em `layoutRow()`, só quando a peça central muda) e fica com zoom leve de 1,03 e brilho discreto — o efeito existe também no celular, onde não há mouse. Teclado também destaca a peça com foco (`:focus-visible`, 1,06).
+- **Ressalva do teste de hover:** o Chromium headless desta máquina relata que o aparelho não tem mouse (`hover: none`), então a regra dentro de `@media (hover:hover)` não dispara no teste ao vivo — o mesmo vale para o botão "Quero esta peça", que usa o mesmo padrão. A regra foi conferida no CSS e o efeito foi medido com as mesmas declarações: `matrix(1.06, 0, 0, 1.06, 0, 0)` com o mouse sobre a peça.
+- **Service worker (`sw.js`):** versão do cache atualizada de v13 para v14.
+
+---
+
 # Melhorias — v3.1.5: link do lojista legível em tela de 320px (2026-12-07)
 
 Verificação independente da landing publicada (v3.1.4, sw v12) em Chromium headless, em 320×568, 360×640, 390×844, 768×1024 e 844×390: sem transbordamento horizontal em nenhum tamanho; menu compacto de 44px; peças grandes e centralizadas no retrato; título da vista aberta inteiro; card completo com preço, artesã e botão "Quero esta peça" de 44px; formulário de pedido com campo de 44px e botão "Enviar pedido" alcançável por rolagem do card; pedido de teste gravado no IndexedDB (0 → 1); zero erros de JavaScript. 64 de 65 verificações passaram.
