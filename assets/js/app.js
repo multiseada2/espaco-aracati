@@ -75,10 +75,13 @@ function icon(name) {
 var PHOTO_PLACEHOLDER_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16l-1.5 10a2 2 0 0 1-2 1.8h-9A2 2 0 0 1 5.5 19L4 9Z"/><path d="M8.5 9V7a4 4 0 0 1 7 0v2"/><path d="M4 13.5h16M8.5 9l1 11M15.5 9l-1 11"/></svg>';
 var PHOTO_DATA_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
 var PHOTO_ASSET_RE = /^assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i;
+var PHOTO_URL_RE = /^(https:\/\/(firebasestorage\.googleapis\.com|[A-Za-z0-9.-]+\.firebasestorage\.app)\/|http:\/\/(127\.0\.0\.1|localhost):9199\/)/i;
 function photoSrc(piece) {
   var v = piece && typeof piece.photo === 'string' ? piece.photo.trim() : '';
   if (PHOTO_DATA_RE.test(v)) return v;
   if (PHOTO_ASSET_RE.test(v)) return v;
+  var u = piece && typeof piece.photoUrl === 'string' ? piece.photoUrl.trim() : '';
+  if (PHOTO_URL_RE.test(u)) return u;
   return '';
 }
 function photoPlaceholderHTML(cls) {
@@ -279,15 +282,15 @@ function verifyPassword(user, pass) {
 /* ---------------- dados (seed de demonstração) ---------------- */
 function seedDB() {
   var artisans = [
-    { id: 'art-maria', name: 'Maria do Carmo', craft: 'Palha', phone: '', since: '2021' },
-    { id: 'art-francisca', name: 'Francisca Ribeiro', craft: 'Renda', phone: '', since: '2019' },
-    { id: 'art-jose', name: 'José Alves', craft: 'Cerâmica', phone: '', since: '2020' },
-    { id: 'art-ana', name: 'Ana Beatriz', craft: 'Couro', phone: '', since: '2022' },
-    { id: 'art-raimunda', name: 'Raimunda Sousa', craft: 'Madeira', phone: '', since: '2018' },
-    { id: 'art-lucia', name: 'Lúcia Ferreira', craft: 'Tecido', phone: '', since: '2023' }
+    { id: 'art-maria', name: 'Maria do Carmo', craft: 'Palha', phone: '', since: '2021', updatedAt: 0 },
+    { id: 'art-francisca', name: 'Francisca Ribeiro', craft: 'Renda', phone: '', since: '2019', updatedAt: 0 },
+    { id: 'art-jose', name: 'José Alves', craft: 'Cerâmica', phone: '', since: '2020', updatedAt: 0 },
+    { id: 'art-ana', name: 'Ana Beatriz', craft: 'Couro', phone: '', since: '2022', updatedAt: 0 },
+    { id: 'art-raimunda', name: 'Raimunda Sousa', craft: 'Madeira', phone: '', since: '2018', updatedAt: 0 },
+    { id: 'art-lucia', name: 'Lúcia Ferreira', craft: 'Tecido', phone: '', since: '2023', updatedAt: 0 }
   ];
   function piece(sku, name, artisan, category, technique, nature, price, qty, min, loc, abc, label, desc) {
-    return { id: uid('pc'), sku: sku, name: name, artisanId: artisan, category: category, technique: technique, nature: nature, price: price, qty: qty, minQty: min, location: loc, abc: abc, labelStatus: label, description: desc || '', photo: '', createdAt: '2026-11-20', sold: 0 };
+    return { id: 'pc-' + sku.toLowerCase(), sku: sku, name: name, artisanId: artisan, category: category, technique: technique, nature: nature, price: price, qty: qty, minQty: min, location: loc, abc: abc, labelStatus: label, description: desc || '', photo: '', createdAt: '2026-11-20', sold: 0, updatedAt: 0 };
   }
   var pieces = [
     piece('EA-PAL-100', 'Cesto de palha trançada', 'art-maria', 'Palha', 'Trançado de palha', 'Artesanato Tradicional Manual', 120, 18, 5, 'Vitrine Principal', 'A', 'Colada', 'Cesto médio de palha de carnaúba, trançado à mão.'),
@@ -316,9 +319,9 @@ function seedDB() {
   };
   pieces.forEach(function (p) { if (demoPhotos[p.sku]) p.photo = demoPhotos[p.sku]; });
   var sales = [
-    { id: uid('sl'), date: '2026-12-02', time: '10:24', operator: 'admin', payment: 'Dinheiro', discount: 0, items: [{ sku: 'EA-TEC-600', name: 'Rede de tecido', artisanId: 'art-lucia', price: 380, qty: 1 }], total: 380 },
-    { id: uid('sl'), date: '2026-12-04', time: '15:40', operator: 'admin', payment: 'Pix', discount: 0, items: [{ sku: 'EA-COU-401', name: 'Bolsa de couro', artisanId: 'art-ana', price: 420, qty: 1 }], total: 420 },
-    { id: uid('sl'), date: '2026-12-06', time: '09:12', operator: 'admin', payment: 'Cartão', discount: 0, items: [{ sku: 'EA-REN-200', name: 'Toalha de renda', artisanId: 'art-francisca', price: 320, qty: 1 }, { sku: 'EA-PAL-100', name: 'Cesto de palha trançada', artisanId: 'art-maria', price: 120, qty: 1 }], total: 440 }
+    { id: 'sl-demo-1', date: '2026-12-02', time: '10:24', operator: 'admin', payment: 'Dinheiro', discount: 0, items: [{ sku: 'EA-TEC-600', name: 'Rede de tecido', artisanId: 'art-lucia', price: 380, qty: 1 }], total: 380, updatedAt: 0 },
+    { id: 'sl-demo-2', date: '2026-12-04', time: '15:40', operator: 'admin', payment: 'Pix', discount: 0, items: [{ sku: 'EA-COU-401', name: 'Bolsa de couro', artisanId: 'art-ana', price: 420, qty: 1 }], total: 420, updatedAt: 0 },
+    { id: 'sl-demo-3', date: '2026-12-06', time: '09:12', operator: 'admin', payment: 'Cartão', discount: 0, items: [{ sku: 'EA-REN-200', name: 'Toalha de renda', artisanId: 'art-francisca', price: 320, qty: 1 }, { sku: 'EA-PAL-100', name: 'Cesto de palha trançada', artisanId: 'art-maria', price: 120, qty: 1 }], total: 440, updatedAt: 0 }
   ];
   var pops = [
     { id: 'pop-receber', title: 'Receber e conferir', desc: 'Receber as peças das artesãs, conferir quantidade, qualidade e preço.', steps: ['Conferir peças recebidas', 'Verificar defeitos e acabamento', 'Registrar entrada no estoque'] },
@@ -502,6 +505,7 @@ function idbMergeSales(saleRows, itemRows) {
       extras = extraRows.map(function (s) {
         return {
           id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, total: s.total,
+          updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : 0,
           items: extraItemRows.filter(function (it) { return it.saleId === s.id; }).map(function (it) {
             return { sku: it.sku, name: it.name, artisanId: it.artisanId, price: it.price, qty: it.qty };
           })
@@ -569,7 +573,7 @@ function assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, se
     artisans: artisans.length ? artisans : seed.artisans,
     pieces: pieces,
     sales: sales.map(function (s) {
-      return { id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, items: bySale[s.id] || [], total: s.total };
+      return { id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, items: bySale[s.id] || [], total: s.total, updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : 0 };
     }),
     orders: orders || [],
     cycles: cycles,
@@ -581,22 +585,83 @@ function assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, se
   };
 }
 
+/* Rastreia o último estado conhecido de cada registro sincronizável para
+   gravar updatedAt = Date.now() apenas no que foi criado ou alterado e
+   registrar tombstone ao excluir peça, artesã ou rodízio. */
+var lastKnownSyncState = { pieces: {}, artisans: {}, cycles: {}, sales: {}, orders: {} };
+function recordSyncFingerprint(rec) {
+  if (!rec || typeof rec !== 'object') return '';
+  var copy = {};
+  Object.keys(rec).sort().forEach(function (k) {
+    if (k === 'updatedAt' || k === 'photoUrl' || k === 'photoHash') return;
+    copy[k] = rec[k];
+  });
+  return JSON.stringify(copy);
+}
+function captureSyncSnapshot(data) {
+  if (!data) return;
+  ['pieces', 'artisans', 'cycles', 'sales', 'orders'].forEach(function (store) {
+    var map = {};
+    (data[store] || []).forEach(function (r) {
+      if (r && r.id) map[r.id] = recordSyncFingerprint(r);
+    });
+    lastKnownSyncState[store] = map;
+  });
+}
+function stampSyncChanges(data, opts) {
+  if (!data) return;
+  var isSeed = !!(opts && opts.isSeed);
+  var now = Date.now();
+  ['pieces', 'artisans', 'cycles', 'sales', 'orders'].forEach(function (store) {
+    var prevMap = lastKnownSyncState[store] || {};
+    var nextMap = {};
+    var isLWW = store === 'pieces' || store === 'artisans' || store === 'cycles';
+    (data[store] || []).forEach(function (r) {
+      if (!r || !r.id) return;
+      var fp = recordSyncFingerprint(r);
+      nextMap[r.id] = fp;
+      if (isSeed) {
+        if (typeof r.updatedAt !== 'number') r.updatedAt = 0;
+      } else if (!(r.id in prevMap) || prevMap[r.id] !== fp) {
+        r.updatedAt = now;
+        if (isLWW && window.CloudSync) window.CloudSync.clearTombstone(store, r.id);
+      } else if (typeof r.updatedAt !== 'number') {
+        r.updatedAt = 0;
+      }
+    });
+    if (!isSeed && isLWW && window.CloudSync) {
+      Object.keys(prevMap).forEach(function (oldId) {
+        if (!(oldId in nextMap)) {
+          window.CloudSync.recordDeletion(store, oldId, now);
+        }
+      });
+    }
+    lastKnownSyncState[store] = nextMap;
+  });
+}
+
 /* Carrega do IndexedDB; migra do localStorage se o IDB estiver vazio;
    semeia dados de demonstração se não houver nada. Retorna uma Promise. */
 function loadDB() {
   return idbOpen().then(function (handle) {
     idbDb = handle;
     idbAvailable = true;
-    return Promise.all([
-      idbGetAll('pieces'), idbGetAll('artisans'), idbGetAll('sales'),
-      idbGetAll('saleItems'), idbGetAll('users'), idbGetAll('cycles'),
-      idbGetAll('popsChecklists'), idbGetAll('settings'), idbGetAll('orders')
-    ]);
+    var cloudMerge = (window.CloudSync && typeof window.CloudSync.mergeBeforeLoad === 'function')
+      ? window.CloudSync.mergeBeforeLoad(handle).catch(function () {})
+      : Promise.resolve();
+    return cloudMerge.then(function () {
+      return Promise.all([
+        idbGetAll('pieces'), idbGetAll('artisans'), idbGetAll('sales'),
+        idbGetAll('saleItems'), idbGetAll('users'), idbGetAll('cycles'),
+        idbGetAll('popsChecklists'), idbGetAll('settings'), idbGetAll('orders')
+      ]);
+    });
   }).then(function (res) {
     var pieces = res[0], artisans = res[1], sales = res[2], items = res[3];
     var users = res[4], cycles = res[5], pops = res[6], settings = res[7], orders = res[8];
     if (pieces.length || artisans.length || sales.length || users.length) {
       db = assembleFromIDB(pieces, artisans, sales, items, users, cycles, pops, settings, orders);
+      captureSyncSnapshot(db);
       return;
     }
     var legacy = readLegacyLocal();
@@ -614,13 +679,14 @@ function loadDB() {
     /* mesmo motivo: semear os dados de demonstração não pode apagar um
        pedido que a landing já gravou neste aparelho. */
     db.orders = orders || [];
-    return saveDB();
+    return saveDB({ isSeed: true });
   }).catch(function () {
     /* IndexedDB indisponível: fallback para localStorage. */
     idbAvailable = false;
     idbDb = null;
     var legacy = readLegacyLocal();
     db = legacy || seedDB();
+    captureSyncSnapshot(db);
     writeLegacyLocal();
   });
 }
@@ -630,14 +696,16 @@ function loadDB() {
    Retorna uma Promise que resolve quando a escrita termina. */
 function writeAllToIDB(opts) {
   var replaceAll = !!(opts && opts.replaceAll);
+  stampSyncChanges(db, opts);
   if (!idbAvailable || !idbDb) { return Promise.resolve(writeLegacyLocal()); }
   var saleRows = db.sales.map(function (s) {
-    return { id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, total: s.total };
+    return { id: s.id, date: s.date, time: s.time, operator: s.operator, payment: s.payment, discount: s.discount || 0, total: s.total, updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : 0 };
   });
   var itemRows = [];
   db.sales.forEach(function (s) {
+    var sUpd = typeof s.updatedAt === 'number' ? s.updatedAt : 0;
     (s.items || []).forEach(function (it, idx) {
-      itemRows.push({ id: s.id + ':' + idx, saleId: s.id, sku: it.sku, name: it.name, artisanId: it.artisanId, price: it.price, qty: it.qty });
+      itemRows.push({ id: s.id + ':' + idx, saleId: s.id, sku: it.sku, name: it.name, artisanId: it.artisanId, price: it.price, qty: it.qty, updatedAt: sUpd });
     });
   });
   var popRows = Object.keys(db.popDone).map(function (d) { return { date: d, done: db.popDone[d] }; });
@@ -689,6 +757,7 @@ function saveDB(opts) {
       });
     }).then(function () {
       notifyDBChange('save');
+      if (window.CloudSync && !(opts && opts.isSeed)) window.CloudSync.onLocalChange('save');
       return true;
     }, function (err2) {
       console.error('[Espaço Aracati] Erro ao gravar no IndexedDB após nova tentativa:', err2);
@@ -755,6 +824,7 @@ function reloadDBFromIDB() {
       ]).then(function (r) {
         if (!(r[0].length || r[1].length || r[2].length || r[4].length)) return false;
         adoptFreshDB(assembleFromIDB(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8]));
+        captureSyncSnapshot(db);
         return true;
       });
     }
@@ -842,9 +912,19 @@ function initCrossTabSync() {
 }
 /* Apaga tudo (IndexedDB + localStorage) — LGPD: apagar meus dados. */
 function eraseAllData() {
+  var signOutDone = (window.CloudSync && typeof window.CloudSync.signOut === 'function')
+    ? window.CloudSync.signOut().catch(function () {})
+    : Promise.resolve();
   var done = (idbAvailable && idbDb) ? idbClearAll().catch(function () {}) : Promise.resolve();
-  return done.then(function () {
-    try { localStorage.removeItem(DB_KEY); localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(CONSENT_KEY); localStorage.removeItem(THEME_KEY); localStorage.removeItem(SOUND_MUTE_KEY); localStorage.removeItem(LOCK_KEY); } catch (e) {}
+  return Promise.all([signOutDone, done]).then(function () {
+    try {
+      localStorage.removeItem(DB_KEY); localStorage.removeItem(MIGRATED_KEY);
+      localStorage.removeItem(CONSENT_KEY); localStorage.removeItem(THEME_KEY);
+      localStorage.removeItem(SOUND_MUTE_KEY); localStorage.removeItem(LOCK_KEY);
+      localStorage.removeItem('ea_cloud_migrated_v1');
+      localStorage.removeItem('ea_cloud_tombstones_v1');
+      localStorage.removeItem('ea_cloud_last_sync_v1');
+    } catch (e) {}
     clearSession();
     location.reload();
   });
@@ -1897,12 +1977,15 @@ function renderOrders(view) {
         confirmModal('Marcar como entregue?', 'Pedido #' + orderNum(o) + ' — ' + o.customerName + ', ' + o.pieceName + ' (' + o.qty + ' un., ' + brl(o.total) + '). Confirme só depois que o cliente retirar a peça.', function () {
           o.status = 'entregue';
           o.deliveredAt = new Date().toISOString();
+          o.updatedAt = Date.now();
           /* Grava primeiro e só depois redesenha: assim o refreshOrders()
              lê o estado novo do banco (e o saveDB() geral não é chamado
              aqui — ele reescreveria todos os stores e poderia reverter
              este pedido com dados desatualizados da memória). */
           idbPutOne('orders', o).then(function () {
+            lastKnownSyncState.orders[o.id] = recordSyncFingerprint(o);
             notifyDBChange('orders');
+            if (window.CloudSync) window.CloudSync.onLocalChange('orders');
             ordersFilterState = 'todos';
             render(); renderNav();
             toast('Pedido #' + orderNum(o) + ' marcado como entregue.');
@@ -1919,8 +2002,11 @@ function renderOrders(view) {
         confirmModal('Voltar para pendente?', 'Pedido #' + orderNum(o) + ' — ' + o.customerName + ', ' + o.pieceName + '. Ele volta para a lista de pendentes.', function () {
           o.status = 'pendente';
           o.deliveredAt = null;
+          o.updatedAt = Date.now();
           idbPutOne('orders', o).then(function () {
+            lastKnownSyncState.orders[o.id] = recordSyncFingerprint(o);
             notifyDBChange('orders');
+            if (window.CloudSync) window.CloudSync.onLocalChange('orders');
             ordersFilterState = 'todos';
             render(); renderNav();
           }).catch(function () {
@@ -2109,7 +2195,10 @@ function openPieceForm(existing) {
   var isNew = !existing;
   var step = 1;
   var photoBusy = false;
-  var currentPhoto = existing ? (existing.photo || '') : '';
+  var existingPhoto = existing ? (existing.photo || '') : '';
+  var currentPhoto = existingPhoto;
+  var currentPhotoUrl = existing ? (existing.photoUrl || '') : '';
+  var photoRemoved = false;
   var currentPhotoMeta = '';
   openModal('<h2>' + (isNew ? 'Nova peça' : 'Editar peça') + '</h2>' +
     '<p class="step-indicator" id="step-indicator">Passo 1 de 3 — A peça</p>' +
@@ -2203,8 +2292,9 @@ function openPieceForm(existing) {
   }
   function refreshPhotoUI() {
     var preview = $('#photo-preview');
-    if (preview) preview.innerHTML = currentPhoto ? photoHTML({ name: ($('#f-name').value || 'peça'), photo: currentPhoto }, 'photo-preview-img') : '';
-    var has = !!currentPhoto;
+    var previewPiece = { name: ($('#f-name').value || 'peça'), photo: currentPhoto, photoUrl: currentPhotoUrl };
+    var has = !!photoSrc(previewPiece);
+    if (preview) preview.innerHTML = has ? photoHTML(previewPiece, 'photo-preview-img') : '';
     $('#f-photo-add').hidden = has;
     $('#f-photo-change').hidden = !has;
     $('#f-photo-remove').hidden = !has;
@@ -2237,6 +2327,8 @@ function openPieceForm(existing) {
     reader.onload = function () {
       compressPhotoDataURL(reader.result, function (dataUrl, dims) {
         currentPhoto = dataUrl;
+        currentPhotoUrl = '';
+        photoRemoved = false;
         var kb = approxDataUrlKB(dataUrl);
         currentPhotoMeta = 'Foto otimizada' + (kb ? ' (' + kb + ' KB' + (dims ? ' · ' + dims.width + '×' + dims.height : '') + ')' : '') + '.';
         photoBusy = false;
@@ -2272,6 +2364,8 @@ function openPieceForm(existing) {
   });
   $('#f-photo-confirm-yes').addEventListener('click', function () {
     currentPhoto = '';
+    currentPhotoUrl = '';
+    photoRemoved = true;
     currentPhotoMeta = '';
     refreshPhotoUI();
     $('#f-photo-add').focus();
@@ -2302,6 +2396,10 @@ function openPieceForm(existing) {
       } else {
         Object.assign(p, data);
         p.photo = photoData || '';
+        if (photoRemoved || (photoData && photoData !== existingPhoto)) {
+          p.photoUrl = '';
+          p.photoHash = '';
+        }
       }
       saveDB(); closeModal(); render();
     }
@@ -2968,12 +3066,130 @@ function openResetPasswordForm(username) {
   });
 }
 
+/* ---------------- Sincronização entre aparelhos (v3.2.0) ---------------- */
+function cloudBadgeClass(st) {
+  if (st === 'connected') return 'badge badge-green';
+  if (st === 'syncing' || st === 'offline') return 'badge badge-orange';
+  if (st === 'error') return 'badge badge-red';
+  return 'badge';
+}
+function formatCloudLastSync(ts) {
+  if (!ts) return 'Última sincronização: ainda não sincronizou.';
+  return 'Última sincronização: ' + fmtDateTime(new Date(ts).toISOString()) + '.';
+}
+function renderCloudSyncCardBody(container) {
+  if (!container) return;
+  var st = window.CloudSync ? window.CloudSync.getStatus() : { state: 'disabled', label: 'Desligada', email: '', lastSyncAt: 0, configured: false, active: false };
+  var badge = document.getElementById('cloud-status-badge');
+  var lastEl = document.getElementById('cloud-last-sync');
+  if (badge) {
+    badge.className = cloudBadgeClass(st.state);
+    badge.textContent = st.label;
+  }
+  if (lastEl) lastEl.textContent = formatCloudLastSync(st.lastSyncAt);
+
+  var mode = !st.configured ? 'unconfigured' : (st.active ? 'signed-in' : 'signed-out');
+  if (container.dataset.mode === mode && (mode !== 'signed-in' || container.dataset.email === st.email)) {
+    return;
+  }
+  container.dataset.mode = mode;
+  container.dataset.email = st.email || '';
+
+  if (mode === 'unconfigured') {
+    container.innerHTML = '<p class="muted">Sincronização desligada neste aparelho. O app continua funcionando 100% local e offline.</p>';
+    return;
+  }
+  if (mode === 'signed-in') {
+    container.innerHTML =
+      '<p>Conta do coletivo conectada: <strong id="cloud-user-email">' + esc(st.email || 'Conta do coletivo') + '</strong></p>' +
+      '<p class="muted">Peças, artesãs, vendas, rodízios e pedidos sincronizam automaticamente. Suas senhas locais não saem deste aparelho.</p>' +
+      '<p><button type="button" class="btn" id="cloud-sync-now">Sincronizar agora</button> <button type="button" class="btn" id="cloud-logout-btn">Sair</button></p>';
+    var syncNowBtn = document.getElementById('cloud-sync-now');
+    if (syncNowBtn) syncNowBtn.addEventListener('click', function () {
+      syncNowBtn.disabled = true;
+      window.CloudSync.syncNow().then(function (res) {
+        syncNowBtn.disabled = false;
+        if (res && res.ok) toast('Sincronização concluída.');
+        else if (res && res.offline) toast('Sem internet agora. Sincroniza assim que a conexão voltar.');
+      });
+    });
+    var logoutBtn = document.getElementById('cloud-logout-btn');
+    if (logoutBtn) logoutBtn.addEventListener('click', function () {
+      logoutBtn.disabled = true;
+      window.CloudSync.signOut().then(function () {
+        toast('Conta do coletivo desconectada. Seus dados continuam salvos neste aparelho.');
+        updateCloudSyncUI();
+      });
+    });
+    return;
+  }
+  container.innerHTML =
+    '<p class="muted">Entre com a conta do coletivo para manter peças, vendas e pedidos sincronizados entre aparelhos. Suas senhas locais (admin/operador) nunca vão para a nuvem.</p>' +
+    '<form id="cloud-login-form" novalidate>' +
+    '<label for="cloud-email">E-mail da conta do coletivo</label>' +
+    '<input id="cloud-email" type="email" required maxlength="120" autocomplete="email" placeholder="coletivo@exemplo.com">' +
+    passFieldHTML('cloud-pass', 'Senha da conta do coletivo', 'required maxlength="128" autocomplete="current-password"') +
+    '<p id="cloud-error" class="error" role="alert" hidden></p>' +
+    '<p><button type="submit" class="btn btn-primary" id="cloud-login-btn">Entrar com a conta do coletivo</button></p>' +
+    '</form>';
+  var form = document.getElementById('cloud-login-form');
+  if (form) form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var errEl = document.getElementById('cloud-error');
+    var emailInput = document.getElementById('cloud-email');
+    var passInput = document.getElementById('cloud-pass');
+    var btn = document.getElementById('cloud-login-btn');
+    clearFieldErrors(form);
+    if (errEl) errEl.hidden = true;
+    var email = emailInput.value.trim();
+    var pass = passInput.value;
+    if (!email || email.indexOf('@') === -1) {
+      markFieldError(emailInput, errEl, 'Digite o e-mail da conta do coletivo.');
+      return;
+    }
+    if (!pass) {
+      markFieldError(passInput, errEl, 'Digite a senha da conta do coletivo.');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = 'Entrando…';
+    window.CloudSync.signIn(email, pass).then(function () {
+      toast('Sincronização ligada com a conta do coletivo.');
+      updateCloudSyncUI();
+    }, function (err) {
+      btn.disabled = false;
+      btn.textContent = 'Entrar com a conta do coletivo';
+      if (errEl) {
+        errEl.textContent = (err && err.message) ? err.message : 'Não consegui entrar na conta do coletivo.';
+        errEl.hidden = false;
+      }
+    });
+  });
+}
+function updateCloudSyncUI() {
+  var body = document.getElementById('cloud-sync-body');
+  if (body) renderCloudSyncCardBody(body);
+  var badge = $('#offline-badge');
+  var online = navigator.onLine !== false;
+  if (badge) {
+    var active = window.CloudSync && window.CloudSync.isActive();
+    badge.textContent = online
+      ? (active ? 'Com internet · sincronização ligada' : 'Com internet · dados neste aparelho')
+      : 'Sem internet — funcionando offline · dados neste aparelho';
+  }
+}
+
 /* ---------------- Configurações ---------------- */
 function renderSettings(view) {
   var user = currentUser();
+  var cloudSt = window.CloudSync ? window.CloudSync.getStatus() : { state: 'disabled', label: 'Desligada', lastSyncAt: 0 };
   view.innerHTML =
-    '<h1>Configurações</h1><p class="muted">Conta, segurança e dados do coletivo. Tudo fica neste aparelho.</p>' +
+    '<h1>Configurações</h1><p class="muted">Conta, segurança, sincronização e dados do coletivo.</p>' +
     '<div class="card-grid">' +
+    '<section class="card" id="cloud-sync-card"><h2>Sincronização entre aparelhos</h2>' +
+    '<p>Estado: <span id="cloud-status-badge" class="' + cloudBadgeClass(cloudSt.state) + '">' + esc(cloudSt.label) + '</span></p>' +
+    '<p class="muted" id="cloud-last-sync">' + esc(formatCloudLastSync(cloudSt.lastSyncAt)) + '</p>' +
+    '<div id="cloud-sync-body"></div></section>' +
     '<section class="card"><h2>Minha conta</h2><p>Usuário: <strong>' + esc(user.username) + '</strong><br>Papel: ' + esc(user.role === 'admin' ? 'Administrador' : 'Operador') + '</p>' +
     '<form id="pass-form" novalidate>' +
     passFieldHTML('pass-current', 'Senha atual', 'required maxlength="128" autocomplete="current-password"') +
@@ -2997,6 +3213,7 @@ function renderSettings(view) {
     (isAdmin() ? '<section class="card card-full"><h2>Quem pode entrar (só admin)</h2><p class="muted">Aqui você cria, desativa e troca a senha de quem usa o app. Quem está desativado não consegue entrar. A senha nova é temporária: a pessoa troca no primeiro acesso.</p><p><button type="button" class="btn btn-primary" id="btn-new-user">' + icon('plus') + ' Criar usuário</button></p><div id="users-list"></div></section>' : '') +
     '</div>';
 
+  renderCloudSyncCardBody(document.getElementById('cloud-sync-body'));
   $('#theme-select').value = currentThemeSetting();
   $('#theme-select').addEventListener('change', function (e) { setTheme(e.target.value); });
   $('#sound-select').value = isSoundMuted() ? 'off' : 'on';
@@ -3072,18 +3289,19 @@ function renderSettings(view) {
 
 /* ---------------- Privacidade e LGPD ---------------- */
 function renderPrivacy(view) {
+  var syncOn = !!(window.CloudSync && window.CloudSync.isActive());
   view.innerHTML =
     '<h1>Privacidade e LGPD</h1><p class="muted">Lei Geral de Proteção de Dados (Lei nº 13.709/2018).</p>' +
     '<div class="card"><h2>Como tratamos seus dados</h2>' +
-    '<p><strong>Onde ficam os dados:</strong> somente neste aparelho, no banco de dados do navegador. Nada é enviado para outro lugar, não usamos rastreadores nem propaganda.</p>' +
-    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Banco IndexedDB, nome <code>espacoAracatiDB</code>. Sem servidores e sem envio de dados.</p></details>' +
-    '<p><strong>O que guardamos:</strong> apenas o necessário para gerir o coletivo — nome e técnica das artesãs, peças, preços, vendas e repasses. Não pedimos CPF, endereço ou dados sensíveis.</p>' +
-    '<p><strong>Por que guardamos:</strong> para a loja funcionar — estoque, vendas e repasses — e porque a equipe concordou.</p>' +
-    '<p><strong>Quem acessa:</strong> quem usa este aparelho com login. A conta de administrador gerencia acessos; o operador não pode excluir peças.</p>' +
-    '<p><strong>Por quanto tempo:</strong> até você apagar ou voltar aos dados de exemplo. Você pode baixar ou apagar tudo quando quiser, abaixo.</p>' +
+    '<p><strong>Onde ficam os dados:</strong> quando a sincronização entre aparelhos está <strong>desligada</strong>, tudo fica somente neste aparelho, no banco de dados do navegador. Quando a sincronização está <strong>ligada</strong>, peças, vendas, repasses e os nomes e telefones dos pedidos ficam TAMBÉM guardados numa nuvem (Firebase/Google), com acesso apenas pela conta do coletivo. Estado atual neste aparelho: <strong>' + (syncOn ? 'sincronização ligada' : 'sincronização desligada (só neste aparelho)') + '</strong>. Não usamos rastreadores nem propaganda.</p>' +
+    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Banco local IndexedDB, nome <code>espacoAracatiDB</code>. Quando a sincronização está ligada, usa Firebase (Auth, Firestore e Storage, Google) apenas para peças, artesãs, vendas, rodízios e pedidos — usuários locais, senhas, configurações e checklists de POPs nunca saem deste aparelho.</p></details>' +
+    '<p><strong>O que guardamos:</strong> apenas o necessário para gerir o coletivo — nome e técnica das artesãs, peças, preços, vendas, repasses e, nos pedidos da vitrine, o nome e o telefone informados pelo cliente. Não pedimos CPF, endereço ou dados sensíveis.</p>' +
+    '<p><strong>Por que guardamos:</strong> para a loja funcionar — estoque, pedidos, vendas e repasses — e porque a equipe concordou.</p>' +
+    '<p><strong>Quem acessa:</strong> quem usa este aparelho com login local e, quando a sincronização estiver ligada, quem tem acesso à conta do coletivo. A conta de administrador gerencia acessos; o operador não pode excluir peças.</p>' +
+    '<p><strong>Por quanto tempo:</strong> até você apagar ou voltar aos dados de exemplo. Você pode baixar ou apagar os dados deste aparelho quando quiser, abaixo.</p>' +
     '<p><strong>Seus direitos:</strong> ver, corrigir ou apagar seus dados quando quiser. Fale com a administração do Espaço Aracati.</p>' +
-    '<p><strong>Sua senha:</strong> fica guardada de forma protegida neste aparelho — só um código, nunca a senha escrita. Ela protege o acesso neste aparelho, mas não substitui a senha de um sistema com servidor, se um dia houver.</p>' +
-    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Senha guardada com PBKDF2 (100.000 rodadas, SHA-256) e salt único por usuário. A sessão expira em 12 horas. Base legal: art. 7º, I e V, LGPD.</p></details></div>' +
+    '<p><strong>Sua senha:</strong> suas senhas de acesso local (admin e operador) nunca vão para a nuvem — ficam guardadas só neste aparelho como um código protegido, nunca a senha escrita. A conta do coletivo usada na sincronização é separada.</p>' +
+    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Senha local guardada com PBKDF2 (100.000 rodadas, SHA-256) e salt único por usuário. A sessão local expira em 12 horas. Base legal: art. 7º, I e V, LGPD.</p></details></div>' +
     '<div class="card"><h2>Seus dados</h2>' +
     '<p><button class="btn" id="pr-export">Baixar meus dados</button> <button class="btn btn-danger" id="pr-erase">Apagar todos os meus dados</button></p></div>';
   $('#pr-export').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); recordBackupNow(); toast('Seus dados foram baixados.'); });
@@ -3150,7 +3368,7 @@ function bindLogin() {
   });
   $('#login-privacy-link').addEventListener('click', function (e) {
     e.preventDefault();
-    openModal('<h2>Privacidade (resumo)</h2><p>Os dados ficam somente neste aparelho e não são enviados a servidores. Após entrar, veja a política completa em Privacidade e LGPD.</p><div class="modal-actions"><button type="button" class="btn btn-primary" id="pr-close">Fechar</button></div>');
+    openModal('<h2>Privacidade (resumo)</h2><p>Com a sincronização desligada, os dados ficam somente neste aparelho. Quando a sincronização entre aparelhos estiver ligada, nomes e telefones dos pedidos, peças, vendas e repasses ficam também numa nuvem (Firebase/Google), com acesso só à conta do coletivo — suas senhas locais continuam só neste aparelho. Após entrar, veja a política completa em Privacidade e LGPD.</p><div class="modal-actions"><button type="button" class="btn btn-primary" id="pr-close">Fechar</button></div>');
     $('#pr-close').addEventListener('click', closeModal);
   });
 }
@@ -3198,7 +3416,10 @@ function bindShell() {
     var pill = $('#topbar-offline');
     var online = navigator.onLine !== false;
     if (badge) {
-      badge.textContent = online ? 'Com internet · dados neste aparelho' : 'Sem internet — funcionando offline · dados neste aparelho';
+      var active = window.CloudSync && window.CloudSync.isActive();
+      badge.textContent = online
+        ? (active ? 'Com internet · sincronização ligada' : 'Com internet · dados neste aparelho')
+        : 'Sem internet — funcionando offline · dados neste aparelho';
       badge.classList.toggle('is-offline', !online);
       badge.setAttribute('aria-live', 'polite');
     }
@@ -3259,6 +3480,27 @@ function showConsentIfNeeded() {
   }
 }
 document.addEventListener('DOMContentLoaded', function () {
+  if (window.CloudSync) {
+    window.CloudSync.init({
+      role: 'admin',
+      onRemoteApplied: function (info) {
+        if (!db) return;
+        var hasOrders = !!(info && info.hasOrderChanges);
+        if (syncReloading) {
+          if (hasOrders) syncCheckOrderSound = true;
+          syncReloadAgain = true;
+          return;
+        }
+        runSyncReload(hasOrders);
+      },
+      onStatusChange: function () {
+        updateCloudSyncUI();
+      },
+      onToast: function (msg, ms) {
+        toast(msg, ms);
+      }
+    });
+  }
   loadDB().then(function () { return initAuth(); }).then(function () {
     snapshotPendingOrders();
     applyTheme();
@@ -3267,6 +3509,7 @@ document.addEventListener('DOMContentLoaded', function () {
     bindSoundButtons();
     bindLogin();
     bindShell();
+    updateCloudSyncUI();
     showConsentIfNeeded();
     if (currentUser()) showApp(); else showLogin();
   }).catch(function () {
@@ -3282,6 +3525,7 @@ document.addEventListener('DOMContentLoaded', function () {
 /* Gancho de teste (somente leitura/escrita do próprio aparelho). */
 window.__espacoAracati = {
   flush: flushDB,
+  cloud: window.CloudSync || null,
   audio: {
     get ctx() { return orderAudioCtx; },
     get played() { return orderAudioPlayedCount; },

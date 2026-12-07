@@ -389,6 +389,8 @@ a{color:inherit;text-decoration:none}
   </section>
   <div class="sr-only" id="sr-list" aria-label="Peças à venda"></div>
 </div>
+<script src="assets/js/firebase-vendor.js"></script>
+<script src="assets/js/cloud-sync.js"></script>
 <script>
 /* Espaço Aracati — vitrine pública (landing.html).
    Lê os dados VIVOS do mesmo IndexedDB do app de gestão (espacoAracatiDB v2,
@@ -533,6 +535,7 @@ function notifyLandingChange(reason) {
 function saveOrder(order) {
   return new Promise(function (resolve, reject) {
     if (!idbDb) { reject(new Error('Banco de dados indisponível')); return; }
+    order.updatedAt = Date.now();
     var tx, req;
     try {
       tx = idbDb.transaction('orders', 'readwrite');
@@ -540,7 +543,11 @@ function saveOrder(order) {
     } catch (e) { reject(e); return; }
     req.onsuccess = function () { lastOrder = order; };
     /* só avisa o admin depois que a transação foi confirmada no banco */
-    tx.oncomplete = function () { notifyLandingChange('order'); resolve(order); };
+    tx.oncomplete = function () {
+      notifyLandingChange('order');
+      if (window.CloudSync) window.CloudSync.onLocalChange('orders');
+      resolve(order);
+    };
     req.onerror = function () { reject(req.error || new Error('Não consegui gravar o pedido')); };
     tx.onerror = function () { reject(tx.error || new Error('Não consegui gravar o pedido')); };
     tx.onabort = function () { reject(tx.error || new Error('Não consegui gravar o pedido')); };
@@ -649,7 +656,7 @@ function applyData(data) {
   /* peças sem artesã conhecida caem no seed da artesã, foto por SKU */
   allPieces.forEach(function (p) {
     if (!artisansById[p.artisanId]) artisansById[p.artisanId] = { id: p.artisanId, name: 'Artesã do coletivo', craft: p.category || '' };
-    if (!p.photo && PHOTOS[p.sku]) p.photo = PHOTOS[p.sku];
+    if (!p.photo && !p.photoUrl && PHOTOS[p.sku]) p.photo = PHOTOS[p.sku];
   });
   /* mantém a categoria e a busca que o cliente já escolheu */
   var catOk = catFilter === 'Todas' || allPieces.some(function (p) { return p.category === catFilter; });
@@ -715,12 +722,13 @@ function buildSRList() {
 }
 
 /* ---------------- fileira ---------------- */
-function photoOf(p) { return p.photo || PHOTOS[p.sku] || ''; }
+function photoOf(p) { return p.photo || p.photoUrl || PHOTOS[p.sku] || ''; }
 /* recorte sem fundo: só vale quando a peça usa a foto de demonstração —
    foto enviada pelo lojista no admin não tem recorte e continua
    emoldurada. Se o PNG faltar ou falhar ao carregar, volta a foto. */
 function cutOf(p) {
   if (!p) return '';
+  if (p.photoUrl) return '';
   if (p.photo && p.photo !== PHOTOS[p.sku]) return '';
   return PHOTOS_CUT[p.sku] || '';
 }
@@ -1715,10 +1723,25 @@ function boot() {
   if (booted) return;
   booted = true;
   startSync();
+  if (window.CloudSync) {
+    window.CloudSync.init({
+      role: 'landing',
+      onRemoteApplied: function () { syncLiveData(); }
+    });
+  }
   loadLiveData().then(function (data) {
     applyData(data);
     buildRow();
     measure();
+    if (window.CloudSync) {
+      window.CloudSync.ready().then(function () {
+        if (window.CloudSync.isActive() && idbDb) {
+          window.CloudSync.mergeBeforeLoad(idbDb).then(function (res) {
+            if (res && res.changed) syncLiveData();
+          });
+        }
+      });
+    }
     var resizeRaf = 0;
     window.addEventListener('resize', function () {
       if (resizeRaf) return;

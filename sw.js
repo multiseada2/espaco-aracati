@@ -1,11 +1,13 @@
-/* Espaço Aracati — service worker v14 (cache-first, offline total) */
-var CACHE = 'espaco-aracati-v14';
+/* Espaço Aracati — service worker v15 (cache-first, offline total) */
+var CACHE = 'espaco-aracati-v15';
 var ASSETS = [
   './',
   './index.html',
   './landing.html',
   './manifest.webmanifest',
   './assets/css/app.css',
+  './assets/js/firebase-vendor.js',
+  './assets/js/cloud-sync.js',
   './assets/js/app.js',
   './assets/js/qrcode-generator.js',
   './assets/icons/icon.svg',
@@ -69,11 +71,45 @@ self.addEventListener('activate', function (event) {
 
 self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
+  var reqUrl;
+  try { reqUrl = new URL(event.request.url); } catch (e) { return; }
+  /* Nunca intercepta requisições externas (Firebase / emuladores em outras portas) */
+  if (reqUrl.origin !== self.location.origin) return;
+
+  /* firebase-config.js é opcional e NÃO entra em ASSETS: tenta a rede primeiro;
+     se existir (200), guarda cópia para offline; se não existir (404) ou offline
+     sem cópia, devolve JS vazio sem erro. */
+  if (/\/assets\/js\/firebase-config\.js$/i.test(reqUrl.pathname)) {
+    event.respondWith(
+      fetch(event.request).then(function (response) {
+        if (response && response.ok) {
+          var copy = response.clone();
+          caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); });
+          return response;
+        }
+        caches.open(CACHE).then(function (cache) { cache.delete(event.request); });
+        return new Response('/* firebase-config.js ausente */\n', {
+          status: 200,
+          headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
+        });
+      }).catch(function () {
+        return caches.match(event.request).then(function (cached) {
+          if (cached) return cached;
+          return new Response('/* firebase-config.js offline */\n', {
+            status: 200,
+            headers: { 'Content-Type': 'application/javascript; charset=utf-8' }
+          });
+        });
+      })
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request, { ignoreSearch: true }).then(function (cached) {
       if (cached) return cached;
       return fetch(event.request).then(function (response) {
-        if (response && response.ok && new URL(event.request.url).origin === self.location.origin) {
+        if (response && response.ok && reqUrl.origin === self.location.origin) {
           var copy = response.clone();
           caches.open(CACHE).then(function (cache) { cache.put(event.request, copy); });
         }

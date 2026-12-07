@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasValidUpdatedAt() {
+      return request.resource.data.keys().hasAll(['updatedAt'])
+        && request.resource.data.updatedAt is number
+        && request.resource.data.updatedAt >= 0;
+    }
+
+    // Coleções sincronizadas pelo coletivo (última escrita vence por updatedAt;
+    // exclusões propagam por tombstone { deleted: true, updatedAt }).
+    match /pieces/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && hasValidUpdatedAt();
+      allow delete: if false;
+    }
+
+    match /artisans/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && hasValidUpdatedAt();
+      allow delete: if false;
+    }
+
+    match /cycles/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && hasValidUpdatedAt();
+      allow delete: if false;
+    }
+
+    // Coleções de união (nunca apagadas no merge nem pela nuvem).
+    match /sales/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && hasValidUpdatedAt();
+      allow delete: if false;
+    }
+
+    match /saleItems/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && hasValidUpdatedAt();
+      allow delete: if false;
+    }
+
+    match /orders/{docId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && hasValidUpdatedAt();
+      allow delete: if false;
+    }
+
+    // Bloqueia qualquer outra coleção (users, settings, popsChecklists nunca vão para a nuvem).
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
