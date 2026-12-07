@@ -1,3 +1,17 @@
+# Melhorias — v3.1.4: acabamento final, produtos do admin na landing, som de pedido e menos avisos (2026-12-07)
+
+Acabamento final sobre a v3.1.3, com auditoria completa em 4 tamanhos (1280×720, 1280×900, 390×844, 844×390) e verificação ponta a ponta em Chromium headless:
+- **Título da vista aberta (`landing.html`):** teto por `vh` (`min(222u, 18vh)`) e checagem vertical em `fitTitle()` — "Bolsa de palha" e nomes curtíssimos cabem inteiros em 1280×720 sem quebrar telas altas nem celular.
+- **Paisagem curta no admin (`assets/css/app.css`):** sidebar vira gaveta em telas baixas (até 500px de altura) — sem overflow horizontal em 844×390, com "Sair" visível; pílula do usuário não trunca mais ("admin" inteiro em 390px).
+- **Banner LGPD compacto (`assets/css/app.css`):** 62px em paisagem curta e 130px no retrato, com botão de 44px.
+- **Produtos do admin na landing (`landing.html`):** peça cadastrada no admin (com foto, preço e estoque) aparece na vitrine ao vivo, sem recarregar, via `BroadcastChannel`. Peça sem estoque fica na fileira com selo "ESGOTADO" bem visível, foto esmaecida, preço tachado e botão desabilitado — preserva animação, links diretos e encomendas.
+- **Aviso sonoro de pedido (`assets/js/app.js`, `index.html`):** quando a landing recebe um pedido, o admin aberto toca um toque curto (Web Audio API, sem arquivo externo) e o selo de pendentes sobe. Áudio desbloqueado na primeira interação; botão de mudo no topo e em Configurações, salvo em `db.settings.soundMuted`.
+- **Menos avisos (`assets/js/app.js`):** de 63 para 39 `toast()` — saíram os triviais ("Modo escuro ligado", "X no carrinho", "Marcada como impressa", "Foto pronta" etc.). Ficam erros, venda registrada, pedido entregue, backup e senha trocada. Erro nunca fica silencioso.
+- **Mobile e acessibilidade:** alvos de toque de 44px, `:focus-visible`, `aria-modal`, ativação por teclado na fileira, `aria-invalid` no formulário de pedido; `applyTimeline()` com cache de nós e `resize` com debounce.
+- **Service worker (`sw.js`):** versão do cache atualizada de v11 para v12.
+
+---
+
 # Melhorias — v3.1.3: correções visuais da vitrine e do Painel Geral (2026-12-07)
 
 Correções aplicadas sobre a v3.1.2 para os defeitos visíveis nos prints e verificação ponta a ponta em Chromium headless:

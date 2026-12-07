@@ -12,6 +12,7 @@ var SESSION_KEY = 'ea_session_v1';
 var CONSENT_KEY = 'ea_consent_v1';
 var LOCK_KEY = 'ea_lock_v1';
 var THEME_KEY = 'ea_theme_v1';
+var SOUND_MUTE_KEY = 'ea_sound_muted_v1';
 var MAX_ATTEMPTS = 5;
 var LOCK_MINUTES = 5;
 var SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000; /* sessão expira em 12 horas */
@@ -57,7 +58,9 @@ var ICONS = {
   chevRight: '<path d="M9 6l6 6-6 6"/>',
   login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 5a3.5 3.5 0 0 1 0 6.5M17.5 14.5a6.5 6.5 0 0 1 4 5.5"/>',
-  clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h4"/>'
+  clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><rect x="9" y="2.5" width="6" height="4" rx="1"/><path d="M9 11h6M9 15h4"/>',
+  volume: '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>',
+  volumeOff: '<path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M22 9l-6 6M16 9l6 6"/>'
 };
 function icon(name) {
   if (!ICONS[name]) return '';
@@ -336,7 +339,7 @@ function seedDB() {
       { username: 'admin', role: 'admin', salt: '', hash: '', mustChange: true, active: true },
       { username: 'operador', role: 'operador', salt: '', hash: '', mustChange: true, active: true }
     ],
-    settings: { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará', theme: 'auto', lastBackupAt: '' },
+    settings: { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará', theme: 'auto', soundMuted: false, lastBackupAt: '' },
     createdAt: todayISO()
   };
 }
@@ -759,7 +762,7 @@ function reloadDBFromIDB() {
     if (legacy) { legacy.orders = legacy.orders || []; adoptFreshDB(legacy); return true; }
     return false;
   }).then(function (ok) {
-    if (ok) applyTheme();
+    if (ok) { applyTheme(); applySoundUI(); }
     return ok;
   }).catch(function (err) {
     console.error('[Espaço Aracati] Falha ao recarregar dados de outra aba:', err);
@@ -788,11 +791,24 @@ function applySyncedRender() {
   }
   render({ silent: true });
 }
-function runSyncReload() {
+var syncCheckOrderSound = false;
+function runSyncReload(checkOrderSound) {
+  if (checkOrderSound) syncCheckOrderSound = true;
   syncReloading = true;
-  reloadDBFromIDB().then(function (ok) { if (ok) applySyncedRender(); }).catch(function () {}).then(function () {
+  reloadDBFromIDB().then(function (ok) {
+    var shouldAlert = syncCheckOrderSound;
+    syncCheckOrderSound = false;
+    if (!ok) return;
+    var hasNewPending = detectNewPendingOrders();
+    applySyncedRender();
+    var av = $('#app-view');
+    if (shouldAlert && hasNewPending && av && !av.hidden && currentUser()) {
+      renderNav();
+      playOrderAlertSound();
+    }
+  }).catch(function () { syncCheckOrderSound = false; }).then(function () {
     syncReloading = false;
-    if (syncReloadAgain) { syncReloadAgain = false; runSyncReload(); }
+    if (syncReloadAgain) { syncReloadAgain = false; runSyncReload(false); }
   });
 }
 function onSyncMessage(msg) {
@@ -800,8 +816,13 @@ function onSyncMessage(msg) {
   if (msg.id && msg.id === lastSyncMsgId) return; /* BroadcastChannel + storage: mesmo aviso */
   lastSyncMsgId = msg.id || '';
   if (!db) return;
-  if (syncReloading) { syncReloadAgain = true; return; }
-  runSyncReload();
+  var isOrder = msg.reason === 'order';
+  if (syncReloading) {
+    if (isOrder) syncCheckOrderSound = true;
+    syncReloadAgain = true;
+    return;
+  }
+  runSyncReload(isOrder);
 }
 function initCrossTabSync() {
   if (syncChannel || initCrossTabSync.done) return;
@@ -823,7 +844,7 @@ function initCrossTabSync() {
 function eraseAllData() {
   var done = (idbAvailable && idbDb) ? idbClearAll().catch(function () {}) : Promise.resolve();
   return done.then(function () {
-    try { localStorage.removeItem(DB_KEY); localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(CONSENT_KEY); localStorage.removeItem(THEME_KEY); localStorage.removeItem(LOCK_KEY); } catch (e) {}
+    try { localStorage.removeItem(DB_KEY); localStorage.removeItem(MIGRATED_KEY); localStorage.removeItem(CONSENT_KEY); localStorage.removeItem(THEME_KEY); localStorage.removeItem(SOUND_MUTE_KEY); localStorage.removeItem(LOCK_KEY); } catch (e) {}
     clearSession();
     location.reload();
   });
@@ -919,7 +940,6 @@ function bindThemeButtons() {
     btn.addEventListener('click', function () {
       var next = resolveTheme() === 'dark' ? 'claro' : 'escuro';
       setTheme(next);
-      toast(next === 'escuro' ? 'Modo escuro ligado.' : 'Modo claro ligado.');
     });
   });
   if (window.matchMedia) {
@@ -927,6 +947,120 @@ function bindThemeButtons() {
       if (currentThemeSetting() === 'auto') applyTheme();
     });
   }
+}
+
+/* ---------------- aviso sonoro de pedidos (Web Audio API) ----------------
+   Sem arquivo externo: sintetiza um toque curto de dois tons quando chega um
+   pedido novo pela vitrine (BroadcastChannel). Respeita autoplay desbloqueando
+   o AudioContext na primeira interação do usuário; preferência salva em
+   db.settings.soundMuted (com reserva no localStorage). */
+var orderAudioCtx = null;
+var orderAudioPlayedCount = 0;
+var knownPendingOrderIds = {};
+function snapshotPendingOrders() {
+  knownPendingOrderIds = {};
+  if (!db || !Array.isArray(db.orders)) return;
+  db.orders.forEach(function (o) { if (o && o.status === 'pendente' && o.id) knownPendingOrderIds[o.id] = true; });
+}
+function detectNewPendingOrders() {
+  var foundNew = false;
+  var nextMap = {};
+  if (db && Array.isArray(db.orders)) {
+    db.orders.forEach(function (o) {
+      if (o && o.status === 'pendente' && o.id) {
+        nextMap[o.id] = true;
+        if (!knownPendingOrderIds[o.id]) foundNew = true;
+      }
+    });
+  }
+  knownPendingOrderIds = nextMap;
+  return foundNew;
+}
+function isSoundMuted() {
+  if (db && db.settings && typeof db.settings.soundMuted === 'boolean') return db.settings.soundMuted;
+  try { return localStorage.getItem(SOUND_MUTE_KEY) === '1'; } catch (e) { return false; }
+}
+function applySoundUI() {
+  var muted = isSoundMuted();
+  document.querySelectorAll('[data-sound-toggle]').forEach(function (btn) {
+    btn.classList.toggle('is-muted', muted);
+    btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    btn.setAttribute('aria-label', muted ? 'Ativar aviso sonoro de pedidos' : 'Silenciar aviso sonoro de pedidos');
+    btn.setAttribute('title', muted ? 'Som de pedidos: mudo' : 'Som de pedidos: ligado');
+    var svg = btn.querySelector('svg');
+    if (svg) svg.innerHTML = muted ? ICONS.volumeOff : ICONS.volume;
+  });
+  var sel = document.getElementById('sound-select');
+  if (sel) sel.value = muted ? 'off' : 'on';
+}
+function setSoundMuted(muted) {
+  var val = !!muted;
+  if (db && db.settings) { db.settings.soundMuted = val; saveDB(); }
+  try { localStorage.setItem(SOUND_MUTE_KEY, val ? '1' : '0'); } catch (e) {}
+  applySoundUI();
+}
+function ensureAudioCtx() {
+  if (orderAudioCtx) return orderAudioCtx;
+  var Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  try { orderAudioCtx = new Ctx(); } catch (e) { orderAudioCtx = null; }
+  return orderAudioCtx;
+}
+function unlockOrderAudio() {
+  var ctx = ensureAudioCtx();
+  if (ctx && ctx.state === 'suspended') {
+    try { ctx.resume().catch(function () {}); } catch (e) {}
+  }
+}
+function playOrderAlertSound() {
+  if (isSoundMuted()) return false;
+  var ctx = ensureAudioCtx();
+  if (!ctx) return false;
+  try {
+    if (ctx.state === 'suspended') {
+      try { ctx.resume().catch(function () {}); } catch (e) {}
+    }
+    var now = ctx.currentTime;
+    var notes = [
+      { freq: 659.25, start: 0, dur: 0.16 },
+      { freq: 880.0, start: 0.14, dur: 0.24 }
+    ];
+    notes.forEach(function (n) {
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      gain.gain.setValueAtTime(0.0001, now + n.start);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + n.start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur + 0.02);
+    });
+    orderAudioPlayedCount++;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function bindSoundButtons() {
+  document.querySelectorAll('[data-sound-toggle]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var next = !isSoundMuted();
+      setSoundMuted(next);
+      if (!next) unlockOrderAudio();
+    });
+  });
+  function onFirstGesture() {
+    unlockOrderAudio();
+    if (orderAudioCtx && orderAudioCtx.state === 'running') {
+      document.removeEventListener('pointerdown', onFirstGesture, true);
+      document.removeEventListener('keydown', onFirstGesture, true);
+    }
+  }
+  document.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
+  document.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
 }
 
 /* ---------------- navegação ---------------- */
@@ -1069,7 +1203,10 @@ function showApp() {
   if (!user) { showLogin(); return; }
   $('#login-view').hidden = true;
   $('#app-view').hidden = false;
-  $('#user-chip').textContent = user.username + ' · ' + user.role;
+  $('#user-chip').innerHTML = '<span class="user-name">' + esc(user.username) + '</span><span class="user-role"> · ' + esc(user.role) + '</span>';
+  $('#user-chip').title = user.username + ' · ' + user.role;
+  snapshotPendingOrders();
+  applySoundUI();
   var d = new Date();
   $('#date-chip').textContent = d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: 'short' });
   renderNav();
@@ -1224,6 +1361,7 @@ function showMustChangeModal() {
   $('#mc-exit').addEventListener('click', function () { closeModal(); clearSession(); showLogin(); });
   $('#mc-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    unlockOrderAudio();
     var form = e.target;
     clearFieldErrors(form);
     var curEl = $('#mc-current'), nwEl = $('#mc-new'), cfEl = $('#mc-confirm');
@@ -1454,7 +1592,6 @@ function exportPayoutsCSV(byArtisan, filename) {
     lines.push([artisanName(id), byArtisan[id].pieces, byArtisan[id].total.toFixed(2).replace('.', ',')].map(csvEscape).join(';'));
   });
   download(filename, '\uFEFF' + lines.join('\n'), 'text/csv;charset=utf-8');
-  toast('Planilha de repasses baixada.');
 }
 function renderRepassesDia(view) {
   var date = (location.hash.split('date=')[1] || todayISO()).slice(0, 10);
@@ -1670,7 +1807,6 @@ function renderSales(view) {
     if (already + qty > p.qty) { toast('Não tem essa quantidade no estoque. Só tem ' + p.qty + '.'); return; }
     if (inCart) inCart.qty += qty; else cart.push({ sku: p.sku, name: p.name, artisanId: p.artisanId, price: p.price, qty: qty });
     drawCart(); drawList();
-    toast(p.name + ' no carrinho.');
   }
   function finishSale() {
     if (!cart.length) return;
@@ -1787,7 +1923,6 @@ function renderOrders(view) {
             notifyDBChange('orders');
             ordersFilterState = 'todos';
             render(); renderNav();
-            toast('Pedido #' + orderNum(o) + ' voltou para pendente.');
           }).catch(function () {
             toast('Não consegui salvar. Tente de novo.');
           });
@@ -1916,7 +2051,7 @@ function renderInventory(view) {
       if (!isAdmin()) { toast('Somente o administrador pode excluir peças.'); return; }
       confirmModal('Apagar peça', 'Apagar "' + p.name + '" (' + p.sku + ')? Depois não dá para voltar atrás.', function () {
         db.pieces = db.pieces.filter(function (x) { return x.sku !== p.sku; });
-        saveDB(); toast('Peça apagada.'); render();
+        saveDB(); render();
       });
     }); });
   }
@@ -1929,7 +2064,7 @@ function renderInventory(view) {
     copy.name = p.name + ' (cópia)';
     copy.qty = 0;
     db.pieces.push(copy);
-    saveDB(); toast('Peça copiada como ' + copy.sku + '.'); render();
+    saveDB(); render();
   }
   $('#inv-search').addEventListener('input', draw);
   $('#inv-art').addEventListener('change', draw);
@@ -1968,7 +2103,6 @@ function exportPiecesCSV() {
     lines.push([p.sku, p.name, artisanName(p.artisanId), p.category, p.technique, p.nature, p.price.toFixed(2).replace('.', ','), p.qty, p.minQty, p.location, p.abc, p.labelStatus].map(csvEscape).join(';'));
   });
   download('catalogo-espaco-aracati.csv', '\uFEFF' + lines.join('\n'), 'text/csv;charset=utf-8');
-  toast('Planilha baixada.');
 }
 function openPieceForm(existing) {
   var p = existing || { sku: '', name: '', artisanId: '', technique: '', category: 'Palha', nature: NATUREZAS[0], price: 0, qty: 0, minQty: 0, location: 'Vitrine', abc: 'B', labelStatus: 'Pendente', description: '' };
@@ -2107,7 +2241,6 @@ function openPieceForm(existing) {
         currentPhotoMeta = 'Foto otimizada' + (kb ? ' (' + kb + ' KB' + (dims ? ' · ' + dims.width + '×' + dims.height : '') + ')' : '') + '.';
         photoBusy = false;
         refreshPhotoUI();
-        toast('Foto pronta.');
       }, function () {
         photoBusy = false;
         setPhotoBusy(false);
@@ -2170,7 +2303,7 @@ function openPieceForm(existing) {
         Object.assign(p, data);
         p.photo = photoData || '';
       }
-      saveDB(); closeModal(); toast(isNew ? 'Peça cadastrada. Já aparece no catálogo.' : 'Peça atualizada.'); render();
+      saveDB(); closeModal(); render();
     }
     finish(currentPhoto);
   });
@@ -2235,7 +2368,7 @@ function renderArtisans(view) {
       }
       confirmModal('Excluir artesã(o)', 'Excluir "' + a.name + '"? Depois não dá para voltar atrás.', function () {
         db.artisans = db.artisans.filter(function (x) { return x.id !== a.id; });
-        saveDB(); toast('Artesã(o) excluída(o).'); render();
+        saveDB(); render();
       });
     }); });
   }
@@ -2268,7 +2401,7 @@ function openArtisanForm(existing) {
     var data = { name: name, craft: $('#a-craft').value, phone: $('#a-phone').value.trim().slice(0, 40), since: since };
     if (isNew) db.artisans.push(Object.assign({ id: uid('art') }, data));
     else Object.assign(a, data);
-    saveDB(); closeModal(); toast(isNew ? 'Artesã(o) cadastrada(o).' : 'Artesã(o) atualizada(o).'); render();
+    saveDB(); closeModal(); render();
   });
 }
 
@@ -2368,8 +2501,8 @@ function renderLabels(view) {
     }).join('') : '<div class="empty-state"><p>' + (hasFilter ? 'Nenhuma etiqueta encontrada com estes filtros.' : 'Nenhuma etiqueta ainda. Cadastre uma peça para criar a primeira.') + '</p>' +
       (hasFilter ? '<button type="button" class="btn" id="lb-empty-clear">Limpar filtros</button>' : '<a class="btn btn-primary" href="#/inventory">Cadastrar primeira peça</a>') + '</div>';
     view.querySelectorAll('[data-qr]').forEach(function (c) { drawQR(c, c.dataset.qr); });
-    view.querySelectorAll('[data-mark-printed]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markPrinted); p.labelStatus = 'Impressa'; saveDB(); render(); toast('Marcada como impressa.'); }); });
-    view.querySelectorAll('[data-mark-glued]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markGlued); p.labelStatus = 'Colada'; saveDB(); render(); toast('Marcada como colada.'); }); });
+    view.querySelectorAll('[data-mark-printed]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markPrinted); p.labelStatus = 'Impressa'; saveDB(); render(); }); });
+    view.querySelectorAll('[data-mark-glued]').forEach(function (b) { b.addEventListener('click', function () { var p = pieceBySKU(b.dataset.markGlued); p.labelStatus = 'Colada'; saveDB(); render(); }); });
     view.querySelectorAll('[data-print]').forEach(function (b) { b.addEventListener('click', function () { printLabels([b.dataset.print]); }); });
     var ec = $('#lb-empty-clear');
     if (ec) ec.addEventListener('click', function () { $('#lb-search').value = ''; $('#lb-art').value = ''; $('#lb-status').value = ''; draw(); });
@@ -2472,13 +2605,13 @@ function renderRotation(view) {
     var end = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
     db.cycles.push({ id: uid('cy'), start: iso(start), end: iso(end), slots: slots, status: 'ativo', allocations: allocations });
-    saveDB(); toast('Rodízio sorteado: 7 dias, ' + slots + ' lugares por artesã.'); render();
+    saveDB(); render();
   });
   var closeBtn = $('#btn-close-cycle');
   if (closeBtn) closeBtn.addEventListener('click', function () {
     confirmModal('Encerrar rodízio', 'Encerrar o rodízio? Ele fica guardado no histórico e não dá para mudar depois.', function () {
       active.status = 'encerrado';
-      saveDB(); toast('Rodízio encerrado e guardado no histórico.'); render();
+      saveDB(); render();
     });
   });
 }
@@ -2578,7 +2711,6 @@ function renderPops(view) {
       db.popDone[today][cb.dataset.pop + ':' + cb.dataset.step] = cb.checked;
       saveDB();
       render();
-      if (pct === 100 || doneSteps + (cb.checked ? 1 : -1) === totalSteps) toast('Rotina diária concluída. Parabéns à equipe!');
     });
   });
   var pf = document.getElementById('pops-progress');
@@ -2704,6 +2836,7 @@ function sanitizeBackup(data) {
     city: cleanStr(data.settings.city, 60) || 'Aracati/CE',
     address: cleanStr(data.settings.address, 200) || '',
     theme: ['claro', 'escuro', 'auto'].indexOf(data.settings.theme) !== -1 ? data.settings.theme : 'auto',
+    soundMuted: !!data.settings.soundMuted,
     lastBackupAt: cleanDateISO(data.settings.lastBackupAt, '')
   } : seedDB().settings;
   /* Pedidos da vitrine (landing): sem eles, restaurar uma cópia apagaria todos
@@ -2766,7 +2899,7 @@ function drawUsersList(view) {
     if (u.role === 'admin' && u.active !== false && activeAdmins().length <= 1) { toast('Não dá para desativar o último administrador ativo.'); return; }
     confirmModal(u.active !== false ? 'Desativar usuário' : 'Ativar usuário', (u.active !== false ? 'Desativar "' + u.username + '"? Ele não vai mais conseguir entrar.' : 'Ativar "' + u.username + '" de novo?'), function () {
       u.active = u.active === false ? true : false;
-      saveDB(); toast(u.active ? 'Usuário ativado.' : 'Usuário desativado.'); render();
+      saveDB(); render();
     });
   }); });
   root.querySelectorAll('[data-user-del]').forEach(function (b) { b.addEventListener('click', function () {
@@ -2777,7 +2910,7 @@ function drawUsersList(view) {
     if (u.role === 'admin' && u.active !== false && activeAdmins().length <= 1) { toast('Não dá para excluir o último administrador ativo.'); return; }
     confirmModal('Excluir usuário', 'Excluir "' + u.username + '"? Depois não dá para voltar atrás.', function () {
       db.users = db.users.filter(function (x) { return x.username !== u.username; });
-      saveDB(); toast('Usuário excluído.'); render();
+      saveDB(); render();
     });
   }); });
 }
@@ -2805,7 +2938,7 @@ function openUserForm() {
     var salt = makeSalt();
     hashPassword(pass, salt).then(function (h) {
       db.users.push({ username: username, role: role, salt: salt, hash: h, hashAlgo: 'pbkdf2', mustChange: true, active: true });
-      saveDB(); closeModal(); toast('Usuário "' + username + '" criado. Avise a pessoa para trocar a senha no primeiro acesso.'); render();
+      saveDB(); closeModal(); render();
     });
   });
 }
@@ -2830,7 +2963,7 @@ function openResetPasswordForm(username) {
     var salt = makeSalt();
     hashPassword(pass, salt).then(function (h) {
       u.salt = salt; u.hash = h; u.hashAlgo = 'pbkdf2'; u.mustChange = true;
-      saveDB(); closeModal(); toast('Senha de "' + username + '" trocada. Avise a pessoa para trocar no primeiro acesso.'); render();
+      saveDB(); closeModal(); render();
     });
   });
 }
@@ -2848,9 +2981,10 @@ function renderSettings(view) {
     passFieldHTML('pass-confirm', 'Confirmar nova senha', 'required minlength="8" maxlength="128" autocomplete="new-password"') +
     '<p id="pass-error" class="error" role="alert" hidden></p>' +
     '<p><button class="btn btn-primary" type="submit">Trocar senha</button></p></form></section>' +
-    '<section class="card"><h2>Aparência</h2><p>Escolha como o app aparece neste aparelho.</p>' +
+    '<section class="card"><h2>Aparência e avisos</h2><p>Escolha como o app aparece e avisa neste aparelho.</p>' +
     '<p><label for="theme-select">Tema</label><select id="theme-select"><option value="auto">Automático (seguir o aparelho)</option><option value="claro">Claro</option><option value="escuro">Escuro</option></select></p>' +
-    '<p class="muted">Dá para mudar rápido também pelo botão de sol/lua no topo da tela.</p></section>' +
+    '<p><label for="sound-select">Aviso sonoro de pedidos</label><select id="sound-select"><option value="on">Ligado (tocar quando chegar pedido)</option><option value="off">Silenciado (mudo)</option></select></p>' +
+    '<p class="muted">Dá para mudar rápido também pelos botões no topo da tela.</p></section>' +
     '<section class="card"><h2>Cópia de segurança</h2><p>Baixe uma cópia de tudo (peças, vendas, rodízios e rotinas) ou recupere uma cópia que você baixou antes.</p>' +
     '<p class="muted" id="last-backup-info">Última cópia: ainda não foi feita.</p>' +
     '<p class="muted">A cópia inclui as senhas protegidas (códigos, não as senhas). Guarde o arquivo em lugar seguro e não mande para ninguém.</p>' +
@@ -2864,7 +2998,13 @@ function renderSettings(view) {
     '</div>';
 
   $('#theme-select').value = currentThemeSetting();
-  $('#theme-select').addEventListener('change', function (e) { setTheme(e.target.value); toast('Tema atualizado.'); });
+  $('#theme-select').addEventListener('change', function (e) { setTheme(e.target.value); });
+  $('#sound-select').value = isSoundMuted() ? 'off' : 'on';
+  $('#sound-select').addEventListener('change', function (e) {
+    var muted = e.target.value === 'off';
+    setSoundMuted(muted);
+    if (!muted) unlockOrderAudio();
+  });
   if (isAdmin()) drawUsersList(view);
   var lastEl = document.getElementById('last-backup-info');
   if (lastEl) lastEl.textContent = lastBackupDate() ? 'Última cópia: ' + fmtDate(lastBackupDate()) + ' (' + daysSinceBackup() + ' dia(s) atrás).' : 'Você ainda não fez uma cópia de segurança.';
@@ -2908,6 +3048,8 @@ function renderSettings(view) {
           var hasActiveAdmin = clean.users.some(function (u) { return u.role === 'admin' && u.active !== false; });
           db = clean;
           if (!db.users.length || !hasActiveAdmin) db.users = keepUsers;
+          snapshotPendingOrders();
+          applySoundUI();
           saveDB({ replaceAll: true }); toast('Cópia recuperada. Seus dados voltaram.'); render();
         });
       } catch (err) { toast('Esse arquivo não é uma cópia válida. Escolha o arquivo que você baixou antes.'); }
@@ -2918,7 +3060,7 @@ function renderSettings(view) {
   $('#btn-reset-demo').addEventListener('click', function () {
     confirmModal('Voltar aos dados de exemplo', 'Voltar aos dados de exemplo? As peças e vendas que você cadastrou serão apagadas.', function () {
       var users = db.users;
-      db = seedDB(); db.users = users; saveDB({ replaceAll: true }); toast('Dados de exemplo de volta.'); render();
+      db = seedDB(); db.users = users; snapshotPendingOrders(); applySoundUI(); saveDB({ replaceAll: true }); render();
     });
   });
   $('#btn-erase').addEventListener('click', function () {
@@ -2969,6 +3111,7 @@ document.addEventListener('click', function (e) {
 function bindLogin() {
   $('#login-form').addEventListener('submit', function (e) {
     e.preventDefault();
+    unlockOrderAudio();
     var form = e.target;
     clearFieldErrors(form);
     var userInput = $('#login-user'), passInput = $('#login-pass');
@@ -3069,12 +3212,10 @@ function bindShell() {
     e.preventDefault();
     deferredPrompt = e;
     $('#btn-install').hidden = false;
-    toast('Dá para instalar o app na tela inicial. Toque em “Instalar como app”.');
   });
   window.addEventListener('appinstalled', function () {
     deferredPrompt = null;
     $('#btn-install').hidden = true;
-    toast('App instalado na tela inicial.');
   });
   $('#btn-install').addEventListener('click', function () {
     if (!deferredPrompt) { toast('Para instalar, use o menu do navegador: “Instalar app” ou “Adicionar à tela inicial”.'); return; }
@@ -3119,22 +3260,36 @@ function showConsentIfNeeded() {
 }
 document.addEventListener('DOMContentLoaded', function () {
   loadDB().then(function () { return initAuth(); }).then(function () {
+    snapshotPendingOrders();
     applyTheme();
+    applySoundUI();
     bindThemeButtons();
+    bindSoundButtons();
     bindLogin();
     bindShell();
     showConsentIfNeeded();
     if (currentUser()) showApp(); else showLogin();
   }).catch(function () {
     applyTheme();
+    applySoundUI();
     bindThemeButtons();
+    bindSoundButtons();
     bindLogin();
     bindShell();
     showLogin('Não foi possível abrir o banco de dados. Tente recarregar a página.');
   });
 });
 /* Gancho de teste (somente leitura/escrita do próprio aparelho). */
-window.__espacoAracati = { flush: flushDB };
+window.__espacoAracati = {
+  flush: flushDB,
+  audio: {
+    get ctx() { return orderAudioCtx; },
+    get played() { return orderAudioPlayedCount; },
+    get muted() { return isSoundMuted(); },
+    unlock: unlockOrderAudio,
+    play: playOrderAlertSound
+  }
+};
 
 /* Registro do service worker (aqui, em arquivo externo, e não inline no
    HTML, porque o CSP do app bloqueia scripts e estilos inline). */

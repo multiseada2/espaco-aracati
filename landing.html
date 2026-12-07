@@ -33,6 +33,7 @@ html,body{height:100%;overflow:hidden;color:var(--ink);
 body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 button{font-family:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 a{color:inherit;text-decoration:none}
+:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
 .sq{display:inline-block;transform:scaleX(.66);transform-origin:0 50%;white-space:nowrap}
 #stage{position:fixed;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 #stage.dragging{cursor:grabbing}
@@ -85,7 +86,17 @@ a{color:inherit;text-decoration:none}
 .piece .cap .nm{display:block;font-family:Gloock,serif;font-size:19px;line-height:1.15;color:var(--ink)}
 .piece .cap .pr{display:block;margin-top:3px;font-size:12.5px;font-weight:500;color:var(--ink-75)}
 .piece .cap .st{display:block;margin-top:2px;font-size:11px;font-weight:500;color:var(--amber)}
-.piece.soldout .cap .st{color:var(--terra)}
+.piece.soldout .cap .st{color:var(--terra);font-weight:600}
+.piece.soldout .cap .pr{opacity:.55;text-decoration:line-through}
+.piece.soldout:not(.flying) .frame img{opacity:.48;filter:grayscale(.7)}
+.piece .soldout-badge{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  padding:6px 14px;border-radius:999px;background:#99271d;color:#fff;font-family:Inter,sans-serif;
+  font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+  box-shadow:0 6px 18px rgba(46,32,22,.32);pointer-events:none;white-space:nowrap;z-index:2}
+.piece.soldout:not(.flying) .soldout-badge{display:inline-block}
+.row-empty{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);max-width:min(360px,calc(100vw - 32px));
+  padding:16px 20px;border-radius:16px;text-align:center;color:var(--ink-75);font-size:14px;line-height:1.5;
+  background:rgba(255,253,248,.82);border:1px solid var(--line);box-shadow:0 10px 28px rgba(93,64,36,.12);pointer-events:auto}
 /* ---------- brand / summary / nav ---------- */
 #brand{position:absolute;left:50%;top:calc(18 * var(--u));transform:translateX(-50%);z-index:5;
   font-family:Gloock,serif;font-weight:400;font-size:calc(178 * var(--u));line-height:1;letter-spacing:-.01em;
@@ -128,8 +139,8 @@ a{color:inherit;text-decoration:none}
 #admin-link:hover{color:var(--ink)}
 /* ---------- product view ---------- */
 #pdp{position:absolute;inset:0;z-index:7;pointer-events:none}
-#pdp .title{position:absolute;left:calc(30 * var(--u));bottom:calc(74 * var(--u));margin:0;opacity:0;
-  font-family:Gloock,serif;font-weight:400;font-size:calc(222 * var(--u));line-height:1;color:var(--ink)}
+#pdp .title{position:absolute;left:calc(30 * var(--u));bottom:clamp(44px,calc(74 * var(--u)),84px);margin:0;opacity:0;
+  font-family:Gloock,serif;font-weight:400;font-size:min(calc(222 * var(--u)),18vh);line-height:1.06;color:var(--ink)}
 #pdp .title .sub{display:block;font-family:Inter,sans-serif;font-size:calc(15 * var(--u));font-weight:500;
   letter-spacing:.14em;text-transform:uppercase;color:var(--ink-60);margin-bottom:calc(10 * var(--u))}
 #card{position:absolute;right:calc(15 * var(--ui));top:50%;transform:translateY(-50%);width:calc(271 * var(--ui));
@@ -239,10 +250,10 @@ a{color:inherit;text-decoration:none}
   #nav .search{height:44px;padding:0 10px}
   #nav .search input{font-size:13px}
   #nav ul{margin-top:12px;padding:0 8px}
-  #nav ul a{font-size:21px;line-height:22px;padding:11px 0}
+  #nav ul a{font-size:21px;line-height:22px;padding:11px 0;min-height:44px;display:flex;align-items:center}
   .nav-admin{display:block;margin-top:14px;padding:12px 8px 0;border-top:1px solid var(--line)}
-  .nav-admin a{display:block;padding:12px 0;font-size:12px;font-weight:500;color:var(--ink-60)}
-  #admin-link{left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:14px 6px}
+  .nav-admin a{display:flex;align-items:center;min-height:44px;padding:8px 0;font-size:12px;font-weight:500;color:var(--ink-60)}
+  #admin-link{left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:10px 8px;min-height:44px;display:inline-flex;align-items:center}
   #pdp .title{left:16px;top:var(--m-title-top,clamp(70px,13vh,120px));bottom:auto;
     /* título contido no celular: antes clamp(66px,19vw,120px) deixava
        nomes curtos com 74px (19% da largura) e o título cortava na
@@ -321,7 +332,7 @@ a{color:inherit;text-decoration:none}
   <a id="admin-link" href="index.html">Área do lojista</a>
   <section id="pdp" aria-live="polite" aria-hidden="true">
     <h2 class="title" id="pdp-title"><span class="sub" id="pdp-sub"></span><span class="sq" id="pdp-name"></span></h2>
-    <div id="card" role="dialog" aria-labelledby="pdp-name">
+    <div id="card" role="dialog" aria-modal="true" aria-labelledby="pdp-name">
       <p class="copy" id="card-copy"></p>
       <div class="rows" id="card-rows"></div>
       <div class="price"><span class="sq" id="card-price"></span><small id="card-price-note"></small></div>
@@ -430,7 +441,8 @@ function stockOf(p) {
 /* ---------------- estado ---------------- */
 var stage = $('stage'), rowEl = $('row'), roomEl = $('room'), shadowEl = $('shadow');
 var menuBtn = $('menu-btn'), adminLink = $('admin-link');
-var brandEl = $('brand'), navEl = $('nav'), pdpEl = $('pdp'), cardEl = $('card'), closeEl = $('close');
+var brandEl = $('brand'), navEl = $('nav'), summaryEl = $('summary'), pdpEl = $('pdp'), pdpTitleEl = $('pdp-title'), cardEl = $('card'), closeEl = $('close');
+var lastTriggerEl = null;
 var pieces = [], artisansById = {}, settings = DEFAULT_SETTINGS, liveData = false;
 var allPieces = [];          /* peças carregadas (todas) */
 var viewPieces = [];         /* peças após filtro de categoria/busca */
@@ -720,17 +732,30 @@ rowEl.addEventListener('error', function (ev) {
     }
   });
 }, true);
+function pieceAriaLabel(p) {
+  var st = stockOf(p);
+  return p.name + ', ' + fmtBRL(p.price) + (st.key === 'out' ? ', esgotado' : '');
+}
 function buildRow() {
   rowEl.innerHTML = '';
   nodes = [];
+  if (!viewPieces.length) {
+    var empty = document.createElement('div');
+    empty.className = 'row-empty';
+    empty.setAttribute('role', 'status');
+    empty.textContent = query.trim() ? 'Nenhuma peça encontrada para essa busca.' : 'Nenhuma peça nesta categoria.';
+    rowEl.appendChild(empty);
+    PERIOD = 1;
+    return;
+  }
   viewPieces.forEach(function (p) {
     for (var k = -1; k <= copyCount - 2; k++) {
       var el = document.createElement('div');
       el.className = 'piece';
-      el.style.opacity = '0'; /* some com o fade de entrada; o layout só limpa depois */
+      if (!entered) el.style.opacity = '0'; /* some com o fade de entrada; o layout só limpa depois */
       el.setAttribute('role', 'button');
       el.setAttribute('tabindex', '0');
-      el.setAttribute('aria-label', p.name + ', ' + fmtBRL(p.price));
+      el.setAttribute('aria-label', pieceAriaLabel(p));
       el.dataset.sku = p.sku;
       var st = stockOf(p);
       if (st.key === 'out') el.classList.add('soldout');
@@ -738,6 +763,7 @@ function buildRow() {
       el.innerHTML = '<div class="spin"><div class="frame' + (cut ? ' cut' : '') + '">' +
         (src ? '<img src="' + esc(src) + '" alt="' + esc(p.name) + '" draggable="false">' : '<div class="nofoto">sem foto</div>') +
         '<div class="glow"></div></div></div>' +
+        '<span class="soldout-badge" aria-hidden="true">Esgotado</span>' +
         '<div class="cap"><span class="nm">' + esc(p.name) + '</span>' +
         '<span class="pr">' + esc(fmtBRL(p.price)) + '</span>' +
         '<span class="st">' + esc(st.label) + '</span></div>';
@@ -1106,7 +1132,10 @@ function onKey(e) {
   if (state === 'row') {
     if (e.key === 'ArrowLeft') { target += 380 * SI; startLoop(); e.preventDefault(); }
     else if (e.key === 'ArrowRight') { target -= 380 * SI; startLoop(); e.preventDefault(); }
-    else if (e.key === 'Enter') {
+    else if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('piece') && e.target.dataset.sku) {
+      openPieceBySku(e.target.dataset.sku, null);
+      e.preventDefault();
+    } else if (e.key === 'Enter' && (!e.target || e.target === document.body || e.target === stage)) {
       var best = null, bestD = Infinity;
       var s = mod(scroll, PERIOD);
       nodes.forEach(function (nd) {
@@ -1221,6 +1250,9 @@ function openPieceBySku(sku, node) {
   }
   openPiece = p;
   flyNode = nd;
+  if (document.activeElement && document.activeElement !== document.body) lastTriggerEl = document.activeElement;
+  else lastTriggerEl = nd.el;
+  flyNode.el.classList.add('flying');
   homeRect = nodeRect(nd);
   flyFrom = homeRect;
   flyTo = plinthRect(p);
@@ -1234,7 +1266,7 @@ function openPieceBySku(sku, node) {
   setMenu(false);
   /* a transição do fade-in inicial não pode atrasar a linha do tempo */
   nodes.forEach(function (n2) { n2.el.style.transition = ''; n2.spin.style.transition = ''; });
-  brandEl.style.transition = ''; navEl.style.transition = ''; $('summary').style.transition = '';
+  brandEl.style.transition = ''; navEl.style.transition = ''; summaryEl.style.transition = '';
   menuBtn.style.transition = ''; adminLink.style.transition = '';
   state = 'opening';
   clockT = 0;
@@ -1273,7 +1305,7 @@ function applyTimeline(t) {
   var uiF = iosOut(clamp((t - 0.8) / 0.4, 0, 1));
   var uiOp = 1 - uiF;
   brandEl.style.opacity = uiOp;
-  $('summary').style.opacity = uiOp;
+  summaryEl.style.opacity = uiOp;
   /* no celular o painel de navegação é governado pelo menu (classe
      menu-open + transição CSS): a linha do tempo não toca nele, senão o
      estilo embutido deixaria o menu visível com ele fechado */
@@ -1289,10 +1321,7 @@ function applyTimeline(t) {
     if (nd !== flyNode) nd.el.style.opacity = uiOp;
   });
   /* a legenda viaja com a peça voadora: some junto com a fileira */
-  if (flyNode) {
-    var cap = flyNode.el.querySelector('.cap');
-    if (cap) cap.style.opacity = uiOp;
-  }
+  if (flyNode && flyNode.cap) flyNode.cap.style.opacity = uiOp;
   /* sala aparece: 1.0 → 1.55 */
   roomOp = sineInOut(clamp((t - 1.0) / 0.55, 0, 1));
   roomEl.style.opacity = roomOp;
@@ -1318,9 +1347,8 @@ function applyTimeline(t) {
   positionShadow(r);
   /* título: 1.8 → 2.2 */
   var tiF = iosOut(clamp((t - 1.8) / 0.4, 0, 1));
-  var titleEl = document.querySelector('#pdp .title');
-  titleEl.style.opacity = tiF;
-  titleEl.style.transform = 'translateY(' + ((1 - tiF) * 18 * s) + 'px)';
+  pdpTitleEl.style.opacity = tiF;
+  pdpTitleEl.style.transform = 'translateY(' + ((1 - tiF) * 18 * s) + 'px)';
   /* card e fechar: 2.05 → 2.6 */
   var caF = iosOut(clamp((t - 2.05) / 0.55, 0, 1));
   lastCaF = caF;
@@ -1339,15 +1367,24 @@ function cardTransformFor(caF) {
 }
 function fitTitle() {
   var nameEl = $('pdp-name');
-  var titleEl = document.querySelector('#pdp .title');
-  if (!nameEl || !openPiece || !flyNode) return;
+  var titleEl = pdpTitleEl;
+  if (!nameEl || !titleEl || !openPiece || !flyNode) return;
   titleEl.style.fontSize = '';
+  /* teto de altura no desktop (D1): nomes curtos como "Bolsa de palha"
+     ficavam gigantes em telas baixas (1280×720) e cortavam embaixo.
+     Limitar a fonte por fração da altura da tela garante respiro seguro
+     para descendentes (p, g, q, ç) sem alterar telas altas nem celular. */
+  if (!mobile && !shortH) {
+    var baseFs = parseFloat(getComputedStyle(titleEl).fontSize) || 120;
+    var maxHFs = Math.max(44, H * 0.175);
+    if (baseFs > maxHFs) titleEl.style.fontSize = maxHFs + 'px';
+  }
   /* orçamento de largura: no celular, a largura da tela; no desktop, até
      a peça; em paisagem curta, a largura da área livre à esquerda do
      painel do card (o título fica em cima, não ao lado da peça) */
   var end = mobile ? (W - 32) : (((flyTo ? flyTo.x : 0) || 0) - 24 * S);
   if (shortH) end = W - cardW() - 48;
-  var budget = end - 30 * (mobile ? 1 : S);
+  var budget = Math.max(120, end - 30 * (mobile ? 1 : S));
   /* mede a largura VISUAL (depois do scaleX .66), não o offsetWidth
      estimado: quando a fonte Gloock carrega depois da medição, os
      glifos alargam e o título cortava na borda direita. Repete o
@@ -1359,6 +1396,19 @@ function fitTitle() {
     if (vw <= budget || vw <= 0) break;
     cur = parseFloat(getComputedStyle(titleEl).fontSize);
     titleEl.style.fontSize = Math.max(28, cur * budget / vw) + 'px';
+  }
+  /* garantia vertical no desktop: o bloco completo do título (incluindo
+     subtítulo e margem para descendentes) nunca pode passar do limite inferior */
+  if (!mobile && !shortH) {
+    var rect = titleEl.getBoundingClientRect();
+    var maxBoxH = H * 0.28;
+    var safeBottom = H - Math.max(28, H * 0.045);
+    if (rect.height > maxBoxH || rect.bottom > safeBottom) {
+      cur = parseFloat(getComputedStyle(titleEl).fontSize);
+      var ratioH = rect.height > 0 ? Math.min(1, maxBoxH / rect.height) : 1;
+      var availB = rect.bottom > safeBottom ? Math.max(0.5, (safeBottom - rect.top) / rect.height) : 1;
+      titleEl.style.fontSize = Math.max(28, cur * Math.min(ratioH, availB)) + 'px';
+    }
   }
   /* no celular o título fica logo acima do vaso, junto à área do produto;
      em paisagem curta o topo é fixo pelo CSS (top:14px) */
@@ -1390,12 +1440,12 @@ function finishClose() {
     flyNode.sw = flyNode.w; flyNode.sh = flyNode.h;
     flyNode.el.style.transform = ''; flyNode.el.style.translate = '';
     shadowEl.style.translate = '';
+    flyNode.el.classList.remove('flying');
     flyNode.el.style.zIndex = '';
     flyNode.spin.style.transform = '';
     flyNode.el.style.opacity = '';
     flyNode.el.style.visibility = '';
-    var cap = flyNode.el.querySelector('.cap');
-    if (cap) cap.style.opacity = '';
+    if (flyNode.cap) flyNode.cap.style.opacity = '';
   }
   flyNode = null; openPiece = null;
   brandEl.style.opacity = '';
@@ -1405,12 +1455,12 @@ function finishClose() {
   adminLink.style.visibility = '';
   menuBtn.style.opacity = '';
   menuBtn.style.visibility = '';
-  $('summary').style.opacity = '';
+  summaryEl.style.opacity = '';
   roomEl.style.opacity = 0;
   roomOp = 0;
   shadowEl.style.opacity = 0;
-  document.querySelector('#pdp .title').style.opacity = 0;
-  document.querySelector('#pdp .title').style.transform = '';
+  pdpTitleEl.style.opacity = 0;
+  pdpTitleEl.style.transform = '';
   cardEl.style.opacity = 0;
   cardEl.style.transform = '';
   lastCaF = 0;
@@ -1421,6 +1471,10 @@ function finishClose() {
   /* a lista de peças mudou enquanto a vista estava aberta: refaz agora */
   if (needsRowRebuild) { needsRowRebuild = false; buildRow(); measure(); }
   layoutRow();
+  if (lastTriggerEl && document.contains(lastTriggerEl)) {
+    try { lastTriggerEl.focus({ preventScroll: true }); } catch (e) {}
+  }
+  lastTriggerEl = null;
 }
 
 /* ---------------- parallax ---------------- */
@@ -1512,6 +1566,7 @@ function enter() {
       nd.spin.style.transition = '';
       if (nd !== flyNode) nd.spin.style.transform = '';
     });
+    if (state === 'row') layoutRow();
   }, 1100);
 }
 function preloadImages() {
@@ -1546,7 +1601,7 @@ function updateNodesInPlace() {
     nd.p = up;
     var st = stockOf(up);
     nd.el.classList.toggle('soldout', st.key === 'out');
-    nd.el.setAttribute('aria-label', up.name + ', ' + fmtBRL(up.price));
+    nd.el.setAttribute('aria-label', pieceAriaLabel(up));
     var nm = nd.el.querySelector('.cap .nm'), pr = nd.el.querySelector('.cap .pr'), sl = nd.el.querySelector('.cap .st');
     if (nm) nm.textContent = up.name;
     if (pr) pr.textContent = fmtBRL(up.price);
@@ -1564,7 +1619,16 @@ function syncLiveData() {
     var nextSig = piecesSig();
     if (state === 'row') {
       if (nextSig === prevSig) updateNodesInPlace();
-      else { buildRow(); measure(); layoutRow(); }
+      else {
+        buildRow();
+        measure();
+        layoutRow();
+        /* fotos recém-enviadas pelo admin (data URL) decodificam após buildRow:
+           remede a fileira assim que as imagens carregam para respeitar proporção */
+        preloadImages().then(function () {
+          if (state === 'row') { measureRow(); layoutRow(); }
+        });
+      }
     } else {
       /* vista aberta (ou abrindo/fechando): nunca recria a fileira aqui —
          destruiria a peça voadora. Só atualiza no lugar. */
@@ -1572,6 +1636,7 @@ function syncLiveData() {
       if (openPiece) {
         var up = findPieceBySku(openPiece.sku);
         if (up) { openPiece = up; refreshOpenCard(up); if (state === 'open') fitTitle(); }
+        else { needsRowRebuild = true; closeProduct(); }
       }
       if (nextSig !== prevSig) needsRowRebuild = true;
     }
@@ -1611,7 +1676,11 @@ function boot() {
     applyData(data);
     buildRow();
     measure();
-    window.addEventListener('resize', function () { measure(); });
+    var resizeRaf = 0;
+    window.addEventListener('resize', function () {
+      if (resizeRaf) return;
+      resizeRaf = requestAnimationFrame(function () { resizeRaf = 0; measure(); });
+    });
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) syncLiveData();
     });
@@ -1691,6 +1760,8 @@ function showOrderForm(show) {
   if (show) {
     $('of-error').className = 'of-error';
     $('of-error').textContent = '';
+    $('of-name').removeAttribute('aria-invalid');
+    $('of-name').removeAttribute('aria-describedby');
     $('of-qty').value = 1;
     updateOrderTotal();
     setTimeout(function () { $('of-name').focus(); }, 60);
@@ -1711,8 +1782,17 @@ $('order-form').addEventListener('submit', function (ev) {
   if (!openPiece) return;
   var errEl = $('of-error');
   function fail(msg) { errEl.textContent = msg; errEl.className = 'of-error show'; }
-  var name = $('of-name').value.trim();
-  if (name.length < 2) { fail('Digite seu nome para fazer o pedido.'); $('of-name').focus(); return; }
+  var nameInput = $('of-name');
+  nameInput.removeAttribute('aria-invalid');
+  nameInput.removeAttribute('aria-describedby');
+  var name = nameInput.value.trim();
+  if (name.length < 2) {
+    fail('Digite seu nome para fazer o pedido.');
+    nameInput.setAttribute('aria-invalid', 'true');
+    nameInput.setAttribute('aria-describedby', 'of-error');
+    nameInput.focus();
+    return;
+  }
   var qty = orderQty();
   var st = stockOf(openPiece);
   if (st.key === 'out' || qty > (openPiece.qty || 0)) { fail('Essa peça não tem essa quantidade em estoque no momento.'); return; }
