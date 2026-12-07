@@ -1280,9 +1280,10 @@ function downloadBackup() {
 function backupReminderHTML() {
   if (!backupOverdue() || backupReminderDismissed()) return '';
   var last = lastBackupDate();
-  var txt = last ? 'A última cópia de segurança foi em ' + fmtDate(last) + ' — já faz ' + daysSinceBackup() + ' dias.' : 'Você ainda não fez uma cópia de segurança dos dados.';
-  return '<section class="card backup-reminder" id="backup-reminder" aria-label="Lembrete de cópia de segurança"><h2>Faça uma cópia de segurança</h2><p>' + esc(txt) + ' Se este aparelho quebrar, a cópia é o jeito de recuperar peças, vendas e repasses.</p>' +
-    '<p><button type="button" class="btn btn-primary" id="btn-backup-now">' + icon('download') + ' Fazer cópia agora</button> <button type="button" class="btn" id="btn-backup-later">Lembrar depois</button></p></section>';
+  var txt = last ? 'Última cópia em ' + fmtDate(last) + ' (há ' + daysSinceBackup() + ' dias).' : 'Você ainda não fez uma cópia de segurança dos dados.';
+  return '<section class="card backup-reminder" id="backup-reminder" aria-label="Lembrete de cópia de segurança">' +
+    '<div class="backup-body"><h2>Faça uma cópia de segurança</h2><p>' + esc(txt) + ' Se este aparelho quebrar, a cópia recupera peças, vendas e repasses.</p></div>' +
+    '<div class="backup-actions"><button type="button" class="btn btn-primary" id="btn-backup-now">' + icon('download') + ' Fazer cópia agora</button> <button type="button" class="btn" id="btn-backup-later">Lembrar depois</button></div></section>';
 }
 function bindBackupReminder() {
   var now = $('#btn-backup-now');
@@ -1309,7 +1310,6 @@ function renderDashboard(view) {
   var totalUnits = db.pieces.reduce(function (t, p) { return t + p.qty; }, 0);
 
   view.innerHTML =
-    backupReminderHTML() +
     '<header class="hero"><div><p class="page-kicker">Centro de Artesanato · Aracati/CE</p>' +
     '<h1>Painel Geral</h1><p class="hero-sub">Boa gestão, bom artesanato. Tudo da loja em um só lugar.</p>' +
     '<p class="hero-actions"><a class="btn btn-primary" href="#/sales">' + icon('bag') + ' Vender</a> <a class="btn" href="#/inventory">' + icon('plus') + ' Cadastrar peça</a> <a class="btn" href="#/verificar">' + icon('scan') + ' Verificar código</a></p></div>' +
@@ -1320,6 +1320,7 @@ function renderDashboard(view) {
     kpi('Repasses do mês', brl(monthTotal), '100% para as artesãs') +
     kpi('Repasses do dia', brl(dayTotal), todays.length + (todays.length === 1 ? ' venda hoje' : ' vendas hoje')) +
     '</div>' +
+    backupReminderHTML() +
     '<div class="card-grid">' +
     '<section class="card"><h2>Como está a loja hoje</h2>' +
       '<p><strong>Caixa hoje:</strong> ' + todays.length + ' vendas · ' + brl(dayTotal) + '</p>' +

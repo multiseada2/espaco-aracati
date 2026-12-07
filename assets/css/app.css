@@ -206,12 +206,11 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 @keyframes toastOut { to { opacity: 0; transform: translateY(6px); } }
 
-.view-enter > * { animation: fadeUp .24s var(--ease-studio) both; }
-.view-enter > *:nth-child(2) { animation-delay: .035s; }
-.view-enter > *:nth-child(3) { animation-delay: .07s; }
-.view-enter > *:nth-child(4) { animation-delay: .105s; }
-.view-enter > *:nth-child(5) { animation-delay: .14s; }
-.view-enter > *:nth-child(6) { animation-delay: .175s; }
+@keyframes viewIn {
+  from { opacity: .94; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.view-enter { animation: viewIn .14s var(--ease-studio); }
 
 .btn {
   transition: transform .14s var(--ease-studio), background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
@@ -412,7 +411,7 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 .btn.menu-btn { display: none; }
 .theme-btn { min-width: 44px; padding: .55rem .6rem; }
-.view { padding: 1.5rem; max-width: 1180px; width: 100%; margin: 0 auto; min-width: 0; overflow-wrap: break-word; }
+.view { padding: 1.15rem 1.5rem 1.5rem; max-width: 1180px; width: 100%; margin: 0 auto; min-width: 0; overflow-wrap: break-word; }
 .footer { padding: 1rem 1.5rem; font-size: .84rem; color: var(--muted); border-top: 1px solid var(--line); margin-top: auto; }
 .footer a { display: inline-block; padding: .35rem .15rem; }
 
@@ -431,30 +430,30 @@ tbody tr:last-child td { border-bottom: 0; }
   border: 1px solid var(--line);
   border-left: 6px solid var(--orange);
   border-radius: var(--radius-lg);
-  padding: 1.4rem 1.5rem;
-  margin-bottom: 1.25rem;
+  padding: 1.05rem 1.35rem;
+  margin-bottom: .9rem;
   box-shadow: var(--card-highlight), var(--shadow);
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 1.2rem;
-  align-items: end;
+  gap: 1.1rem;
+  align-items: center;
 }
 .hero h1 {
   border-bottom: 0;
   padding-bottom: 0;
-  font-size: clamp(2rem, 5.2vw, 2.85rem);
+  font-size: clamp(1.75rem, 4.2vw, 2.35rem);
   line-height: 1.05;
   letter-spacing: -.028em;
-  margin-bottom: .4rem;
+  margin-bottom: .25rem;
 }
-.hero-sub { font-size: clamp(1rem, 2.4vw, 1.14rem); color: var(--muted); margin: 0 0 1rem; max-width: 54ch; }
-.hero-actions { display: flex; gap: .6rem; flex-wrap: wrap; margin: 0; }
+.hero-sub { font-size: clamp(.94rem, 2.1vw, 1.02rem); color: var(--muted); margin: 0 0 .7rem; max-width: 54ch; }
+.hero-actions { display: flex; gap: .55rem; flex-wrap: wrap; margin: 0; }
 .hero-actions .btn { flex: 0 1 auto; }
 .hero-stamp {
   background: var(--surface-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: .9rem 1.1rem;
+  padding: .75rem 1.05rem;
   min-width: 210px;
   text-align: left;
 }
@@ -513,13 +512,13 @@ tbody tr:last-child td { border-bottom: 0; }
 .btn:disabled { opacity: .52; cursor: not-allowed; }
 .btn-sm { padding: .48rem .85rem; font-size: .9rem; min-height: 44px; }
 
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: .95rem; margin: 1.05rem 0; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: .85rem; margin: .85rem 0 .95rem; }
 .kpi {
   background: var(--surface);
   border: 1px solid var(--line);
   border-top: 3px solid var(--orange);
   border-radius: var(--radius);
-  padding: 1.05rem 1.15rem;
+  padding: .92rem 1.05rem;
   box-shadow: var(--card-highlight), var(--shadow);
 }
 .kpi .kpi-label { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
@@ -676,9 +675,23 @@ tbody tr:last-child td { border-bottom: 0; }
 .check-item:last-child { border-bottom: 0; }
 .check-item input { width: 26px; height: 26px; min-width: 26px; min-height: 26px; margin-top: .15rem; accent-color: var(--btn-primary-bg); }
 
-/* Lembrete de cópia de segurança */
-.backup-reminder { border-left: 6px solid var(--orange); background: var(--help-bg); border-color: var(--help-border); }
-.backup-reminder h2 { margin-top: 0; }
+/* Lembrete de cópia de segurança (banner compacto abaixo dos KPIs) */
+.backup-reminder {
+  border-left: 6px solid var(--orange);
+  background: var(--help-bg);
+  border-color: var(--help-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.2rem;
+  flex-wrap: wrap;
+  padding: .85rem 1.15rem;
+  margin-bottom: .95rem;
+}
+.backup-reminder .backup-body { flex: 1 1 320px; min-width: 0; }
+.backup-reminder h2 { margin: 0 0 .2rem; font-size: 1.04rem; }
+.backup-reminder p { margin: 0; font-size: .92rem; line-height: 1.4; }
+.backup-reminder .backup-actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; flex-shrink: 0; }
 
 /* Banner de nova versão */
 .update-banner {
@@ -767,9 +780,10 @@ img, video, canvas { max-width: 100%; }
   border: 1px solid var(--help-border);
   border-left: 5px solid var(--orange);
   border-radius: 10px;
-  padding: .85rem 1.05rem;
-  margin-bottom: 1.05rem;
-  font-size: .98rem;
+  padding: .52rem .9rem;
+  margin-bottom: .8rem;
+  font-size: .9rem;
+  line-height: 1.4;
 }
 .help-box strong { color: var(--heading); }
 .steps { list-style: none; display: flex; flex-wrap: wrap; gap: .45rem; padding: 0; margin: 0 0 1rem; }

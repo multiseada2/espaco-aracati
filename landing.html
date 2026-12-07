@@ -47,8 +47,6 @@ a{color:inherit;text-decoration:none}
   box-shadow:inset 0 0 60px rgba(120,84,45,.16), inset 0 0 14px rgba(120,84,45,.10);
   border:1px solid rgba(255,255,255,.65)}
 #bench{background:linear-gradient(180deg,#d9b98c,#c8a271 55%,#b18d5e);box-shadow:0 -3px 0 rgba(255,255,255,.55), 0 18px 40px rgba(93,64,36,.28)}
-#bench .throw{position:absolute;left:12%;top:-6%;width:46%;height:32%;background:linear-gradient(180deg,#cbb59a,#b39a78 70%,#a68a68);
-  transform:rotate(-3deg);border-radius:6px;opacity:.85}
 #plinth{background:linear-gradient(180deg,#e9d6b6 0%,#dcc39c 22%,#cbb183 100%);
   border-top:2px solid #f2e4c8;box-shadow:0 24px 50px rgba(93,64,36,.30)}
 #plinth .top{position:absolute;left:-4%;right:-4%;top:-9%;height:18%;
@@ -91,7 +89,7 @@ a{color:inherit;text-decoration:none}
 /* ---------- brand / summary / nav ---------- */
 #brand{position:absolute;left:50%;top:calc(18 * var(--u));transform:translateX(-50%);z-index:5;
   font-family:Gloock,serif;font-weight:400;font-size:calc(178 * var(--u));line-height:1;letter-spacing:-.01em;
-  color:var(--ink);margin:0;opacity:0;white-space:nowrap}
+  color:var(--ink);margin:0;white-space:nowrap}
 #brand .sq{transform-origin:50% 50%}
 #summary{position:absolute;top:calc(17 * var(--ui));left:calc(13 * var(--ui));z-index:5;
   display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
@@ -100,7 +98,7 @@ a{color:inherit;text-decoration:none}
   border:1px solid transparent;
   backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
   box-shadow:0 8px 24px rgba(93,64,36,.18), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -1px 0 rgba(93,64,36,.06);
-  font-size:12.5px;font-weight:500;color:var(--ink-75);opacity:0}
+  font-size:12.5px;font-weight:500;color:var(--ink-75)}
 #summary .dot{width:8px;height:8px;border-radius:50%;background:#4f9e57;flex:none}
 #summary .dot.demo{background:var(--amber)}
 #nav{position:absolute;top:calc(17 * var(--ui));right:calc(13 * var(--ui));width:calc(164 * var(--ui));
@@ -110,7 +108,7 @@ a{color:inherit;text-decoration:none}
   border:1px solid transparent;
   backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
   box-shadow:0 18px 44px rgba(93,64,36,.22), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -1px 0 rgba(93,64,36,.06);
-  z-index:5;opacity:0}
+  z-index:5}
 #nav .search{display:flex;align-items:center;height:calc(30 * var(--ui));padding:0 calc(10 * var(--ui));
   border-radius:calc(12 * var(--ui));background:rgba(46,32,22,.06)}
 #nav .search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--ink);
@@ -124,9 +122,9 @@ a{color:inherit;text-decoration:none}
 @media (hover:hover){#nav ul a:hover{opacity:.6}}
 #nav ul a.on{color:var(--orange)}
 .nav-admin{display:none}
-#menu-btn{display:none;opacity:0}
+#menu-btn{display:none}
 #admin-link{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:5;
-  font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--ink-60);opacity:0;padding:10px 4px}
+  font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--ink-60);opacity:.45;padding:10px 4px}
 #admin-link:hover{color:var(--ink)}
 /* ---------- product view ---------- */
 #pdp{position:absolute;inset:0;z-index:7;pointer-events:none}
@@ -304,7 +302,7 @@ a{color:inherit;text-decoration:none}
   <div id="room" aria-hidden="true">
     <div class="layer" id="wall"></div>
     <div class="layer" id="arch"></div>
-    <div class="layer" id="bench"><div class="throw"></div></div>
+    <div class="layer" id="bench"></div>
     <div class="layer" id="plinth"><div class="top"></div></div>
   </div>
   <div id="shadow" aria-hidden="true"></div>
@@ -1483,26 +1481,15 @@ function startLoop() {
 
 /* ---------------- entrada ---------------- */
 function enter() {
-  if (entered) return;
+  if (entered || state !== 'row') return;
   entered = true;
   entering = true;
-  /* entrada Halden: wordmark, nav e fileira surgem juntos em 1 s, com a
-     curva de mola suave estilo iOS (cubic-bezier(.22,1,.36,1)) no lugar
-     do ease-out cúbico original; as peças sobem 40·SI px até o lugar.
-     No celular o painel de navegação é governado pelo menu: a entrada
-     não impõe opacidade embutida nele. */
+  /* o cabeçalho (marca, resumo, busca/categorias, botão de menu e link do
+     lojista) já fica visível desde o primeiro quadro no CSS, sem depender
+     do preload das imagens; a entrada anima só a subida suave da fileira
+     (40·SI px com curva de mola estilo iOS). */
   var ease = 'cubic-bezier(.22,1,.36,1)';
   var rise = 40 * SI;
-  brandEl.style.transition = 'opacity 1s ' + ease;
-  if (!mobile) navEl.style.transition = 'opacity 1s ' + ease;
-  $('summary').style.transition = 'opacity 1s ' + ease;
-  menuBtn.style.transition = 'opacity 1s ' + ease;
-  adminLink.style.transition = 'opacity 1s ' + ease;
-  brandEl.style.opacity = 1;
-  if (!mobile) navEl.style.opacity = 1;
-  $('summary').style.opacity = 1;
-  menuBtn.style.opacity = 1;
-  adminLink.style.opacity = 0.45;
   /* a subida de entrada anima o .spin (filho); o transform do próprio
      .piece guarda a posição na fileira e não pode ser sobrescrito */
   nodes.forEach(function (nd) {
@@ -1525,8 +1512,6 @@ function enter() {
       nd.spin.style.transition = '';
       if (nd !== flyNode) nd.spin.style.transform = '';
     });
-    brandEl.style.transition = ''; navEl.style.transition = ''; $('summary').style.transition = '';
-    menuBtn.style.transition = ''; adminLink.style.transition = '';
   }, 1100);
 }
 function preloadImages() {
@@ -1617,7 +1602,10 @@ function startSync() {
     onSyncMessage(msg);
   });
 }
+var booted = false;
 function boot() {
+  if (booted) return;
+  booted = true;
   startSync();
   loadLiveData().then(function (data) {
     applyData(data);
@@ -1627,18 +1615,32 @@ function boot() {
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden) syncLiveData();
     });
+    if (document.fonts && document.fonts.ready) {
+      /* a Gloock carrega depois da medição do título e os glifos
+         alargam: sem esse segundo ajuste o título cortava na borda.
+         Vale também no meio da abertura, não só com a vista aberta. */
+      document.fonts.ready.then(function () { fitBrand(); if (state === 'open' || state === 'opening') fitTitle(); });
+    }
+    var m = window.location.hash.match(/^#\/peca\/([A-Z0-9-]+)(?:\/(instant))?$/);
+    if (m) {
+      entered = true;
+      instant = !!m[2];
+      openPieceBySku(m[1], null);
+    } else {
+      enter();
+    }
+    /* o preload das imagens só reajusta medidas/proporções quando elas
+       chegam; nunca bloqueia a exibição do cabeçalho nem da vitrine. */
     preloadImages().then(function () {
       measureRow();
       layoutRow();
-      enter();
-      if (document.fonts && document.fonts.ready) {
-        /* a Gloock carrega depois da medição do título e os glifos
-           alargam: sem esse segundo ajuste o título cortava na borda.
-           Vale também no meio da abertura, não só com a vista aberta. */
-        document.fonts.ready.then(function () { fitBrand(); if (state === 'open' || state === 'opening') fitTitle(); });
+      if (openPiece && flyNode && state === 'open') {
+        var r = plinthRect(openPiece);
+        flyTo = r;
+        setNodeRect(flyNode, r);
+        positionShadow(r);
+        fitTitle();
       }
-      var m = window.location.hash.match(/^#\/peca\/([A-Z0-9-]+)(?:\/(instant))?$/);
-      if (m) { instant = !!m[2]; openPieceBySku(m[1], null); }
     });
   });
 }

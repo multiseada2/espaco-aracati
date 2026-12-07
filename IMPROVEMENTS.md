@@ -1,3 +1,14 @@
+# Melhorias — v3.1.3: correções visuais da vitrine e do Painel Geral (2026-12-07)
+
+Correções aplicadas sobre a v3.1.2 para os defeitos visíveis nos prints e verificação ponta a ponta em Chromium headless:
+- **Vista aberta da peça (`landing.html`):** removido o elemento `#bench .throw`, que aparecia como um retângulo cinza solto sobre o banco à esquerda e invadia o subtítulo da artesã. O banco agora permanece limpo e arquitetônico, preservando o arco, o plinto, o voo em elemento único e o card completo da peça (desktop e mobile).
+- **Cabeçalho da vitrine (`landing.html`):** `#brand`, `#summary`, `#nav` (desktop), `#menu-btn` (mobile) e `#admin-link` não começam mais com `opacity: 0` esperando `preloadImages()` (que podia travar por até 6 s em rede lenta). O cabeçalho aparece desde o primeiro quadro após os dados carregarem; a animação de subida de entrada fica só na fileira de peças, e `preloadImages()` apenas reajusta proporções ao finalizar.
+- **Painel Geral acima da dobra (`assets/js/app.js`, `assets/css/app.css`):** compactada a caixa de ajuda ("O que fazer aqui") e o cabeçalho do painel, e movido o lembrete de cópia de segurança para logo abaixo da grade de KPIs como um banner horizontal compacto. Em 1280×720 os 4 KPIs (Valor em estoque, Vendas do mês, Repasses do mês e Repasses do dia) e o banner de backup aparecem inteiros na primeira tela sem rolar, mantendo contraste AA/AAA.
+- **Entrada do painel sem desbotamento (`assets/css/app.css`):** substituído o fade escalonado por filho (`.view-enter > *` partindo de `opacity: 0` com atrasos em cascata) por uma transição única rápida (`viewIn`, 140 ms) sem transparência excessiva, evitando cartões desbotados na troca de tela.
+- **Service worker (`sw.js`):** versão do cache atualizada de v10 para v11.
+
+---
+
 # Melhorias — v3.1.2: sincronização entre abas, pedidos protegidos e animações (2026-12-07)
 
 Dois defeitos reais, reproduzidos em teste antes de corrigir:
