@@ -3207,7 +3207,7 @@ function openResetPasswordForm(username) {
   });
 }
 
-/* ---------------- Sincronização entre aparelhos (v3.2.0) ---------------- */
+/* ---------------- Sincronização entre aparelhos (v4.0) ---------------- */
 function cloudBadgeClass(st) {
   if (st === 'connected') return 'badge badge-green';
   if (st === 'syncing' || st === 'offline') return 'badge badge-orange';

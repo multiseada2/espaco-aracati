@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /espaco-aracati/data/
+Sitemap: https://multiseada2.github.io/espaco-aracati/sitemap.xml

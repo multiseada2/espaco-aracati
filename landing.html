@@ -3,14 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Espaço Aracati — Centro de Artesanato</title>
-<meta name="description" content="Vitrine do Espaço Aracati — peças artesanais de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido.">
+<title>Espaço Aracati — Peças artesanais feitas à mão em Aracati/CE</title>
+<meta name="description" content="Vitrine do Centro de Artesanato de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido, com repasse de 100% para a artesã. Reserve e retire na loja.">
+<link rel="canonical" href="https://multiseada2.github.io/espaco-aracati/landing.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Espaço Aracati">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:title" content="Espaço Aracati — Peças artesanais feitas à mão em Aracati/CE">
+<meta property="og:description" content="Vitrine do Centro de Artesanato de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido, com repasse de 100% para a artesã. Reserve e retire na loja.">
+<meta property="og:url" content="https://multiseada2.github.io/espaco-aracati/landing.html">
+<meta property="og:image" content="https://multiseada2.github.io/espaco-aracati/assets/img/ea-cer-300.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="1200">
+<meta property="og:image:alt" content="Vaso de cerâmica do Espaço Aracati">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Espaço Aracati — Peças artesanais feitas à mão em Aracati/CE">
+<meta name="twitter:description" content="Vitrine do Centro de Artesanato de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido, com repasse de 100% para a artesã. Reserve e retire na loja.">
+<meta name="twitter:image" content="https://multiseada2.github.io/espaco-aracati/assets/img/ea-cer-300.jpg">
 <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Gloock&display=block" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
+/* fontes locais (v4.2): Gloock e Inter em woff2 dentro do projeto, para a
+   vitrine manter a tipografia projetada mesmo sem internet — nada de CDN */
+@font-face{font-family:'Gloock';font-style:normal;font-weight:400;font-display:swap;src:url(assets/fonts/gloock-400.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url(assets/fonts/inter-400.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url(assets/fonts/inter-500.woff2) format('woff2')}
 :root{
   --u: min(100vw/1440, 100vh/900);
   --ui: clamp(.72px, 100vw/1440, 1.1px);
@@ -152,10 +168,20 @@ a{color:inherit;text-decoration:none}
   color:var(--ink);transition:opacity .35s var(--ease-ios)}
 @media (hover:hover){#nav ul a:hover{opacity:.6}}
 #nav ul a.on{color:var(--orange)}
-.nav-admin{display:none}
+/* v4.2: o link do lojista mora DENTRO do painel de navegação no desktop —
+   o link flutuante do canto inferior esquerdo era coberto pela legenda
+   da peça da borda em 1280×800. No celular o painel vira menu, e o link
+   flutuante continua lá (regras do bloco de retrato abaixo). */
+.nav-admin{display:block;margin-top:14px;padding:12px 10px 0;border-top:1px solid var(--line)}
+.nav-admin a{display:flex;align-items:center;min-height:44px;padding:8px 0;font-size:12px;font-weight:500;color:var(--ink-60)}
+/* visita à loja, dentro do painel (desktop e menu do celular) */
+.nav-visit{margin-top:14px;padding:12px 10px 0;border-top:1px solid var(--line);font-size:12px;line-height:1.55;color:var(--ink-75)}
+.nav-visit p{margin:0 0 6px}
+.nav-visit strong{color:var(--ink)}
 #menu-btn{display:none}
 #admin-link{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:5;
   font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--ink-60);opacity:.45;padding:10px 4px}
+@media (min-width:821px) and (orientation:landscape){#admin-link{display:none}}
 #admin-link:hover{color:var(--ink)}
 /* ---------- product view ---------- */
 #pdp{position:absolute;inset:0;z-index:7;pointer-events:none}
@@ -339,8 +365,322 @@ a{color:inherit;text-decoration:none}
   *{transition:none !important;animation:none !important}
 }
 </style>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "LocalBusiness",
+   "@id": "https://multiseada2.github.io/espaco-aracati/#loja",
+   "name": "Espaço Aracati — Centro de Artesanato",
+   "description": "Vitrine do Centro de Artesanato de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido, com repasse de 100% para a artesã. Reserve e retire na loja.",
+   "url": "https://multiseada2.github.io/espaco-aracati/landing.html",
+   "address": {
+    "@type": "PostalAddress",
+    "streetAddress": "Terminal Rodoviário",
+    "addressLocality": "Aracati",
+    "addressRegion": "CE",
+    "addressCountry": "BR"
+   },
+   "priceRange": "R$ 68 - R$ 650"
+  },
+  {
+   "@type": "ItemList",
+   "name": "Peças à venda no Espaço Aracati",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "item": {
+      "@type": "Product",
+      "name": "Cesto de palha trançada",
+      "description": "Cesto médio de palha de carnaúba, trançado à mão.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-pal-100.jpg",
+      "sku": "EA-PAL-100",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 120,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-PAL-100"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "item": {
+      "@type": "Product",
+      "name": "Bolsa de palha",
+      "description": "Bolsa com alça de couro e forro de tecido.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-pal-101.jpg",
+      "sku": "EA-PAL-101",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 180,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-PAL-101"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 3,
+     "item": {
+      "@type": "Product",
+      "name": "Toalha de renda",
+      "description": "Toalha de mesa em renda de bilro.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-ren-200.jpg",
+      "sku": "EA-REN-200",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 320,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-REN-200"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 4,
+     "item": {
+      "@type": "Product",
+      "name": "Vestido de renda",
+      "description": "Vestido infantil em renda.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-ren-201.jpg",
+      "sku": "EA-REN-201",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 480,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-REN-201"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 5,
+     "item": {
+      "@type": "Product",
+      "name": "Vaso de cerâmica",
+      "description": "Vaso decorativo esmaltado.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-cer-300.jpg",
+      "sku": "EA-CER-300",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 140,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-CER-300"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 6,
+     "item": {
+      "@type": "Product",
+      "name": "Panela de barro",
+      "description": "Panela de barro para fogão a lenha.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-cer-301.jpg",
+      "sku": "EA-CER-301",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 90,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-CER-301"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 7,
+     "item": {
+      "@type": "Product",
+      "name": "Carteira de couro",
+      "description": "Carteira em couro curtido.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-cou-400.jpg",
+      "sku": "EA-COU-400",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 210,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-COU-400"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 8,
+     "item": {
+      "@type": "Product",
+      "name": "Bolsa de couro",
+      "description": "Bolsa transversal de couro.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-cou-401.jpg",
+      "sku": "EA-COU-401",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 420,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-COU-401"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 9,
+     "item": {
+      "@type": "Product",
+      "name": "Escultura em madeira",
+      "description": "Escultura de jangada em madeira.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-mad-500.jpg",
+      "sku": "EA-MAD-500",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 650,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-MAD-500"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 10,
+     "item": {
+      "@type": "Product",
+      "name": "Rede de tecido",
+      "description": "Rede de descanso em algodão.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-tec-600.jpg",
+      "sku": "EA-TEC-600",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 380,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-TEC-600"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 11,
+     "item": {
+      "@type": "Product",
+      "name": "Chapéu de fibra",
+      "description": "Chapéu de fibra de carnaúba.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-fib-700.jpg",
+      "sku": "EA-FIB-700",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 68,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-FIB-700"
+      }
+     }
+    },
+    {
+     "@type": "ListItem",
+     "position": 12,
+     "item": {
+      "@type": "Product",
+      "name": "Boneca artesanal",
+      "description": "Boneca de pano com traje regional.",
+      "image": "https://multiseada2.github.io/espaco-aracati/assets/img/ea-out-800.jpg",
+      "sku": "EA-OUT-800",
+      "brand": {
+       "@type": "Brand",
+       "name": "Espaço Aracati"
+      },
+      "offers": {
+       "@type": "Offer",
+       "priceCurrency": "BRL",
+       "price": 90,
+       "availability": "https://schema.org/InStock",
+       "url": "https://multiseada2.github.io/espaco-aracati/landing.html#/peca/EA-OUT-800"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
 </head>
 <body>
+<noscript>
+  <div style="position:fixed;inset:0;overflow:auto;background:#f6efe4;color:#2e2016;padding:24px 20px;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.6">
+    <h1 style="font-size:26px;margin:0 0 8px">Espaço Aracati — Centro de Artesanato</h1>
+    <p style="margin:0 0 12px">Peças feitas à mão pelo coletivo de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido. O valor vai todo para a artesã que fez a peça.</p>
+    <p style="margin:0 0 16px"><strong>Visite a loja:</strong> Terminal Rodoviário · Aracati/CE. Reserve na vitrine e retire na loja.</p>
+    <ul>
+      <li>Cesto de palha trançada — R$ 120,00 — Maria do Carmo</li>
+      <li>Bolsa de palha — R$ 180,00 — Maria do Carmo</li>
+      <li>Toalha de renda — R$ 320,00 — Francisca Ribeiro</li>
+      <li>Vestido de renda — R$ 480,00 — Francisca Ribeiro</li>
+      <li>Vaso de cerâmica — R$ 140,00 — José Alves</li>
+      <li>Panela de barro — R$ 90,00 — José Alves</li>
+      <li>Carteira de couro — R$ 210,00 — Ana Beatriz</li>
+      <li>Bolsa de couro — R$ 420,00 — Ana Beatriz</li>
+      <li>Escultura em madeira — R$ 650,00 — Raimunda Sousa</li>
+      <li>Rede de tecido — R$ 380,00 — Lúcia Ferreira</li>
+      <li>Chapéu de fibra — R$ 68,00 — Maria do Carmo</li>
+      <li>Boneca artesanal — R$ 90,00 — Francisca Ribeiro</li>
+    </ul>
+    <p>Ative o JavaScript para ver a vitrine completa e fazer pedidos.</p>
+  </div>
+</noscript>
 <div id="stage">
   <div id="room" aria-hidden="true">
     <div class="layer" id="wall"></div>
@@ -359,6 +699,11 @@ a{color:inherit;text-decoration:none}
     </div>
     <ul id="cats"></ul>
     <div class="nav-admin"><a href="index.html">Área do lojista</a></div>
+    <div class="nav-visit">
+      <p><strong>Visite a loja</strong></p>
+      <p id="nav-visit-address">Terminal Rodoviário / Aracati · Ceará</p>
+      <p>Peças feitas à mão pelo coletivo. Reserve na vitrine, retire na loja — o valor vai todo para a artesã.</p>
+    </div>
   </nav>
   <button id="menu-btn" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav"><span></span><span></span><span></span></button>
   <a id="admin-link" href="index.html">Área do lojista</a>
@@ -446,16 +791,17 @@ var PHOTOS = {
   'EA-MAD-500': 'assets/img/ea-mad-500.jpg', 'EA-TEC-600': 'assets/img/ea-tec-600.jpg',
   'EA-FIB-700': 'assets/img/ea-fib-700.jpg', 'EA-OUT-800': 'assets/img/ea-out-800.jpg'
 };
-/* recortes sem fundo (remoção de fundo no Canva, PNG com transparência,
+/* recortes sem fundo (remoção de fundo no Canva, WebP com transparência,
    aparados na peça): a peça fica direto sobre o palco creme / dentro do
-   arco, sem moldura. Os JPGs originais continuam intactos como fallback. */
+   arco, sem moldura. Os JPGs originais continuam intactos como fallback.
+   Os PNGs originais dos recortes ficam no repositório como matrizes. */
 var PHOTOS_CUT = {
-  'EA-PAL-100': 'assets/img/ea-pal-100-cut.png', 'EA-PAL-101': 'assets/img/ea-pal-101-cut.png',
-  'EA-REN-200': 'assets/img/ea-ren-200-cut.png', 'EA-REN-201': 'assets/img/ea-ren-201-cut.png',
-  'EA-CER-300': 'assets/img/ea-cer-300-cut.png', 'EA-CER-301': 'assets/img/ea-cer-301-cut.png',
-  'EA-COU-400': 'assets/img/ea-cou-400-cut.png', 'EA-COU-401': 'assets/img/ea-cou-401-cut.png',
-  'EA-MAD-500': 'assets/img/ea-mad-500-cut.png', 'EA-TEC-600': 'assets/img/ea-tec-600-cut.png',
-  'EA-FIB-700': 'assets/img/ea-fib-700-cut.png', 'EA-OUT-800': 'assets/img/ea-out-800-cut.png'
+  'EA-PAL-100': 'assets/img/ea-pal-100-cut.webp', 'EA-PAL-101': 'assets/img/ea-pal-101-cut.webp',
+  'EA-REN-200': 'assets/img/ea-ren-200-cut.webp', 'EA-REN-201': 'assets/img/ea-ren-201-cut.webp',
+  'EA-CER-300': 'assets/img/ea-cer-300-cut.webp', 'EA-CER-301': 'assets/img/ea-cer-301-cut.webp',
+  'EA-COU-400': 'assets/img/ea-cou-400-cut.webp', 'EA-COU-401': 'assets/img/ea-cou-401-cut.webp',
+  'EA-MAD-500': 'assets/img/ea-mad-500-cut.webp', 'EA-TEC-600': 'assets/img/ea-tec-600-cut.webp',
+  'EA-FIB-700': 'assets/img/ea-fib-700-cut.webp', 'EA-OUT-800': 'assets/img/ea-out-800-cut.webp'
 };
 var DEFAULT_SETTINGS = { spaceName: 'Espaço Aracati', city: 'Aracati/CE', address: 'Terminal Rodoviário / Aracati · Ceará' };
 
@@ -677,6 +1023,9 @@ function applyData(data) {
   if (!catOk) catFilter = 'Todas';
   viewPieces = filterPieces();
   updateSummary();
+  /* endereço da loja no painel: vem das configurações, não do texto fixo */
+  var visitAddr = document.getElementById('nav-visit-address');
+  if (visitAddr) visitAddr.textContent = settings.address || DEFAULT_SETTINGS.address;
   buildCats();
   buildSRList();
 }
@@ -779,6 +1128,20 @@ rowEl.addEventListener('error', function (ev) {
     }
   });
 }, true);
+/* lazy loading (v4.2): quando uma imagem fora da tela carrega ao entrar
+   na vista, a proporção real pode diferir do 1:1 inicial — remede a
+   fileira (só na fileira; nunca com a vista aberta). Um quadro por
+   leva de carregamentos, para não redesenhar a cada imagem. */
+var remeasureRaf = 0;
+rowEl.addEventListener('load', function (ev) {
+  var imEl = ev.target;
+  if (!imEl || imEl.tagName !== 'IMG') return;
+  if (state !== 'row' || remeasureRaf) return;
+  remeasureRaf = requestAnimationFrame(function () {
+    remeasureRaf = 0;
+    if (state === 'row') { measureRow(); layoutRow(); }
+  });
+}, true);
 function pieceAriaLabel(p) {
   var st = stockOf(p);
   return p.name + ', ' + fmtBRL(p.price) + (st.key === 'out' ? ', esgotado' : '');
@@ -809,7 +1172,7 @@ function buildRow() {
       if (st.key === 'out') el.classList.add('soldout');
       var src = displayPhotoOf(p), cut = !!cutOf(p);
       el.innerHTML = '<div class="spin"><div class="frame' + (cut ? ' cut' : '') + '">' +
-        (src ? '<img src="' + esc(src) + '" alt="' + esc(p.name) + '" draggable="false">' : '<div class="nofoto">sem foto</div>') +
+        (src ? '<img src="' + esc(src) + '" alt="' + esc(p.name) + '" draggable="false" loading="lazy" decoding="async">' : '<div class="nofoto">sem foto</div>') +
         '<div class="glow"></div></div></div>' +
         '<span class="soldout-badge" aria-hidden="true">Esgotado</span>' +
         '<div class="cap"><span class="nm">' + esc(p.name) + '</span>' +
@@ -1636,8 +1999,17 @@ function enter() {
   }, 1100);
 }
 function preloadImages() {
-  var srcs = [];
-  viewPieces.forEach(function (p) { var s = displayPhotoOf(p); if (s) srcs.push(s); });
+  /* v4.2: só as peças visíveis agora — as demais carregam com lazy
+     loading quando entram na tela (o ouvinte de load acima remede a
+     fileira com a proporção real). Antes carregava as 12 de uma vez. */
+  var srcs = [], seenSrc = {};
+  var s0 = mod(scroll, PERIOD);
+  nodes.forEach(function (nd) {
+    var cx = nd.center + s0;
+    if (cx < -nd.w || cx > W + nd.w) return;
+    var s = displayPhotoOf(nd.p);
+    if (s && !seenSrc[s]) { seenSrc[s] = true; srcs.push(s); }
+  });
   var done = 0;
   return new Promise(function (resolve) {
     if (!srcs.length) { resolve(); return; }

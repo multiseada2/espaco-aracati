@@ -1,12 +1,17 @@
-/* Espaço Aracati — service worker v21 (v4.1, cache-first, offline total)
-   v4.1: importar o token do GitHub por link de um toque (#gh-token=...) */
-var CACHE = 'espaco-aracati-v21';
+/* Espaço Aracati — service worker v22 (v4.2, cache-first, offline total)
+   v4.2: fontes locais, fotos WebP, manifesto abre na vitrine, SEO */
+var CACHE = 'espaco-aracati-v22';
 var ASSETS = [
   './',
   './index.html',
   './landing.html',
   './manifest.webmanifest',
+  './robots.txt',
+  './sitemap.xml',
   './assets/css/app.css',
+  './assets/fonts/gloock-400.woff2',
+  './assets/fonts/inter-400.woff2',
+  './assets/fonts/inter-500.woff2',
   './assets/js/github-sync.js',
   './assets/js/app.js',
   './assets/js/qrcode-generator.js',
@@ -27,18 +32,18 @@ var ASSETS = [
   './assets/img/ea-tec-600.jpg',
   './assets/img/ea-fib-700.jpg',
   './assets/img/ea-out-800.jpg',
-  './assets/img/ea-pal-100-cut.png',
-  './assets/img/ea-pal-101-cut.png',
-  './assets/img/ea-ren-200-cut.png',
-  './assets/img/ea-ren-201-cut.png',
-  './assets/img/ea-cer-300-cut.png',
-  './assets/img/ea-cer-301-cut.png',
-  './assets/img/ea-cou-400-cut.png',
-  './assets/img/ea-cou-401-cut.png',
-  './assets/img/ea-mad-500-cut.png',
-  './assets/img/ea-tec-600-cut.png',
-  './assets/img/ea-fib-700-cut.png',
-  './assets/img/ea-out-800-cut.png'
+  './assets/img/ea-pal-100-cut.webp',
+  './assets/img/ea-pal-101-cut.webp',
+  './assets/img/ea-ren-200-cut.webp',
+  './assets/img/ea-ren-201-cut.webp',
+  './assets/img/ea-cer-300-cut.webp',
+  './assets/img/ea-cer-301-cut.webp',
+  './assets/img/ea-cou-400-cut.webp',
+  './assets/img/ea-cou-401-cut.webp',
+  './assets/img/ea-mad-500-cut.webp',
+  './assets/img/ea-tec-600-cut.webp',
+  './assets/img/ea-fib-700-cut.webp',
+  './assets/img/ea-out-800-cut.webp'
 ];
 
 self.addEventListener('install', function (event) {

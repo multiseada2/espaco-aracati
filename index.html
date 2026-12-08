@@ -10,7 +10,8 @@
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="description" content="Espaço Aracati — gestão coletiva do Centro de Artesanato de Aracati/CE. Estoque, vendas, etiquetas, vitrine, repasses e qualidade. Funciona totalmente offline.">
-<meta name="theme-color" content="#2a1d15">
+<link rel="canonical" href="https://multiseada2.github.io/espaco-aracati/">
+<meta name="theme-color" content="#f6efe4">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
@@ -41,7 +42,7 @@
       <p id="login-lock" class="error" role="alert" hidden></p>
       <button type="submit" class="btn btn-primary btn-block" id="login-submit">Entrar</button>
     </form>
-    <p class="login-note">Sua senha fica só neste aparelho, ninguém de fora vê. Para testar: usuário <strong>admin</strong>, senha <strong>admin123</strong> — troque a senha em Configurações depois de entrar.</p>
+    <p class="login-note">Sua senha fica só neste aparelho, ninguém de fora vê.</p>
     <p class="login-note"><a href="#/privacidade" id="login-privacy-link">Política de privacidade e LGPD</a></p>
     <p class="login-theme"><button type="button" class="btn btn-ghost theme-btn" data-theme-toggle aria-label="Mudar para modo escuro"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4 6.5 6.5 0 0 0 20 13.5Z"/></svg> <span>Modo escuro</span></button></p>
   </div>
@@ -62,7 +63,7 @@
     <div class="sidebar-footer">
       <button type="button" id="btn-install" class="btn btn-ghost btn-install" hidden>Instalar como app</button>
       <p class="offline-badge" id="offline-badge" aria-live="polite">Com internet · dados neste aparelho</p>
-      <p class="version">v3.2.0 · funciona sem internet</p>
+      <p class="version">v4.2 · funciona sem internet</p>
     </div>
   </aside>
   <div class="main">
@@ -97,7 +98,7 @@
 
 <!-- Banner de consentimento LGPD -->
 <div id="consent-banner" class="consent-banner" role="region" aria-label="Aviso de privacidade e LGPD" hidden>
-  <p>Usamos apenas os dados que você cadastra para gerir o estoque, as vendas, os pedidos e os repasses do coletivo. Com a sincronização desligada, tudo fica só neste aparelho; quando ligada, peças, artesãs e rodízios ficam também no repositório do coletivo no GitHub, e os pedidos feitos na vitrine chegam pela planilha do coletivo no Google — sem o telefone do cliente. <a href="#/privacidade">Saiba mais</a>.</p>
+  <p>Usamos apenas os dados que você cadastra para gerir o estoque, as vendas, os pedidos e os repasses do coletivo. Com a sincronização desligada, tudo fica só neste aparelho; quando ligada, peças, artesãs e rodízios ficam também no repositório do coletivo no GitHub, e os pedidos feitos na vitrine ficam só neste aparelho, para serem lidos na loja — sem o telefone do cliente. <a href="#/privacidade">Saiba mais</a>.</p>
   <button type="button" id="btn-consent" class="btn btn-primary">Entendi, concordo</button>
 </div>
 
