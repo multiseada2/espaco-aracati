@@ -1,7 +1,7 @@
-/* Espaço Aracati — service worker v23 (v4.3, cache-first, offline total)
-   v4.3: rede primeiro para todo /data/* (o catálogo compartilhado e
+/* Espaço Aracati — service worker v26 (v4.6, cache-first, offline total)
+   v4.4: rede primeiro para todo /data/* (o catálogo compartilhado e
    qualquer arquivo de dados futuro nunca servem cópia velha do cache) */
-var CACHE = 'espaco-aracati-v23';
+var CACHE = 'espaco-aracati-v26';
 var ASSETS = [
   './',
   './index.html',

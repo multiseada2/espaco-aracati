@@ -319,68 +319,146 @@
 <body>
 <noscript>
   <div class="noscript-fallback">
-    <h1>Espaço Aracati — Centro de Artesanato</h1>
+    <h1>Espaço Aracati, Centro de Artesanato</h1>
     <p>Peças feitas à mão pelo coletivo de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido. O valor vai todo para a artesã que fez a peça.</p>
     <p><strong>Visite a loja:</strong> Terminal Rodoviário · Aracati/CE. Reserve na vitrine e retire na loja.</p>
     <ul>
-      <li>Cesto de palha trançada — R$ 120,00 — Maria do Carmo</li>
-      <li>Bolsa de palha — R$ 180,00 — Maria do Carmo</li>
-      <li>Toalha de renda — R$ 320,00 — Francisca Ribeiro</li>
-      <li>Vestido de renda — R$ 480,00 — Francisca Ribeiro</li>
-      <li>Vaso de cerâmica — R$ 140,00 — José Alves</li>
-      <li>Panela de barro — R$ 90,00 — José Alves</li>
-      <li>Carteira de couro — R$ 210,00 — Ana Beatriz</li>
-      <li>Bolsa de couro — R$ 420,00 — Ana Beatriz</li>
-      <li>Escultura em madeira — R$ 650,00 — Raimunda Sousa</li>
-      <li>Rede de tecido — R$ 380,00 — Lúcia Ferreira</li>
-      <li>Chapéu de fibra — R$ 68,00 — Maria do Carmo</li>
-      <li>Boneca artesanal — R$ 90,00 — Francisca Ribeiro</li>
+      <li>Cesto de palha trançada, R$ 120,00, Maria do Carmo</li>
+      <li>Bolsa de palha, R$ 180,00, Maria do Carmo</li>
+      <li>Toalha de renda, R$ 320,00, Francisca Ribeiro</li>
+      <li>Vestido de renda, R$ 480,00, Francisca Ribeiro</li>
+      <li>Vaso de cerâmica, R$ 140,00, José Alves</li>
+      <li>Panela de barro, R$ 90,00, José Alves</li>
+      <li>Carteira de couro, R$ 210,00, Ana Beatriz</li>
+      <li>Bolsa de couro, R$ 420,00, Ana Beatriz</li>
+      <li>Escultura em madeira, R$ 650,00, Raimunda Sousa</li>
+      <li>Rede de tecido, R$ 380,00, Lúcia Ferreira</li>
+      <li>Chapéu de fibra, R$ 68,00, Maria do Carmo</li>
+      <li>Boneca artesanal, R$ 90,00, Francisca Ribeiro</li>
     </ul>
     <p>Ative o JavaScript para ver a vitrine completa e fazer pedidos.</p>
   </div>
 </noscript>
-<div id="stage">
-  <div id="room" aria-hidden="true">
-    <div class="layer" id="wall"></div>
-    <div class="layer" id="arch"></div>
-    <div class="layer" id="bench"></div>
-    <div class="layer" id="plinth"><div class="top"></div></div>
-  </div>
-  <div id="shadow" aria-hidden="true"></div>
-  <div id="row" aria-hidden="false"></div>
-  <h1 id="brand"><span class="sq">Espaço Aracati.</span></h1>
-  <div id="summary" role="status"><span class="dot demo"></span><span id="summary-text">Carregando peças…</span></div>
-  <nav id="nav" aria-label="Navegação da loja">
-    <div class="search">
-      <input id="search" type="search" placeholder="Buscar" aria-label="Buscar peça" autocomplete="off">
-      <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden="true"><circle cx="5.5" cy="5.5" r="4.5" stroke="#2e2016" stroke-width="1.5"/><line x1="9" y1="9" x2="12" y2="12" stroke="#2e2016" stroke-width="1.5"/></svg>
-    </div>
-    <ul id="cats"></ul>
-    <div class="nav-admin"><a href="index.html">Área do lojista</a></div>
-    <div class="nav-visit">
-      <p><strong>Visite a loja</strong></p>
-      <p id="nav-visit-address">Terminal Rodoviário / Aracati · Ceará</p>
-      <p>Peças feitas à mão pelo coletivo. Reserve na vitrine, retire na loja — o valor vai todo para a artesã.</p>
-    </div>
+
+<!-- v4.5: vitrine refeita do zero em grade (sem carrossel, sem banner de
+     foto). Referência: loja ATELIER — faixa preta, cabeçalho off-white,
+     hero só de texto, filtros em pílulas, grade 4×3, rodapé preto. -->
+<div class="announce" role="note">Retire na loja: o valor vai todo para a artesã</div>
+
+<header class="site-header" id="site-header">
+  <nav class="header-nav" aria-label="Navegação principal">
+    <button id="menu-btn" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="mobile-nav"><span></span><span></span><span></span></button>
+    <a class="header-link" href="#colecao">Todas as peças</a>
+    <a class="header-link" href="#visite">Visite a loja</a>
   </nav>
-  <button id="menu-btn" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav"><span></span><span></span><span></span></button>
-  <a id="admin-link" href="index.html">Área do lojista</a>
-  <section id="pdp" aria-live="polite" aria-hidden="true">
-    <h2 class="title" id="pdp-title"><span class="sub" id="pdp-sub"></span><span class="sq" id="pdp-name"></span></h2>
-    <div id="card" role="dialog" aria-modal="true" aria-labelledby="pdp-name">
+  <a class="brand" href="#" aria-label="Espaço Aracati, voltar ao topo">Espaço Aracati</a>
+  <div class="header-icons">
+    <button id="search-btn" type="button" aria-label="Buscar peça">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.5"/><line x1="14" y1="14" x2="18.5" y2="18.5" stroke="currentColor" stroke-width="1.5"/></svg>
+    </button>
+    <a id="admin-link" href="index.html" aria-label="Área do lojista">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="6.5" r="3.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 17.5c.8-3.2 3.4-5 6.5-5s5.7 1.8 6.5 5" stroke="currentColor" stroke-width="1.5"/></svg>
+    </a>
+  </div>
+</header>
+
+<div id="mobile-nav" class="mobile-nav" hidden>
+  <a href="#colecao">Todas as peças</a>
+  <a href="#visite">Visite a loja</a>
+  <a href="index.html">Área do lojista</a>
+</div>
+
+<main id="colecao">
+  <section class="hero" aria-labelledby="hero-title">
+    <p class="hero-eyebrow">Collection</p>
+    <h1 class="hero-title" id="hero-title">Todas as peças</h1>
+    <p class="hero-sub" id="hero-sub">Feitas à mão com intenção</p>
+    <p id="summary" class="summary" role="status"><span class="dot demo" aria-hidden="true"></span><span id="summary-text">Carregando peças…</span></p>
+  </section>
+
+  <section class="filters" aria-label="Filtros e busca">
+    <div class="filters-inner">
+      <div id="cats" class="pills" role="group" aria-label="Filtrar por categoria"></div>
+      <div class="search">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6.5" stroke="currentColor" stroke-width="1.5"/><line x1="14" y1="14" x2="18.5" y2="18.5" stroke="currentColor" stroke-width="1.5"/></svg>
+        <input id="search" type="search" placeholder="Buscar peça, artesã…" aria-label="Buscar peça" autocomplete="off">
+      </div>
+    </div>
+    <p id="result-count" class="result-count" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="catalog" aria-label="Peças à venda">
+    <div id="grid" class="grid"></div>
+    <p id="grid-empty" class="grid-empty" role="status" hidden>Nenhuma peça encontrada para essa busca.</p>
+  </section>
+</main>
+
+<footer class="site-footer" id="visite">
+  <div class="footer-inner">
+    <div class="footer-col footer-brand">
+      <p class="footer-logo">Espaço Aracati</p>
+      <p>Peças feitas à mão pelo coletivo de Aracati. O valor vai todo para a artesã que fez a peça.</p>
+    </div>
+    <nav class="footer-col" aria-label="Loja">
+      <p class="footer-title">Loja</p>
+      <a href="#colecao">Todas as peças</a>
+      <a href="#colecao" data-footer-cat="Cerâmica">Cerâmica</a>
+      <a href="#colecao" data-footer-cat="Palha">Palha</a>
+      <a href="#colecao" data-footer-cat="Renda">Renda</a>
+    </nav>
+    <div class="footer-col" aria-label="Coletivo">
+      <p class="footer-title">Coletivo</p>
+      <span>Maria do Carmo · Palha</span>
+      <span>Francisca Ribeiro · Renda</span>
+      <span>José Alves · Cerâmica</span>
+      <span>Ana Beatriz · Couro</span>
+      <span>Raimunda Sousa · Madeira</span>
+      <span>Lúcia Ferreira · Tecido</span>
+    </div>
+    <nav class="footer-col" aria-label="Ajuda">
+      <p class="footer-title">Ajuda</p>
+      <a href="#colecao">Como pedir</a>
+      <a href="#colecao">Pagamento na retirada</a>
+      <a href="index.html">Área do lojista</a>
+    </nav>
+    <div class="footer-col" aria-label="Visite a loja">
+      <p class="footer-title">Visite a loja</p>
+      <p id="nav-visit-address">Terminal Rodoviário / Aracati · Ceará</p>
+      <p>Reserve na vitrine e retire na loja.</p>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <p>© 2026 Espaço Aracati, Centro de Artesanato, Aracati/CE. Todos os direitos reservados.</p>
+  </div>
+</footer>
+
+<!-- Vista da peça (PDP): foto à esquerda, ficha à direita; no celular vira
+     folha de tela cheia. O pedido por etapas vive aqui dentro. -->
+<section id="pdp" class="pdp" aria-hidden="true" hidden>
+  <div class="pdp-backdrop" data-close></div>
+  <div id="card" class="pdp-panel" role="dialog" aria-modal="true" aria-labelledby="pdp-name">
+    <button id="close" type="button" aria-label="Fechar vista da peça">×</button>
+    <div class="pdp-media">
+      <img id="pdp-photo" src="" alt="">
+      <span id="pdp-badge-new" class="badge-new" hidden>New</span>
+      <span id="pdp-badge-out" class="badge-out" hidden>Esgotado</span>
+    </div>
+    <div class="pdp-info">
+      <p class="pdp-kicker" id="pdp-sub"></p>
+      <h2 class="pdp-name" id="pdp-name"></h2>
       <p class="copy" id="card-copy"></p>
       <div class="rows" id="card-rows"></div>
-      <div class="price"><span class="sq" id="card-price"></span><small id="card-price-note"></small></div>
+      <div class="price"><span id="card-price"></span><small id="card-price-note"></small></div>
       <button id="want" type="button">Quero esta peça</button>
       <form id="order-form" hidden>
         <p class="of-title">Fazer o pedido</p>
-        <!-- fluxo por etapas (v4.3, jorgedaweb-conversao): uma pergunta por
-             vez, sem empilhar campos — quantidade, depois nome, telefone
-             por último (opcional). As etapas são rádios + rótulos: só CSS,
-             nenhum JS mudou — todos os IDs que o JS usa continuam aqui.
-             O `required` do nome saiu porque a validação é feita pelo JS
-             ao enviar (nome vazio com o campo escondido travaria o envio
-             no navegador sem mostrar nada). -->
+        <!-- fluxo por etapas (v4.4, mantido na v4.5): uma pergunta por vez —
+             quantidade, depois nome, telefone por último (opcional). As
+             etapas são rádios + rótulos: só CSS, nenhum JS mudou — todos
+             os IDs que o JS usa continuam aqui. O `required` do nome saiu
+             porque a validação é feita pelo JS ao enviar (nome vazio com
+             o campo escondido travaria o envio no navegador sem mostrar
+             nada). -->
         <fieldset class="of-steps">
           <legend class="sr-only">Etapas do pedido</legend>
           <input type="radio" name="of-step" id="of-step-1" class="of-step-radio" checked>
@@ -433,10 +511,9 @@
         <p><button type="button" class="of-qr-copy" id="order-qr-copy">Copiar dados do pedido</button></p>
       </div>
     </div>
-    <button id="close" type="button">Fechar</button>
-  </section>
-  <div class="sr-only" id="sr-list" aria-label="Peças à venda"></div>
-</div>
+  </div>
+</section>
+
 <script src="assets/js/github-sync.js"></script>
 <script src="assets/js/qrcode-generator.js"></script>
 <script src="assets/js/landing.js"></script>

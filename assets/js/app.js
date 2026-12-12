@@ -1,4 +1,4 @@
-/* Espaço Aracati — v4.3
+/* Espaço Aracati — v4.4
    SPA offline, sem backend. Banco principal em IndexedDB (espacoAracatiDB);
    localStorage só como fallback/migração. Login local com senha protegida
    por PBKDF2 (migração transparente do SHA-256 simples da v1).
@@ -1279,7 +1279,7 @@ var HELP = {
   '/verificar': 'Passo 1: digite o código que está na etiqueta da peça (exemplo: EA-PAL-100) ou toque em “Ler com a câmera” e aponte para o quadradinho da etiqueta. Passo 2: toque em “Verificar peça”.',
   '/repasses-do-dia': 'Aqui você confere tudo que foi vendido no dia e quanto cada artesã vai receber.',
   '/sales': 'Passo 1: escolha as peças. Passo 2: confira o carrinho. Passo 3: escolha como o cliente vai pagar e toque em “Finalizar venda”.',
-  '/pedidos': 'Aqui chegam os pedidos feitos na vitrine (landing). Toque em “Marcar entregue” quando o cliente retirar a peça, e em “Recibo” para imprimir o comprovante. O estoque não baixa sozinho: dê a baixa no Ponto de Venda quando entregar.',
+  '/pedidos': 'Aqui chegam os pedidos feitos na vitrine (landing). Toque em “Marcar entregue” quando o cliente retirar a peça: o estoque baixa na hora. Se voltar para pendente ou cancelar um pedido entregue, o estoque volta. Toque em “Recibo” para imprimir o comprovante.',
   '/inventory': 'Aqui ficam todas as peças. Toque em “+ Cadastrar peça” para colocar uma peça nova, ou em “Editar” para mudar preço e quantidade.',
   '/artesaos': 'Aqui ficam as pessoas que fazem as peças. Toque em “Cadastrar artesã(o)” para incluir alguém novo. Para apagar uma pessoa, primeiro ela não pode ter nenhuma peça cadastrada.',
   '/labels': 'Aqui ficam as etiquetas com o código de cada peça. O quadradinho da etiqueta é um QR de verdade: qualquer leitor de QR lê o código. Toque em “Imprimir” para imprimir em etiqueta térmica e depois em “Já imprimi” ou “Já colei”.',
@@ -1644,10 +1644,10 @@ function renderDashboard(view) {
   var totalUnits = db.pieces.reduce(function (t, p) { return t + p.qty; }, 0);
 
   view.innerHTML =
-    '<header class="hero"><div><p class="page-kicker">Centro de Artesanato · Aracati/CE</p>' +
-    '<h1>Painel Geral</h1><p class="hero-sub">Boa gestão, bom artesanato. Tudo da loja em um só lugar.</p>' +
+    '<header class="hero"><div><p class="page-kicker">Centro de Artesanato, Aracati/CE</p>' +
+    '<h1>Painel Geral</h1>' +
     '<p class="hero-actions"><a class="btn btn-primary" href="#/sales">' + icon('bag') + ' Vender</a> <a class="btn" href="#/inventory">' + icon('plus') + ' Cadastrar peça</a> <a class="btn" href="#/verificar">' + icon('scan') + ' Verificar código</a></p></div>' +
-    '<aside class="hero-stamp" aria-label="Resumo do coletivo"><div class="hero-stamp-label">Repasse coletivo</div><div class="hero-stamp-num">100% artesanal</div><p class="hero-stamp-sub">' + db.artisans.length + ' artesãs(os) · ' + totalUnits + ' un. em estoque</p></aside></header>' +
+    '<aside class="hero-stamp" aria-label="Resumo do coletivo"><div class="hero-stamp-label">Repasse coletivo</div><div class="hero-stamp-num">100% artesanal</div><p class="hero-stamp-sub">' + db.artisans.length + ' artesãs(os), ' + totalUnits + ' un. em estoque</p></aside></header>' +
     '<div class="kpi-grid">' +
     kpi('Valor em estoque', brl(stockValue()), db.pieces.length + (db.pieces.length === 1 ? ' tipo de peça cadastrado' : ' tipos de peça cadastrados')) +
     kpi('Vendas do mês', brl(monthTotal), monthSales.length + (monthSales.length === 1 ? ' venda no mês' : ' vendas no mês')) +
@@ -1657,22 +1657,22 @@ function renderDashboard(view) {
     backupReminderHTML() +
     '<div class="card-grid">' +
     '<section class="card"><h2>Como está a loja hoje</h2>' +
-      '<p><strong>Caixa hoje:</strong> ' + todays.length + ' vendas · ' + brl(dayTotal) + '</p>' +
-      '<p><strong>Catálogo:</strong> ' + db.pieces.length + ' peças à venda · ' + noPrice + ' sem preço · ' + noLabel + ' sem etiqueta</p>' +
-      '<p><strong>Vitrine:</strong> ' + vitrine + ' peças na vitrine · ' + principal + ' na vitrine principal · ' + reserva + ' na reserva</p>' +
+      '<p><strong>Caixa hoje:</strong> ' + todays.length + ' vendas, ' + brl(dayTotal) + '</p>' +
+      '<p><strong>Catálogo:</strong> ' + db.pieces.length + ' peças à venda, ' + noPrice + ' sem preço, ' + noLabel + ' sem etiqueta</p>' +
+      '<p><strong>Vitrine:</strong> ' + vitrine + ' peças na vitrine, ' + principal + ' na vitrine principal, ' + reserva + ' na reserva</p>' +
       '<p><a class="btn btn-sm" href="#/labels">Verificar etiquetas</a></p></section>' +
     '<section class="card"><h2>A vitrine desta semana</h2>' +
       (activeCycle
-        ? '<p>Rodízio ativo de ' + fmtDate(activeCycle.start) + ' a ' + fmtDate(activeCycle.end) + ' — ' + activeCycle.slots + ' lugares por artesã.</p>'
+        ? '<p>Rodízio ativo de ' + fmtDate(activeCycle.start) + ' a ' + fmtDate(activeCycle.end) + ', ' + activeCycle.slots + ' lugares por artesã.</p>'
         : '<p>Nenhum rodízio ativo nesta semana.</p>') +
       '<p><a class="btn btn-sm" href="#/rotation">Ver detalhes</a></p></section>' +
     '<section class="card"><h2>O que precisa de atenção</h2>' +
       (low.length
-        ? '<p><span class="badge badge-red">' + low.length + ' acabando</span></p><p>' + low.map(function (p) { return esc(p.sku) + ' — ' + esc(p.name) + ' (' + p.qty + ' un.)'; }).join('<br>') + '</p>'
+        ? '<p><span class="badge badge-red">' + low.length + ' acabando</span></p><p>' + low.map(function (p) { return esc(p.sku) + ': ' + esc(p.name) + ' (' + p.qty + ' un.)'; }).join('<br>') + '</p>'
         : '<p>Tudo certo por aqui: nenhuma peça acabando.</p>') +
       '<p><a class="btn btn-sm btn-primary" href="#/inventory">Cadastrar peça</a> <a class="btn btn-sm" href="#/verificar">Verificar código da peça</a></p></section>' +
     '<section class="card"><h2>Repasses de hoje (' + fmtDate(today) + ')</h2>' +
-      (todays.length ? '<p>' + todays.length + ' vendas · ' + brl(dayTotal) + ' para as artesãs.</p><p><a class="btn btn-sm" href="#/repasses-do-dia">Ver repasses do dia</a></p>'
+      (todays.length ? '<p>' + todays.length + ' vendas, ' + brl(dayTotal) + ' para as artesãs.</p><p><a class="btn btn-sm" href="#/repasses-do-dia">Ver repasses do dia</a></p>'
         : '<p>Nenhuma venda registrada hoje.</p><p><a class="btn btn-sm btn-primary" href="#/sales">Registrar primeira venda</a></p>') + '</section>' +
     '</div>' +
     '<div class="card"><h2>Peças de cada artesã</h2>' + artisanStockTable() + '<p><a class="btn btn-sm" href="#/artesaos">Ver artesãs e artesãos</a></p></div>' +
@@ -1710,7 +1710,7 @@ function artisanStockTable() {
 function categoryList() {
   return CATEGORIES.map(function (c) {
     var units = db.pieces.filter(function (p) { return p.category === c; }).reduce(function (t, p) { return t + p.qty; }, 0);
-    return '<p>' + esc(c) + ' — <strong>' + units + '</strong> unidades</p>';
+    return '<p>' + esc(c) + ': <strong>' + units + '</strong> unidades</p>';
   }).join('');
 }
 function abcList() {
@@ -1719,7 +1719,7 @@ function abcList() {
     var units = ps.reduce(function (t, p) { return t + p.qty; }, 0);
     var value = ps.reduce(function (t, p) { return t + p.price * p.qty; }, 0);
     var label = cls === 'A' ? 'Alto giro' : cls === 'B' ? 'Médio giro' : 'Baixo giro';
-    return '<p><strong>Classe ' + cls + ' · ' + label + '</strong><br>' + ps.length + ' tipos · ' + units + ' unidades · ' + brl(value) + '</p>';
+    return '<p><strong>Classe ' + cls + ': ' + label + '</strong><br>' + ps.length + ' tipos, ' + units + ' unidades, ' + brl(value) + '</p>';
   }).join('');
 }
 
@@ -1779,9 +1779,9 @@ function renderVerificar(view) {
     if (!p) { res.innerHTML = '<p class="error">Não achei peça com esse código “' + esc(code) + '”. Confira o código na etiqueta e tente de novo.</p>'; return; }
     res.innerHTML = '<div class="card"><h2>Peça verificada</h2>' +
       photoHTML(p, 'photo-detail') +
-      '<p><strong>' + esc(p.name) + '</strong> · ' + esc(p.sku) + '</p>' +
-      '<p>Artesã(o): ' + esc(artisanName(p.artisanId)) + ' · Categoria: ' + esc(p.category) + ' · Técnica: ' + esc(p.technique) + '</p>' +
-      '<p>Preço: <strong>' + brl(p.price) + '</strong> · Estoque: ' + p.qty + ' un. · Localização: ' + esc(p.location) + ' · Etiqueta: ' + esc(p.labelStatus) + '</p>' +
+      '<p><strong>' + esc(p.name) + '</strong>, ' + esc(p.sku) + '</p>' +
+      '<p>Artesã(o): ' + esc(artisanName(p.artisanId)) + ', Categoria: ' + esc(p.category) + ', Técnica: ' + esc(p.technique) + '</p>' +
+      '<p>Preço: <strong>' + brl(p.price) + '</strong>, Estoque: ' + p.qty + ' un., Localização: ' + esc(p.location) + ', Etiqueta: ' + esc(p.labelStatus) + '</p>' +
       '<p><span class="badge ' + (p.qty > 0 ? 'badge-green' : 'badge-red') + '">' + (p.qty > 0 ? 'Disponível para venda' : 'Esgotado') + '</span></p>' +
       '<p><button class="btn btn-primary" id="btn-sell" ' + (p.qty > 0 ? '' : 'disabled') + '>Vender esta peça</button></p></div>';
     var btn = $('#btn-sell');
@@ -1823,7 +1823,7 @@ function renderRepassesDia(view) {
   var todays = salesOn(date);
   var gross = todays.reduce(function (t, s) { return t + s.total; }, 0);
   view.innerHTML =
-    '<h1>Vendas e Repasses do Dia</h1><p class="muted">Feche o caixa sem erro — veja o que foi vendido e quanto vai para cada artesã(o).</p>' +
+    '<h1>Vendas e Repasses do Dia</h1><p class="muted">Feche o caixa sem erro: veja o que foi vendido e quanto vai para cada artesã(o).</p>' +
     '<div class="card"><div class="toolbar">' +
       '<div class="field"><label for="day-date">Dia</label><input id="day-date" type="date" value="' + esc(date) + '"></div>' +
       '<div class="field"><label for="day-artisan">Vendas por artesã(o)</label><select id="day-artisan"><option value="">Todas as artesãs</option>' + db.artisans.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></div>' +
@@ -1950,7 +1950,7 @@ function renderSales(view) {
     if (!bar) return;
     var count = cart.reduce(function (t, i) { return t + i.qty; }, 0);
     if (!count || !$('#pdv-cart').hidden) { bar.innerHTML = ''; return; }
-    bar.innerHTML = '<div class="cart-bar" role="status"><span><strong>' + count + ' ' + (count === 1 ? 'peça' : 'peças') + ' no carrinho</strong> · Subtotal: ' + brl(cartTotal()) + '</span>' +
+    bar.innerHTML = '<div class="cart-bar" role="status"><span><strong>' + count + ' ' + (count === 1 ? 'peça' : 'peças') + ' no carrinho</strong>, Subtotal: ' + brl(cartTotal()) + '</span>' +
       '<button type="button" class="btn btn-primary btn-sm" id="btn-go-cart">Ir para o carrinho ' + icon('chevRight') + '</button></div>';
     var g = $('#btn-go-cart');
     if (g) g.addEventListener('click', openCartTab);
@@ -1996,7 +1996,7 @@ function renderSales(view) {
       '<p>Subtotal: <strong>' + brl(sub) + '</strong></p>' +
       '<p><label for="pdv-discount">Desconto (R$)</label><input id="pdv-discount" type="number" min="0" max="' + sub + '" step="0.01" value="' + cartDiscount + '"></p>' +
       '<p><strong>Total a pagar: ' + brl(total) + '</strong></p>' +
-      '<p class="muted">Data: ' + fmtDate(todayISO()) + ' · Quem vendeu: ' + esc(user ? user.username : '—') + ' · 100% repassado às artesãs</p>' +
+      '<p class="muted">Data: ' + fmtDate(todayISO()) + ', Quem vendeu: ' + esc(user ? user.username : '—') + ', 100% repassado às artesãs</p>' +
       '<p><button type="button" class="btn" id="pdv-clear"' + (cart.length ? '' : ' disabled') + '>Limpar carrinho</button> <button type="button" class="btn btn-primary" id="pdv-finish" ' + (cart.length ? '' : 'disabled') + '>' + icon('check') + ' Finalizar venda</button></p></div>';
     enhanceTables(box);
     var backBtn = $('#pdv-back-list');
@@ -2079,8 +2079,12 @@ function renderSales(view) {
 /* ---------------- 4b. Pedidos da vitrine ----------------
    Pedidos feitos pelos clientes na landing (landing.html) caem no store
    `orders` do mesmo IndexedDB. A landing grava direto no store; o admin
-   lê aqui. O estoque NÃO baixa sozinho com o pedido: a baixa é manual,
-   no Ponto de Venda, quando a peça é entregue. */
+   lê aqui. Desde a v4.4 o estoque é dinâmico no fluxo do pedido: "Marcar
+   entregue" baixa o estoque da peça, "Voltar para pendente" e "Cancelar
+   pedido" devolvem o que baixou (ver adjustOrderStock, com a marca
+   `stockDeducted` para nunca baixar nem devolver duas vezes). O pedido
+   em si não mexe no estoque: só a entrega. Não há registro de venda
+   automático na entrega — só o estoque. */
 function refreshOrders() {
   if (!idbAvailable || !idbDb) return Promise.resolve(db.orders || []);
   return idbGetAll('orders').then(function (rows) {
@@ -2124,6 +2128,10 @@ function importOrderPayload(text) {
     total: total || unitPrice * qty,
     status: 'pendente',
     deliveredAt: null,
+    cancelledAt: null,
+    /* v4.4: a marca de estoque começa desligada — o pedido ainda não
+       baixou nada (só a entrega baixa, ver adjustOrderStock). */
+    stockDeducted: false,
     source: 'qr',
     updatedAt: Date.now()
   };
@@ -2191,18 +2199,73 @@ function openOrderScanModal() {
    redesenho da tela (ao marcar um pedido como entregue, o filtro muda
    para "todos" para a pessoa ver o pedido com o status novo). */
 var ordersFilterState = 'pendente', ordersQueryState = '';
+/* Trava contra duplo clique/confirmar duas vezes: a trava é ligada de
+   forma síncrona dentro do "Confirmar" (antes de qualquer await) e
+   solta em todos os fins do fluxo — o "Cancelar" do modal nunca liga
+   a trava, então não há como ela ficar presa. */
+var orderStockBusy = {};
+function orderStockDeducted(o) { return !!(o && o.stockDeducted); }
+/* ---------------- estoque dinâmico no fluxo do pedido (v4.4) ----------------
+   Baixa ou devolve o estoque de UM pedido, de forma idempotente, pela
+   marca `stockDeducted` no pedido:
+   - 'deduct': só baixa se a marca estiver desligada; se já estiver ligada
+     (duplo clique, recarga no meio, reabertura repetida), não faz nada.
+   - 'return': só devolve se a marca estiver ligada; se estiver desligada
+     (pedido pendente, ou entregue ANTES da v4.4, quando a entrega não
+     baixava estoque), não faz nada — nunca devolve o que nunca baixou.
+   Resolve {ok:true, changed, piece, before, after} ou {ok:false,
+   reason:'missing'|'insufficient', piece, before}. A peça é gravada no
+   IndexedDB com updatedAt novo e a impressão digital do sync é atualizada,
+   para a baixa subir no catálogo do GitHub pelo onLocalChange existente
+   (o push lê as peças direto do IndexedDB — ver buildCatalogFromLocal).
+   O objeto da peça em memória é o mesmo de db.pieces, então KPIs, Estoque
+   e vitrine passam a ver o número novo sem recarregar. */
+function adjustOrderStock(o, mode) {
+  var qty = o.qty || 0;
+  if (mode === 'deduct' && orderStockDeducted(o)) return Promise.resolve({ ok: true, changed: false });
+  if (mode === 'return' && !orderStockDeducted(o)) return Promise.resolve({ ok: true, changed: false });
+  var piece = o.sku ? pieceBySKU(o.sku) : null;
+  if (!piece) {
+    if (mode === 'return') {
+      /* a peça sumiu do catálogo depois da entrega: não há estoque para
+         devolver; desliga a marca para não tentar de novo para sempre */
+      o.stockDeducted = false;
+      return Promise.resolve({ ok: true, changed: false, missing: true });
+    }
+    return Promise.resolve({ ok: false, reason: 'missing' });
+  }
+  var before = piece.qty || 0, after;
+  if (mode === 'deduct') {
+    if (before < qty) return Promise.resolve({ ok: false, reason: 'insufficient', piece: piece, before: before });
+    after = before - qty;
+  } else {
+    after = before + qty;
+  }
+  piece.qty = after;
+  piece.updatedAt = Date.now();
+  lastKnownSyncState.pieces[piece.id] = recordSyncFingerprint(piece);
+  return idbPutOne('pieces', piece).then(function () {
+    o.stockDeducted = (mode === 'deduct');
+    return { ok: true, changed: true, piece: piece, before: before, after: after };
+  });
+}
 function renderOrders(view) {
   view.innerHTML =
-    '<h1>Pedidos</h1><p class="muted">Pedidos feitos pelos clientes na vitrine (landing). Marque como entregue quando o cliente retirar a peça.</p>' +
+    '<h1>Pedidos</h1>' +
     '<div class="card"><div class="toolbar">' +
-      '<div class="field"><label for="ord-status">Status</label><select id="ord-status"><option value="todos"' + (ordersFilterState === 'todos' ? ' selected' : '') + '>Todos</option><option value="pendente"' + (ordersFilterState === 'pendente' ? ' selected' : '') + '>Pendentes</option><option value="entregue"' + (ordersFilterState === 'entregue' ? ' selected' : '') + '>Entregues</option></select></div>' +
+      '<div class="field"><label for="ord-status">Status</label><select id="ord-status"><option value="todos"' + (ordersFilterState === 'todos' ? ' selected' : '') + '>Todos</option><option value="pendente"' + (ordersFilterState === 'pendente' ? ' selected' : '') + '>Pendentes</option><option value="entregue"' + (ordersFilterState === 'entregue' ? ' selected' : '') + '>Entregues</option><option value="cancelado"' + (ordersFilterState === 'cancelado' ? ' selected' : '') + '>Cancelados</option></select></div>' +
       '<div class="field"><label for="ord-search">Buscar</label><input id="ord-search" type="search" placeholder="Cliente ou peça" autocomplete="off" value="' + esc(ordersQueryState) + '"></div>' +
       '<div class="actions"><button type="button" class="btn" id="btn-scan-order">Ler pedido por QR</button></div>' +
-    '</div><p class="muted">O cliente mostra o código na tela dele — ou cola os dados do pedido — e ele entra aqui na lista.</p><div id="ord-body"><p class="empty">Carregando pedidos…</p></div></div>';
+    '</div><p class="muted">O cliente mostra o código na tela dele ou cola os dados do pedido, e ele entra aqui na lista.</p><div id="ord-body"><p class="empty">Carregando pedidos…</p></div></div>';
   var filterStatus = ordersFilterState, query = ordersQueryState;
   function draw() {
     var list = (db.orders || []).slice().sort(function (a, b) {
-      if ((a.status === 'pendente') !== (b.status === 'pendente')) return a.status === 'pendente' ? -1 : 1;
+      /* pendentes primeiro, depois entregues, cancelados por último; dentro
+         de cada grupo, o mais recente primeiro */
+      var rank = { pendente: 0, entregue: 1, cancelado: 2 };
+      var ra = rank[a.status] == null ? 3 : rank[a.status];
+      var rb = rank[b.status] == null ? 3 : rank[b.status];
+      if (ra !== rb) return ra - rb;
       return String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
     }).filter(function (o) {
       if (filterStatus !== 'todos' && o.status !== filterStatus) return false;
@@ -2213,6 +2276,7 @@ function renderOrders(view) {
     var pend = (db.orders || []).filter(function (o) { return o.status === 'pendente'; });
     var pendTotal = pend.reduce(function (t, o) { return t + (o.total || 0); }, 0);
     var done = (db.orders || []).filter(function (o) { return o.status === 'entregue'; });
+    var cancelled = (db.orders || []).filter(function (o) { return o.status === 'cancelado'; });
     /* a leitura do banco é assíncrona: se a tela já foi trocada (ex.: a
        tela de conclusão "Pedido lido" substituiu #view antes desta
        leitura voltar), #ord-body não existe mais — sem a guarda, o
@@ -2220,14 +2284,15 @@ function renderOrders(view) {
     var ordBody = $('#ord-body');
     if (!ordBody) return;
     ordBody.innerHTML =
-      '<div class="kpi-grid">' + kpi('Pendentes', String(pend.length), brl(pendTotal) + ' a receber na retirada') + kpi('Entregues', String(done.length), '') + kpi('Todos os pedidos', String((db.orders || []).length), '') + '</div>' +
+      '<div class="kpi-grid">' + kpi('Pendentes', String(pend.length), brl(pendTotal) + ' a receber na retirada') + kpi('Entregues', String(done.length), '') + kpi('Cancelados', String(cancelled.length), '') + kpi('Todos os pedidos', String((db.orders || []).length), '') + '</div>' +
       (list.length ? '<table><thead><tr><th>Pedido</th><th>Cliente</th><th>Peça</th><th>Artesã(o)</th><th>Qtd.</th><th>Total</th><th>Status</th><th>Ações</th></tr></thead><tbody>' + list.map(function (o) {
-        var badge = o.status === 'entregue' ? '<span class="badge badge-green">Entregue</span>' : '<span class="badge badge-orange">Pendente</span>';
+        var badge = o.status === 'entregue' ? '<span class="badge badge-green">Entregue</span>' : o.status === 'cancelado' ? '<span class="badge">Cancelado</span>' : '<span class="badge badge-orange">Pendente</span>';
         var actions = '<button class="btn btn-sm" data-receipt="' + esc(o.id) + '">Recibo</button> ';
-        if (o.status === 'pendente') actions += '<button class="btn btn-sm btn-primary" data-deliver="' + esc(o.id) + '">Marcar entregue</button>';
-        else actions += '<button class="btn btn-sm" data-reopen="' + esc(o.id) + '">Voltar para pendente</button>';
+        if (o.status === 'pendente') actions += '<button class="btn btn-sm btn-primary" data-deliver="' + esc(o.id) + '">Marcar entregue</button> <button class="btn btn-sm btn-danger" data-cancel="' + esc(o.id) + '">Cancelar pedido</button>';
+        else if (o.status === 'entregue') actions += '<button class="btn btn-sm" data-reopen="' + esc(o.id) + '">Voltar para pendente</button> <button class="btn btn-sm btn-danger" data-cancel="' + esc(o.id) + '">Cancelar pedido</button>';
         return '<tr><td><strong>#' + esc(orderNum(o)) + '</strong><br><span class="muted">' + esc(fmtDateTime(o.createdAt)) + '</span>' +
-          (o.deliveredAt ? '<br><span class="muted">Entregue: ' + esc(fmtDateTime(o.deliveredAt)) + '</span>' : '') + '</td>' +
+          (o.deliveredAt ? '<br><span class="muted">Entregue: ' + esc(fmtDateTime(o.deliveredAt)) + '</span>' : '') +
+          (o.cancelledAt ? '<br><span class="muted">Cancelado: ' + esc(fmtDateTime(o.cancelledAt)) + '</span>' : '') + '</td>' +
           '<td>' + esc(o.customerName || '—') + (o.phone ? '<br><span class="muted">' + esc(o.phone) + '</span>' : '') + '</td>' +
           '<td>' + esc(o.pieceName || '—') + '<br><span class="muted">' + esc(o.sku || '') + '</span></td>' +
           '<td>' + esc(o.artisanName || artisanName(o.artisanId)) + '</td>' +
@@ -2237,38 +2302,67 @@ function renderOrders(view) {
     view.querySelectorAll('[data-deliver]').forEach(function (b) {
       b.addEventListener('click', function () {
         var o = (db.orders || []).find(function (x) { return x.id === b.dataset.deliver; });
-        if (!o) return;
-        confirmModal('Marcar como entregue?', 'Pedido #' + orderNum(o) + ' — ' + o.customerName + ', ' + o.pieceName + ' (' + o.qty + ' un., ' + brl(o.total) + '). Confirme só depois que o cliente retirar a peça.', function () {
-          o.status = 'entregue';
-          o.deliveredAt = new Date().toISOString();
-          o.updatedAt = Date.now();
-          /* Grava primeiro e só depois redesenha: assim o refreshOrders()
-             lê o estado novo do banco (e o saveDB() geral não é chamado
-             aqui — ele reescreveria todos os stores e poderia reverter
-             este pedido com dados desatualizados da memória). */
-          idbPutOne('orders', o).then(function () {
-            lastKnownSyncState.orders[o.id] = recordSyncFingerprint(o);
-            notifyDBChange('orders');
-            if (window.CloudSync) window.CloudSync.onLocalChange('orders');
-            ordersFilterState = 'todos';
-            renderNav();
-            showDoneScreen({
-              title: 'Pedido entregue',
-              summary: 'Pedido #' + orderNum(o) + ' de ' + (o.customerName || '—') + ' marcado como entregue.',
-              rows: [
-                ['Pedido', '#' + orderNum(o)],
-                ['Cliente', o.customerName || '—'],
-                ['Peça', (o.pieceName || '—') + ' (' + (o.qty || 0) + ' un.)'],
-                ['Total', brl(o.total || 0)],
-                ['Entregue em', fmtDateTime(o.deliveredAt)]
-              ],
-              actions: [
-                { label: 'Ver pedidos', primary: true, onClick: function () { render(); } },
-                { label: 'Recibo', onClick: function () { printReceipt(o); } }
-              ]
+        if (!o || o.status !== 'pendente') return;
+        /* v4.4: entregar baixa o estoque — valida ANTES de abrir a
+           confirmação, para a pessoa já saber que não vai dar certo */
+        var piece = o.sku ? pieceBySKU(o.sku) : null;
+        if (!piece) { toast('A peça "' + (o.pieceName || o.sku) + '" não existe mais no estoque. O pedido continua pendente.'); return; }
+        if ((piece.qty || 0) < (o.qty || 0)) { toast('Não há estoque suficiente: "' + (o.pieceName || o.sku) + '" tem ' + (piece.qty || 0) + ' un. e o pedido precisa de ' + (o.qty || 0) + '. O pedido continua pendente.'); return; }
+        confirmModal('Marcar como entregue?', 'Pedido #' + orderNum(o) + ': ' + o.customerName + ', ' + o.pieceName + ' (' + o.qty + ' un., ' + brl(o.total) + '). Confirme só depois que o cliente retirar a peça. O estoque da peça vai baixar de ' + (piece.qty || 0) + ' para ' + Math.max(0, (piece.qty || 0) - (o.qty || 0)) + ' un.', function () {
+          if (orderStockBusy[o.id]) { toast('Esse pedido já está sendo atualizado.'); return; }
+          orderStockBusy[o.id] = true;
+          /* revalida no momento do confirmar: o estoque pode ter mudado
+             (venda no PDV, outra aba) entre abrir a confirmação e confirmar */
+          var fresh = (db.orders || []).find(function (x) { return x.id === o.id; }) || o;
+          if (fresh.status !== 'pendente') { orderStockBusy[o.id] = false; toast('Esse pedido já foi atualizado.'); return; }
+          adjustOrderStock(fresh, 'deduct').then(function (res) {
+            if (!res.ok) {
+              orderStockBusy[o.id] = false;
+              if (res.reason === 'missing') toast('A peça "' + (fresh.pieceName || fresh.sku) + '" não existe mais no estoque. O pedido continua pendente.');
+              else toast('Não há estoque suficiente: "' + (fresh.pieceName || fresh.sku) + '" tem ' + (res.before || 0) + ' un. e o pedido precisa de ' + (fresh.qty || 0) + '. O pedido continua pendente.');
+              return;
+            }
+            fresh.status = 'entregue';
+            fresh.deliveredAt = new Date().toISOString();
+            fresh.updatedAt = Date.now();
+            /* Grava primeiro e só depois redesenha: assim o refreshOrders()
+               lê o estado novo do banco (e o saveDB() geral não é chamado
+               aqui — ele reescreveria todos os stores e poderia reverter
+               este pedido com dados desatualizados da memória). */
+            idbPutOne('orders', fresh).then(function () {
+              orderStockBusy[o.id] = false;
+              lastKnownSyncState.orders[fresh.id] = recordSyncFingerprint(fresh);
+              notifyDBChange('orders');
+              if (window.CloudSync) window.CloudSync.onLocalChange('orders');
+              ordersFilterState = 'todos';
+              renderNav();
+              showDoneScreen({
+                title: 'Pedido entregue',
+                summary: 'Pedido #' + orderNum(fresh) + ' de ' + (fresh.customerName || '—') + ' marcado como entregue.',
+                rows: [
+                  ['Pedido', '#' + orderNum(fresh)],
+                  ['Cliente', fresh.customerName || '—'],
+                  ['Peça', (fresh.pieceName || '—') + ' (' + (fresh.qty || 0) + ' un.)'],
+                  ['Total', brl(fresh.total || 0)],
+                  ['Entregue em', fmtDateTime(fresh.deliveredAt)],
+                  ['Estoque', res.changed ? ('Baixou de ' + res.before + ' para ' + res.after + ' un.') : 'Sem mudança no estoque']
+                ],
+                actions: [
+                  { label: 'Ver pedidos', primary: true, onClick: function () { render(); } },
+                  { label: 'Recibo', onClick: function () { printReceipt(fresh); } }
+                ]
+              });
+              toast('Pedido #' + orderNum(fresh) + ' marcado como entregue.');
+            }).catch(function () {
+              /* o estoque já baixou e o pedido não gravou: desfaz a baixa
+                 para não deixar o estoque e o pedido divergentes */
+              fresh.status = 'pendente'; fresh.deliveredAt = null;
+              if (res.changed) adjustOrderStock(fresh, 'return').catch(function () {});
+              orderStockBusy[o.id] = false;
+              toast('Não consegui salvar. Tente de novo.');
             });
-            toast('Pedido #' + orderNum(o) + ' marcado como entregue.');
           }).catch(function () {
+            orderStockBusy[o.id] = false;
             toast('Não consegui salvar. Tente de novo.');
           });
         });
@@ -2277,18 +2371,102 @@ function renderOrders(view) {
     view.querySelectorAll('[data-reopen]').forEach(function (b) {
       b.addEventListener('click', function () {
         var o = (db.orders || []).find(function (x) { return x.id === b.dataset.reopen; });
-        if (!o) return;
-        confirmModal('Voltar para pendente?', 'Pedido #' + orderNum(o) + ' — ' + o.customerName + ', ' + o.pieceName + '. Ele volta para a lista de pendentes.', function () {
-          o.status = 'pendente';
-          o.deliveredAt = null;
-          o.updatedAt = Date.now();
-          idbPutOne('orders', o).then(function () {
-            lastKnownSyncState.orders[o.id] = recordSyncFingerprint(o);
-            notifyDBChange('orders');
-            if (window.CloudSync) window.CloudSync.onLocalChange('orders');
-            ordersFilterState = 'todos';
-            render(); renderNav();
+        if (!o || o.status !== 'entregue') return;
+        /* v4.4: voltar para pendente devolve o estoque que a entrega
+           baixou — exceto o pedido entregue antes da v4.4, que nunca
+           baixou nada (marca stockDeducted desligada). */
+        var piece = o.sku ? pieceBySKU(o.sku) : null;
+        var stockMsg = orderStockDeducted(o) && piece
+          ? ' O estoque volta de ' + (piece.qty || 0) + ' para ' + ((piece.qty || 0) + (o.qty || 0)) + ' un.'
+          : orderStockDeducted(o)
+            ? ' A peça não existe mais no estoque, então não há o que devolver.'
+            : ' Este pedido foi entregue antes da v4.4, quando a entrega ainda não baixava o estoque. Voltar para pendente não devolve estoque.';
+        confirmModal('Voltar para pendente?', 'Pedido #' + orderNum(o) + ': ' + o.customerName + ', ' + o.pieceName + '. Ele volta para a lista de pendentes.' + stockMsg, function () {
+          if (orderStockBusy[o.id]) { toast('Esse pedido já está sendo atualizado.'); return; }
+          orderStockBusy[o.id] = true;
+          var fresh = (db.orders || []).find(function (x) { return x.id === o.id; }) || o;
+          if (fresh.status !== 'entregue') { orderStockBusy[o.id] = false; toast('Esse pedido já foi atualizado.'); return; }
+          adjustOrderStock(fresh, 'return').then(function (res) {
+            var prevDeliveredAt = fresh.deliveredAt;
+            fresh.status = 'pendente';
+            fresh.deliveredAt = null;
+            fresh.updatedAt = Date.now();
+            idbPutOne('orders', fresh).then(function () {
+              orderStockBusy[o.id] = false;
+              lastKnownSyncState.orders[fresh.id] = recordSyncFingerprint(fresh);
+              notifyDBChange('orders');
+              if (window.CloudSync) window.CloudSync.onLocalChange('orders');
+              ordersFilterState = 'todos';
+              render(); renderNav();
+              toast(res.changed ? 'Pedido voltou para pendente e o estoque voltou para ' + res.after + ' un.' : 'Pedido voltou para pendente.');
+            }).catch(function () {
+              /* o estoque já voltou e o pedido não gravou: desfaz a
+                 devolução para não deixar os dois divergentes */
+              fresh.status = 'entregue'; fresh.deliveredAt = prevDeliveredAt;
+              if (res.changed) adjustOrderStock(fresh, 'deduct').catch(function () {});
+              orderStockBusy[o.id] = false;
+              toast('Não consegui salvar. Tente de novo.');
+            });
           }).catch(function () {
+            orderStockBusy[o.id] = false;
+            toast('Não consegui salvar. Tente de novo.');
+          });
+        });
+      });
+    });
+    view.querySelectorAll('[data-cancel]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var o = (db.orders || []).find(function (x) { return x.id === b.dataset.cancel; });
+        if (!o || o.status === 'cancelado') return;
+        /* v4.4: cancelar devolve o estoque se a entrega já tinha baixado;
+           pedido pendente nunca baixou, então não muda nada; pedido
+           entregue antes da v4.4 também não (nunca baixou). */
+        var piece = o.sku ? pieceBySKU(o.sku) : null;
+        var stockMsg;
+        if (orderStockDeducted(o) && piece) stockMsg = ' O estoque volta de ' + (piece.qty || 0) + ' para ' + ((piece.qty || 0) + (o.qty || 0)) + ' un.';
+        else if (orderStockDeducted(o)) stockMsg = ' A peça não existe mais no estoque, então não há o que devolver.';
+        else if (o.status === 'entregue') stockMsg = ' Este pedido foi entregue antes da v4.4, quando a entrega ainda não baixava o estoque. Cancelar não devolve estoque.';
+        else stockMsg = ' O estoque não muda: este pedido ainda não baixou estoque.';
+        confirmModal('Cancelar pedido?', 'Pedido #' + orderNum(o) + ': ' + o.customerName + ', ' + o.pieceName + ' (' + o.qty + ' un., ' + brl(o.total) + ').' + stockMsg + ' O pedido continua na lista, como cancelado.', function () {
+          if (orderStockBusy[o.id]) { toast('Esse pedido já está sendo atualizado.'); return; }
+          orderStockBusy[o.id] = true;
+          var fresh = (db.orders || []).find(function (x) { return x.id === o.id; }) || o;
+          if (fresh.status === 'cancelado') { orderStockBusy[o.id] = false; toast('Esse pedido já foi cancelado.'); return; }
+          adjustOrderStock(fresh, 'return').then(function (res) {
+            var prevStatus = fresh.status, prevDeliveredAt = fresh.deliveredAt;
+            fresh.status = 'cancelado';
+            fresh.cancelledAt = new Date().toISOString();
+            fresh.updatedAt = Date.now();
+            idbPutOne('orders', fresh).then(function () {
+              orderStockBusy[o.id] = false;
+              lastKnownSyncState.orders[fresh.id] = recordSyncFingerprint(fresh);
+              notifyDBChange('orders');
+              if (window.CloudSync) window.CloudSync.onLocalChange('orders');
+              ordersFilterState = 'todos';
+              renderNav();
+              showDoneScreen({
+                title: 'Pedido cancelado',
+                summary: 'Pedido #' + orderNum(fresh) + ' de ' + (fresh.customerName || '—') + ' cancelado.',
+                rows: [
+                  ['Pedido', '#' + orderNum(fresh)],
+                  ['Cliente', fresh.customerName || '—'],
+                  ['Peça', (fresh.pieceName || '—') + ' (' + (fresh.qty || 0) + ' un.)'],
+                  ['Total', brl(fresh.total || 0)],
+                  ['Estoque', res.changed ? ('Devolvido: voltou para ' + res.after + ' un.') : 'Sem mudança no estoque']
+                ],
+                actions: [
+                  { label: 'Ver pedidos', primary: true, onClick: function () { render(); } }
+                ]
+              });
+              toast('Pedido #' + orderNum(fresh) + ' cancelado.');
+            }).catch(function () {
+              fresh.status = prevStatus; fresh.deliveredAt = prevDeliveredAt; fresh.cancelledAt = null;
+              if (res.changed) adjustOrderStock(fresh, 'deduct').catch(function () {});
+              orderStockBusy[o.id] = false;
+              toast('Não consegui salvar. Tente de novo.');
+            });
+          }).catch(function () {
+            orderStockBusy[o.id] = false;
             toast('Não consegui salvar. Tente de novo.');
           });
         });
@@ -2338,6 +2516,7 @@ function printReceiptHTML(o) {
     '<p class="print-title">RECIBO Nº ' + esc(orderNum(o)) + '</p>' +
     '<p class="print-meta">Pedido: ' + esc(fmtDateTime(o.createdAt)) + '</p>' +
     (o.deliveredAt ? '<p class="print-meta">Entregue: ' + esc(fmtDateTime(o.deliveredAt)) + '</p>' : '') +
+    (o.cancelledAt ? '<p class="print-meta">Cancelado: ' + esc(fmtDateTime(o.cancelledAt)) + '</p>' : '') +
     '<p class="print-sep">— — — — — — — — — —</p>' +
     row('Cliente', o.customerName || '—') +
     (o.phone ? row('Telefone', o.phone) : '') +
@@ -2350,7 +2529,7 @@ function printReceiptHTML(o) {
     '<p class="print-sep">— — — — — — — — — —</p>' +
     '<p class="print-meta">Pagamento na retirada na loja.</p>' +
     '<p class="print-meta">Repasse 100% para a artesã.</p>' +
-    '<p class="print-meta">Status: ' + (o.status === 'entregue' ? 'Entregue' : 'Pendente') + '</p>' +
+    '<p class="print-meta">Status: ' + (o.status === 'cancelado' ? 'Cancelado' : o.status === 'entregue' ? 'Entregue' : 'Pendente') + '</p>' +
     '<p class="print-sep">— — — — — — — — — —</p>' +
     '<p class="print-thanks">Obrigado pela preferência!</p>' +
     '<p class="print-sub">Espaço Aracati · feito à mão no Ceará</p>' +
@@ -2489,7 +2668,7 @@ function openPieceForm(existing) {
   var photoRemoved = false;
   var currentPhotoMeta = '';
   openModal('<h2>' + (isNew ? 'Nova peça' : 'Editar peça') + '</h2>' +
-    '<p class="step-indicator" id="step-indicator">Passo 1 de 3 — A peça</p>' +
+    '<p class="step-indicator" id="step-indicator">Passo 1 de 3: A peça</p>' +
     '<ol class="steps" id="piece-steps"><li data-s="1" class="active" aria-current="step">1. A peça</li><li data-s="2">2. Preço e quantidade</li><li data-s="3">3. Etiqueta e foto</li></ol>' +
     '<form id="piece-form" novalidate>' +
     '<div class="form-step" data-step="1"><div class="form-grid">' +
@@ -2538,7 +2717,7 @@ function openPieceForm(existing) {
       if (s === n) li.setAttribute('aria-current', 'step');
       else li.removeAttribute('aria-current');
     });
-    var names = { 1: 'Passo 1 de 3 — A peça', 2: 'Passo 2 de 3 — Preço e quantidade', 3: 'Passo 3 de 3 — Etiqueta e foto' };
+    var names = { 1: 'Passo 1 de 3: A peça', 2: 'Passo 2 de 3: Preço e quantidade', 3: 'Passo 3 de 3: Etiqueta e foto' };
     $('#step-indicator').textContent = names[n];
     $('#f-back').hidden = n === 1;
     $('#f-next').hidden = n === 3;
@@ -2930,11 +3109,11 @@ function renderLayout(view) {
   view.innerHTML =
     '<h1>Mapa da Loja</h1><p class="muted">Veja onde cada peça está na loja.</p>' +
     '<p><strong>' + esc(db.settings.address) + '</strong></p>' +
-    '<div class="kpi-grid">' + kpi('Setores', '4', '1 vitrine · 2 salões · 1 estoque de apoio') + kpi('Peças alocadas', String(allocated) + ' un.', '') + kpi('Vitrine principal', String(byLoc['Vitrine Principal'].reduce(function (t, p) { return t + p.qty; }, 0)) + ' un.', '') + kpi('Reserva', String(byLoc['Estoque / Reserva'].reduce(function (t, p) { return t + p.qty; }, 0)) + ' un.', '') + '</div>' +
+    '<div class="kpi-grid">' + kpi('Setores', '4', '1 vitrine, 2 salões e 1 estoque de apoio') + kpi('Peças alocadas', String(allocated) + ' un.', '') + kpi('Vitrine principal', String(byLoc['Vitrine Principal'].reduce(function (t, p) { return t + p.qty; }, 0)) + ' un.', '') + kpi('Reserva', String(byLoc['Estoque / Reserva'].reduce(function (t, p) { return t + p.qty; }, 0)) + ' un.', '') + '</div>' +
     LOCATIONS.map(function (l) {
       var ps = byLoc[l];
       var units = ps.reduce(function (t, p) { return t + p.qty; }, 0);
-      return '<section class="sector"><h2>' + esc(l) + ' — ' + units + ' peças</h2>' +
+      return '<section class="sector"><h2>' + esc(l) + ': ' + units + ' peças</h2>' +
         (ps.length ? '<table><thead><tr><th>Peça</th><th>Artesã(o)</th><th>Estoque</th><th>Preço</th></tr></thead><tbody>' + ps.map(function (p) { return '<tr><td>' + photoHTML(p, 'photo-thumb') + esc(p.name) + '<br><span class="muted">' + esc(p.sku) + '</span></td><td>' + esc(artisanName(p.artisanId)) + '</td><td>' + p.qty + '</td><td>' + brl(p.price) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="empty">Nenhuma peça alocada ainda.</p>') +
         '<p><a class="btn btn-sm" href="#/inventory">Ver no catálogo</a></p></section>';
     }).join('') +
@@ -2951,10 +3130,10 @@ function renderRotation(view) {
   var active = db.cycles.find(function (c) { return c.status === 'ativo'; });
   var history = db.cycles.filter(function (c) { return c.status === 'encerrado'; });
   view.innerHTML =
-    '<h1>Rodízio da Vitrine</h1><p class="muted">VITRINE IMPARCIAL — A melhor prateleira é de todo mundo.</p>' +
+    '<h1>Rodízio da Vitrine</h1><p class="muted">A melhor prateleira é de todo mundo.</p>' +
     '<div class="card">' +
     (active
-      ? '<p><span class="badge badge-green">Rodízio ativo</span> ' + fmtDate(active.start) + ' a ' + fmtDate(active.end) + ' · ' + active.slots + ' lugares por artesã.</p>' +
+      ? '<p><span class="badge badge-green">Rodízio ativo</span> ' + fmtDate(active.start) + ' a ' + fmtDate(active.end) + ', ' + active.slots + ' lugares por artesã.</p>' +
         '<table><thead><tr><th>Artesã(o)</th><th>Peças na vitrine principal</th></tr></thead><tbody>' + active.allocations.map(function (a) { return '<tr><td>' + esc(artisanName(a.artisanId)) + '</td><td>' + a.skus.map(esc).join(', ') + '</td></tr>'; }).join('') + '</tbody></table>' +
         '<p><button class="btn btn-danger" id="btn-close-cycle">Encerrar rodízio</button></p><p class="muted">Um ciclo encerrado nunca é editado. Ele fica no histórico como prova de que a vitrine foi de todo mundo.</p>'
       : '<p>Nenhum rodízio ativo. Sorteie o próximo para ocupar a vitrine principal.</p>' +
@@ -3064,7 +3243,7 @@ function renderPops(view) {
   }).length;
   view.innerHTML =
     '<h1>Rotinas e Qualidade</h1><p class="muted">O passo a passo do dia a dia para a loja funcionar bem. São quatro rotinas.</p>' +
-    '<div class="card"><h2>Quanto já foi feito hoje — ' + pct + '%</h2>' +
+    '<div class="card"><h2>Quanto já foi feito hoje: ' + pct + '%</h2>' +
     '<div class="progress" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso das rotinas de hoje"><div class="progress-fill" id="pops-progress"></div></div>' +
     '<p class="muted">' + doneSteps + ' de ' + totalSteps + ' etapas do checklist marcadas hoje (' + fmtDate(today) + ').</p></div>' +
     db.pops.map(function (pop) {
@@ -3089,7 +3268,7 @@ function renderPops(view) {
     });
   });
   var pf = document.getElementById('pops-progress');
-  if (pf) pf.style.width = pct + '%';
+  if (pf) pf.style.transform = 'scaleX(' + (pct / 100) + ')';
 }
 
 /* ---------------- restauração de backup: validação ----------------
@@ -3222,7 +3401,9 @@ function sanitizeBackup(data) {
   } : seedDB().settings;
   /* Pedidos da vitrine (landing): sem eles, restaurar uma cópia apagaria todos
      os pedidos. Validação no mesmo estilo dos outros dados: só campos conhecidos,
-     id único, artesã existente, status só 'pendente' ou 'entregue'. */
+     id único, artesã existente, status 'pendente', 'entregue' ou 'cancelado'
+     (v4.4). A marca stockDeducted é preservada: sem ela, restaurar uma cópia
+     faria um pedido entregue voltar a baixar (ou devolver) o estoque. */
   var orders = [];
   if (Array.isArray(data.orders)) {
     var seenOrder = {};
@@ -3238,9 +3419,11 @@ function sanitizeBackup(data) {
         artisanId: seenArt[o.artisanId] ? o.artisanId : '', artisanName: cleanStr(o.artisanName || '', 120),
         qty: cleanNum(o.qty, 1, 100000, 1), unitPrice: cleanNum(o.unitPrice, 0, 1000000, 0),
         total: cleanNum(o.total, 0, 10000000, 0),
-        status: o.status === 'entregue' ? 'entregue' : 'pendente',
+        status: o.status === 'entregue' ? 'entregue' : (o.status === 'cancelado' ? 'cancelado' : 'pendente'),
         deliveredAt: o.deliveredAt ? cleanDateTimeISO(o.deliveredAt, '') : null,
-        source: 'landing'
+        cancelledAt: o.cancelledAt ? cleanDateTimeISO(o.cancelledAt, '') : null,
+        stockDeducted: !!o.stockDeducted,
+        source: o.source === 'qr' ? 'qr' : 'landing'
       });
     });
   }
@@ -3353,8 +3536,8 @@ function refreshConnectionBadge() {
   if (badge) {
     var active = window.CloudSync && window.CloudSync.isActive();
     badge.textContent = online
-      ? (active ? 'Com internet · sincronização ligada' : 'Com internet · dados neste aparelho')
-      : 'Sem internet — funcionando offline · dados neste aparelho';
+      ? (active ? 'Com internet, sincronização ligada' : 'Com internet, dados neste aparelho')
+      : 'Sem internet. Funcionando offline, dados neste aparelho';
     badge.classList.toggle('is-offline', !online);
     badge.setAttribute('aria-live', 'polite');
   }
@@ -3442,7 +3625,7 @@ function renderCloudSyncCardBody(container) {
     '<input id="gh-token" type="password" required maxlength="200" autocomplete="off" placeholder="Cole o token aqui">' +
     '<p id="gh-token-error" class="error" role="alert" hidden></p>' +
     '<p><button type="submit" class="btn btn-primary" id="gh-token-save">Salvar token</button></p></form>' +
-    '<details class="advanced"><summary>Como criar o token (2 min, no celular ou no computador)</summary><p>1. Abra <strong>github.com/settings/tokens?type=beta</strong> e entre com a conta do coletivo (multiseada2).<br>2. Toque em “Generate new token”, dê o nome “Espaço Aracati” e marque só o repositório <strong>multiseada2/espaco-aracati</strong>, com a permissão <strong>Contents: leitura e escrita</strong> (nada mais).<br>3. Copie o token — ele só aparece uma vez — e cole aqui. O token fica guardado só neste aparelho.</p></details>' +
+    '<details class="advanced"><summary>Como criar o token (2 min, no celular ou no computador)</summary><p>1. Abra <strong>github.com/settings/tokens?type=beta</strong> e entre com a conta do coletivo (multiseada2).<br>2. Toque em “Generate new token”, dê o nome “Espaço Aracati” e marque só o repositório <strong>multiseada2/espaco-aracati</strong>, com a permissão <strong>Contents: leitura e escrita</strong> (nada mais).<br>3. Copie o token, ele só aparece uma vez, e cole aqui. O token fica guardado só neste aparelho.</p></details>' +
     '<p><button type="button" class="btn" id="cloud-sync-now">Sincronizar agora</button> <button type="button" class="btn" id="cloud-disable-btn">Desligar sincronização</button></p>';
   var form = document.getElementById('gh-token-form');
   if (form) form.addEventListener('submit', function (e) {
@@ -3597,13 +3780,13 @@ function renderPrivacy(view) {
     '<h1>Privacidade e LGPD</h1><p class="muted">Lei Geral de Proteção de Dados (Lei nº 13.709/2018).</p>' +
     '<div class="card"><h2>Como tratamos seus dados</h2>' +
     '<p><strong>Onde ficam os dados:</strong> quando a sincronização entre aparelhos está <strong>desligada</strong>, tudo fica somente neste aparelho, no banco de dados do navegador. Quando a sincronização está <strong>ligada</strong>, peças, artesãs e rodízios ficam TAMBÉM guardados no repositório do coletivo no GitHub (que é público). Os pedidos ficam só no aparelho onde foram feitos e não sincronizam. Estado atual neste aparelho: <strong>' + (syncOn ? 'sincronização ligada' : 'sincronização desligada (só neste aparelho)') + '</strong>. Não usamos rastreadores nem propaganda.</p>' +
-    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Banco local IndexedDB, nome <code>espacoAracatiDB</code>. Quando a sincronização está ligada, usa o repositório do coletivo no GitHub (arquivo <code>data/catalog.json</code>) apenas para peças, artesãs e rodízios — usuários locais, senhas, configurações, checklists de POPs e pedidos nunca saem deste aparelho. O telefone do cliente nunca vai para o catálogo.</p></details>' +
+    '<details class="advanced"><summary>Detalhes técnicos</summary><p>Banco local IndexedDB, nome <code>espacoAracatiDB</code>. Quando a sincronização está ligada, usa o repositório do coletivo no GitHub (arquivo <code>data/catalog.json</code>) apenas para peças, artesãs e rodízios. Usuários locais, senhas, configurações, checklists de POPs e pedidos nunca saem deste aparelho. O telefone do cliente nunca vai para o catálogo.</p></details>' +
     '<p><strong>O que guardamos:</strong> apenas o necessário para gerir o coletivo — nome e técnica das artesãs, peças, preços, vendas, repasses e, nos pedidos da vitrine, o nome e o telefone informados pelo cliente. Não pedimos CPF, endereço ou dados sensíveis.</p>' +
-    '<p><strong>Por que guardamos:</strong> para a loja funcionar — estoque, pedidos, vendas e repasses — e porque a equipe concordou.</p>' +
+    '<p><strong>Por que guardamos:</strong> para a loja funcionar (estoque, pedidos, vendas e repasses) e porque a equipe concordou.</p>' +
     '<p><strong>Quem acessa:</strong> quem usa este aparelho com login local e, quando a sincronização estiver ligada, quem tem acesso à conta do coletivo. A conta de administrador gerencia acessos; o operador não pode excluir peças.</p>' +
     '<p><strong>Por quanto tempo:</strong> até você apagar ou voltar aos dados de exemplo. Você pode baixar ou apagar os dados deste aparelho quando quiser, abaixo.</p>' +
     '<p><strong>Seus direitos:</strong> ver, corrigir ou apagar seus dados quando quiser. Fale com a administração do Espaço Aracati.</p>' +
-    '<p><strong>Sua senha:</strong> suas senhas de acesso local (admin e operador) nunca vão para a nuvem — ficam guardadas só neste aparelho como um código protegido, nunca a senha escrita. A conta do coletivo usada na sincronização é separada.</p>' +
+    '<p><strong>Sua senha:</strong> suas senhas de acesso local (admin e operador) nunca vão para a nuvem. Ficam guardadas só neste aparelho como um código protegido, nunca a senha escrita. A conta do coletivo usada na sincronização é separada.</p>' +
     '<details class="advanced"><summary>Detalhes técnicos</summary><p>Senha local guardada com PBKDF2 (100.000 rodadas, SHA-256) e salt único por usuário. A sessão local expira em 12 horas. Base legal: art. 7º, I e V, LGPD.</p></details></div>' +
     '<div class="card"><h2>Seus dados</h2>' +
     '<p><button class="btn" id="pr-export">Baixar meus dados</button> <button class="btn btn-danger" id="pr-erase">Apagar todos os meus dados</button></p></div>';

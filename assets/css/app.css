@@ -1,96 +1,114 @@
-/* Espaço Aracati — v4.3 (Ateliê Editorial Aracati)
-   Direção de design: tipografia serifada marcante com hierarquia editorial,
-   algarismos tabulares, profundidade tátil por sombras em camadas e trama
-   tecida artesanal — sem gradiente roxo/azul, sem glassmorphism, sem cartão
-   flutuando. Animações curtas e intencionais (150–260 ms, easing de estúdio),
-   100% desligadas em prefers-reduced-motion.
-   Identidade: marrom chocolate escuro, papel creme, laranja queimado, faixa
-   tecida multicolorida, monograma EA com costura dupla. Contraste WCAG 2.2 AA
-   (>= 4,5:1) verificado nos temas claro e escuro. Sem dependências externas.
-   v4.3 — reformulação visual (jorgedaweb): navegação em pílula flutuante de
-   vidro líquido (só nas barras flutuantes, nunca no conteúdo), ícones que
-   animam ao toque, pulso de confirmação, telas de conclusão (.done-screen)
-   e esqueleto de carregamento (.skeleton). Cor 60-30-10: 60% fundo creme,
-   30% superfícies/conteúdo (creme-2, superfícies, marrom do menu), 10%
-   destaque terracota (botões, filetes, selos) — paleta análoga quente com
-   um toque da complementar, emoção de artesanato caseiro. */
+/* Espaço Aracati — v4.5 (ATELIER)
+   Realinhamento visual ao novo sistema da vitrine (referência ATELIER):
+   off-white #F5F3EE, bege #F2F0EA, preto #111111, dourado #C9A961;
+   títulos em Gloock (serifada, local), rótulos e botões secundários em
+   Inter caixa alta com tracking largo; contenção e tipografia em vez de
+   ornamentos. Estados ativos (abas, filtros, navegação) em pílula preta
+   com texto branco (invertida no tema escuro). Terracota #B4551F vira
+   acento secundário discreto (selo de pendentes, status). O dourado
+   #C9A961 só aparece em detalhes — nunca em texto pequeno sobre claro
+   (2,0:1, abaixo do AA); texto dourado usa --gold-text (#7A5C14, 5,6:1).
+   Sem gradiente roxo/azul, sem glassmorphism no conteúdo (vidro líquido
+   CSS só na pílula flutuante inferior, como antes). Animações curtas e
+   intencionais (150–260 ms), 100% desligadas em prefers-reduced-motion.
+   Contraste WCAG 2.2 AA (>= 4,5:1) verificado nos temas claro e escuro.
+   Sem dependências externas. Estrutura e classes intactas — o JS (v4.4)
+   não muda: nenhuma classe usada por app.js foi renomeada. */
+/* fontes locais: Gloock e Inter em woff2 dentro do projeto, as mesmas
+   da vitrine — nada de CDN, funciona offline */
+@font-face{font-family:'Gloock';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/gloock-400.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/inter-400.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url(../fonts/inter-500.woff2) format('woff2')}
 :root {
-  /* Paleta da marca — 60-30-10: 60% fundo creme (--bg), 30% conteúdo e
-     superfícies (--surface, --surface-2, marrom do menu), 10% destaque
-     terracota (--orange, botões primários, filetes, selos). Harmonia
-     análoga quente (creme → marrom → terracota) com o terracota como
-     toque da complementar — emoção de artesanato caseiro, nada de tema
-     frio ou genérico. */
-  --brown: #3b2a20;
-  --brown-dark: #2a1d15;
-  --brown-soft: #5a4636;
+  /* Paleta ATELIER — 60-30-10: 60% fundo off-white (--bg), 30% superfícies
+     e conteúdo (--surface, --surface-2), 10% preto (botões, pílulas
+     ativas) + filetes dourados. Terracota só como acento secundário. */
+  --gold: #c9a961;
+  --gold-text: #7a5c14;
   --orange: #b4551f;
-  --orange-dark: #8e3e10;
-  --orange-soft: #f3e0cd;
-  --btn-primary-bg: #b4551f;
-  --btn-primary-hover: #8e3e10;
+  --btn-primary-bg: #111111;
+  --btn-primary-hover: #2e2e2e;
   --btn-primary-fg: #ffffff;
   --green: #256b42;
   --red: #a32c21;
-  --cream: #f6efe3;
-  --cream-2: #efe4cd;
   /* Superfícies do tema claro */
-  --bg: #f6efe3;
-  --surface: #fffaf0;
-  --surface-2: #efe4cd;
-  --ink: #2b211a;
-  --heading: #2a1d15;
-  --muted: #625244;
-  --line: #dfd1b6;
-  --line-strong: #c8b492;
+  --bg: #f5f3ee;
+  --surface: #fcfaf6;
+  --surface-2: #f2f0ea;
+  --ink: #111111;
+  --heading: #111111;
+  --muted: #5f584c;
+  --line: #e2ddd0;
+  --line-strong: #cfc8b6;
   --input-bg: #ffffff;
-  --btn-bg: #fffdf8;
+  --btn-bg: #fcfaf6;
   --badge-green-bg: #dcefe2;
   --badge-green-fg: #1f5c38;
   --badge-red-bg: #fbe2de;
   --badge-red-fg: #99271d;
   --badge-orange-bg: #f5dfc7;
   --badge-orange-fg: #85380d;
-  --help-bg: #f7e9d4;
-  --help-border: #e5be91;
-  --accent-strong: #3b2a20;
+  --help-bg: #f2f0ea;
+  --help-border: #d8d2c2;
+  --accent-strong: #111111;
   --accent-strong-fg: #ffffff;
+  --focus: #111111;
+  --panel-dark: #111111;
+  --on-inverse: #ffffff;
+  --online: #1f5c38;
+  --nav-hover: rgba(17, 17, 17, .06);
+  --pill-bg: rgba(17, 17, 17, .88);
+  --pill-fg: #f5f3ee;
+  --pill-active-bg: #f5f3ee;
+  --pill-active-fg: #111111;
+  --pill-border: rgba(255, 255, 255, .16);
+  --pill-shadow: 0 14px 34px rgba(17, 17, 17, .38), inset 0 1px 0 rgba(255, 255, 255, .14);
   --radius: 10px;
   --radius-lg: 14px;
   --card-highlight: inset 0 1px 0 rgba(255, 255, 255, .72);
-  --shadow: 0 1px 2px rgba(42, 29, 21, .08), 0 6px 18px rgba(42, 29, 21, .08);
-  --shadow-lift: 0 2px 6px rgba(42, 29, 21, .12), 0 14px 32px rgba(42, 29, 21, .16);
+  --shadow: 0 1px 2px rgba(17, 17, 17, .06), 0 6px 18px rgba(17, 17, 17, .07);
+  --shadow-lift: 0 2px 6px rgba(17, 17, 17, .10), 0 14px 32px rgba(17, 17, 17, .14);
   --ease-studio: cubic-bezier(.22, 1, .36, 1);
 }
 [data-theme="dark"] {
+  --gold-text: #c9a961;
   --orange: #e08a4c;
-  --orange-dark: #f0a467;
-  --orange-soft: #4a2c14;
-  --btn-primary-bg: #b4551f;
-  --btn-primary-hover: #964314;
-  --btn-primary-fg: #ffffff;
+  --btn-primary-bg: #f5f3ee;
+  --btn-primary-hover: #e7e2d6;
+  --btn-primary-fg: #111111;
   --green: #86d4a4;
   --red: #f09588;
-  --bg: #1a110b;
-  --surface: #271c13;
-  --surface-2: #36271a;
-  --ink: #f4ead9;
-  --heading: #faf0de;
-  --muted: #cbb79c;
-  --line: #4d3a28;
-  --line-strong: #684f38;
-  --input-bg: #20160e;
-  --btn-bg: #2d2015;
+  --bg: #16130e;
+  --surface: #211c15;
+  --surface-2: #2c261d;
+  --ink: #f5f3ee;
+  --heading: #fbf9f4;
+  --muted: #c9bfa9;
+  --line: #3b3327;
+  --line-strong: #57493a;
+  --input-bg: #1b1712;
+  --btn-bg: #292219;
   --badge-green-bg: #1c3a27;
   --badge-green-fg: #98ddb0;
   --badge-red-bg: #4a1e17;
   --badge-red-fg: #f5b3a7;
   --badge-orange-bg: #4a2c14;
   --badge-orange-fg: #f3bd7e;
-  --help-bg: #342516;
-  --help-border: #6e4c28;
-  --accent-strong: #b4551f;
-  --accent-strong-fg: #ffffff;
+  --help-bg: #2c261d;
+  --help-border: #57493a;
+  --accent-strong: #f5f3ee;
+  --accent-strong-fg: #111111;
+  --focus: #f5f3ee;
+  --panel-dark: #100d09;
+  --on-inverse: #f5f3ee;
+  --online: #98ddb0;
+  --nav-hover: rgba(245, 243, 238, .08);
+  --pill-bg: rgba(245, 243, 238, .94);
+  --pill-fg: #111111;
+  --pill-active-bg: #111111;
+  --pill-active-fg: #f5f3ee;
+  --pill-border: rgba(17, 17, 17, .14);
+  --pill-shadow: 0 14px 34px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .55);
   --card-highlight: inset 0 1px 0 rgba(255, 238, 215, .06);
   --shadow: 0 1px 2px rgba(0, 0, 0, .42), 0 8px 22px rgba(0, 0, 0, .45);
   --shadow-lift: 0 3px 8px rgba(0, 0, 0, .48), 0 16px 36px rgba(0, 0, 0, .58);
@@ -106,23 +124,19 @@ html {
   text-rendering: optimizeLegibility;
 }
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   background: var(--bg);
-  background-image: radial-gradient(rgba(59, 42, 32, .05) 1px, transparent 1.2px);
-  background-size: 20px 20px;
   color: var(--ink);
   font-size: clamp(.95rem, .35vw + .9rem, 1.02rem);
   line-height: 1.55;
   overflow-x: hidden;
 }
-[data-theme="dark"] body {
-  background-image: radial-gradient(rgba(240, 226, 200, .045) 1px, transparent 1.2px);
-}
 body.modal-open { overflow: hidden; }
 
 /* ---------- Tipografia editorial ---------- */
 h1, h2, h3, .serif, .sidebar-brand {
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Gloock, Georgia, "Times New Roman", serif;
+  font-weight: 400;
   color: var(--heading);
 }
 h1 {
@@ -144,10 +158,10 @@ h3 {
 .view > h1 {
   display: inline-block;
   padding-bottom: .22rem;
-  border-bottom: 3px solid var(--orange);
+  border-bottom: 3px solid var(--gold);
 }
-a { color: var(--orange-dark); text-underline-offset: 3px; }
-a:hover { text-decoration-thickness: 2px; }
+a { color: var(--ink); text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; color: var(--gold-text); }
 button { font: inherit; cursor: pointer; }
 input, select, textarea {
   font: inherit;
@@ -162,39 +176,39 @@ input, select, textarea {
   transition: border-color .16s ease, box-shadow .16s ease;
 }
 input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) {
-  border-color: var(--orange);
+  border-color: var(--ink);
 }
 input:focus, select:focus, textarea:focus {
-  outline: 3px solid var(--orange);
+  outline: 3px solid var(--focus);
   outline-offset: 1px;
-  border-color: var(--orange);
+  border-color: var(--ink);
 }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
   border-color: var(--red);
   box-shadow: 0 0 0 1px var(--red);
 }
-:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 label { display: block; font-weight: 600; font-size: .86rem; margin: .75rem 0 .28rem; color: var(--heading); }
 table { width: 100%; border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .6rem .65rem; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
-th { color: var(--muted); font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+th { color: var(--muted); font-size: .76rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
 tbody tr:last-child td { border-bottom: 0; }
-::selection { background: var(--orange-soft); color: var(--ink); }
+::selection { background: rgba(201, 169, 97, .35); color: var(--ink); }
 
-/* ---------- Faixa tecida multicolorida (assinatura visual Aracati) ---------- */
+/* ---------- Faixa tecida contida (assinatura visual Aracati) ----------
+   Antes multicolorida; agora só preto, dourado e bege — o fio do tear
+   sem competir com a tipografia. */
 .woven-strip {
-  height: 7px;
-  border-radius: 4px;
-  background:
-    repeating-linear-gradient(135deg, rgba(255, 255, 255, .14) 0 2px, rgba(0, 0, 0, .10) 2px 4px),
-    repeating-linear-gradient(90deg, #2e7d4f 0 18px, #e8b93c 18px 36px, #b4551f 36px 54px, #a83226 54px 72px, #2b211a 72px 88px);
+  height: 5px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #111111 0 22px, #c9a961 22px 44px, #e7e2d6 44px 48px);
 }
 
 /* ---------- Ícones SVG inline ---------- */
 .icon { width: 1.15em; height: 1.15em; flex-shrink: 0; vertical-align: -.18em; }
 .nav-link .icon { width: 20px; height: 20px; margin-right: .6rem; }
 .kpi-label { display: flex; align-items: center; gap: .4rem; }
-.kpi-label .icon { color: var(--orange); }
+.kpi-label .icon { color: var(--gold-text); }
 .bottom-icon svg { width: 22px; height: 22px; }
 .theme-btn svg, .sound-btn svg { width: 20px; height: 20px; }
 
@@ -242,9 +256,9 @@ tbody tr:last-child td { border-bottom: 0; }
    botão pulsa em vez de só trocar o texto. Uso: o JS adiciona .btn-pulse
    ao botão confirmado e tira no fim da animação (animationend). */
 @keyframes confirmPulse {
-  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(180, 85, 31, .45); }
-  55% { transform: scale(1.03); box-shadow: 0 0 0 8px rgba(180, 85, 31, 0); }
-  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(180, 85, 31, 0); }
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(201, 169, 97, .55); }
+  55% { transform: scale(1.03); box-shadow: 0 0 0 8px rgba(201, 169, 97, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(201, 169, 97, 0); }
 }
 .btn-pulse { animation: confirmPulse .5s var(--ease-studio); }
 /* esqueleto de carregamento (antecipação): mostra o formato antes do
@@ -272,14 +286,16 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 @media (hover: hover) {
   /* Sem cartão "flutuando" (sinal genérico de IA): destaque firme na borda. */
-  .card:hover, .kpi:hover, .sector:hover { border-color: var(--orange); }
+  .card:hover, .kpi:hover, .sector:hover { border-color: var(--gold); }
   .photo-frame:hover img.piece-photo { transform: scale(1.04); }
 }
 .modal-backdrop { animation: fadeIn .18s ease both; }
 .modal { animation: popIn .22s var(--ease-studio) both; }
 .toast { animation: toastIn .22s var(--ease-studio) both; }
 .toast.leaving { animation: toastOut .18s ease both; }
-.progress > div { transition: width .28s var(--ease-studio); }
+/* v4.6: a barra cresce com scaleX, não com width — animar largura refaz o
+   layout a cada quadro. O JS escreve scaleX(pct/100); a largura fica 100%. */
+.progress > div { width: 100%; transform: scaleX(0); transform-origin: left center; transition: transform .28s var(--ease-studio); }
 .theme-btn svg { transition: transform .24s var(--ease-studio); }
 .theme-btn:active svg { transform: rotate(-28deg) scale(.92); }
 .login-card { animation: popIn .26s var(--ease-studio) both; }
@@ -288,7 +304,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .pass-wrap { display: flex; gap: .45rem; align-items: stretch; }
 .pass-wrap input { flex: 1; min-width: 0; }
 .btn.pass-toggle { flex-shrink: 0; min-width: 82px; padding: .5rem .75rem; font-size: .86rem; font-weight: 600; background: var(--btn-bg); border: 1px solid var(--line-strong); color: var(--ink); }
-.btn.pass-toggle:hover:not(:disabled) { border-color: var(--orange); background: var(--surface-2); }
+.btn.pass-toggle:hover:not(:disabled) { border-color: var(--ink); background: var(--surface-2); }
 #login-submit { margin-top: 1rem; }
 
 /* ---------- Login ---------- */
@@ -298,14 +314,12 @@ tbody tr:last-child td { border-bottom: 0; }
   align-items: center;
   justify-content: center;
   padding: 1.2rem;
-  background: var(--brown-dark);
-  background-image:
-    radial-gradient(rgba(246, 239, 227, .05) 1px, transparent 1.2px);
-  background-size: 20px 20px;
+  background: var(--bg);
 }
 .login-card {
   background: var(--surface);
   border: 1px solid var(--line);
+  border-top: 3px solid var(--gold);
   max-width: 436px;
   width: 100%;
   padding: 2rem;
@@ -319,21 +333,21 @@ tbody tr:last-child td { border-bottom: 0; }
   justify-content: center;
   width: 66px;
   height: 66px;
-  border: 3px solid var(--brown);
+  border: 3px solid var(--ink);
   border-radius: 10px;
-  font-family: Georgia, serif;
+  font-family: Gloock, Georgia, serif;
   font-size: 1.75rem;
-  font-weight: bold;
+  font-weight: 400;
   letter-spacing: .04em;
-  color: var(--brown);
-  background: var(--cream);
-  outline: 2px solid var(--brown);
+  color: var(--ink);
+  background: var(--surface-2);
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
 .tagline { font-size: .72rem; font-weight: 700; letter-spacing: .18em; color: var(--muted); margin: .45rem 0; }
-.slogan { font-family: Georgia, serif; font-style: italic; color: var(--brown-soft); margin: .7rem 0 0; font-size: .98rem; }
+.slogan { font-family: Gloock, Georgia, serif; font-style: italic; color: var(--muted); margin: .7rem 0 0; font-size: .98rem; }
 [data-theme="dark"] .slogan { color: var(--muted); }
-[data-theme="dark"] .logo-mono { color: var(--brown); }
+[data-theme="dark"] .logo-mono { color: var(--ink); }
 .login-note { font-size: .84rem; color: var(--muted); margin-top: .85rem; }
 .login-legal { text-align: center; margin-top: .6rem; }
 .login-legal a { display: inline-flex; align-items: center; min-height: 44px; padding: .35rem .4rem; font-size: .86rem; font-weight: 600; }
@@ -349,7 +363,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .sidebar-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(18, 10, 5, .58);
+  background: rgba(17, 17, 17, .58);
   z-index: 45;
   /* aparece e some com fade; fechado, nunca captura toque. O JS tira o
      atributo hidden só depois do fade (ver setSidebarOpen). */
@@ -361,15 +375,15 @@ tbody tr:last-child td { border-bottom: 0; }
 .sidebar {
   width: 268px;
   flex-shrink: 0;
-  background: var(--brown-dark);
-  color: var(--cream);
+  background: var(--surface-2);
+  color: var(--ink);
   display: flex;
   flex-direction: column;
   position: sticky;
   top: 0;
   height: 100vh;
   overflow-y: auto;
-  border-right: 1px solid rgba(255, 255, 255, .07);
+  border-right: 1px solid var(--line);
 }
 .sidebar .logo-block { padding: 1.25rem 1.2rem .65rem; text-align: center; position: relative; }
 .btn.sidebar-close {
@@ -379,43 +393,47 @@ tbody tr:last-child td { border-bottom: 0; }
   right: .65rem;
   min-width: 44px;
   min-height: 44px;
-  color: var(--cream);
-  border-color: rgba(246, 239, 227, .25);
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
-.sidebar .logo-mono { border-color: var(--cream); color: var(--cream); background: transparent; outline-color: var(--cream); }
-.sidebar-brand { color: var(--cream); font-size: 1.15rem; font-weight: 700; letter-spacing: .04em; margin-top: .6rem; }
-.sidebar .tagline { color: #d4c2aa; }
+.sidebar .logo-mono { border-color: var(--ink); color: var(--ink); background: transparent; outline-color: var(--ink); }
+.sidebar-brand { color: var(--heading); font-size: 1.15rem; letter-spacing: .04em; margin-top: .6rem; }
+.sidebar .tagline { color: var(--muted); }
 .sidebar .woven-strip { margin: .45rem 1.2rem; }
 #main-nav { padding: .6rem .85rem; flex: 1; }
-.nav-group { font-size: .72rem; font-weight: 700; letter-spacing: .15em; color: #d4c2aa; margin: 1.05rem .45rem .35rem; text-transform: uppercase; }
+.nav-group { font-size: .72rem; font-weight: 700; letter-spacing: .15em; color: var(--muted); margin: 1.05rem .45rem .35rem; text-transform: uppercase; }
 .nav-link {
   display: flex;
   align-items: center;
   min-height: 44px;
   padding: .55rem .75rem;
   border-radius: 9px;
-  color: var(--cream);
+  color: var(--ink);
   text-decoration: none;
   margin: .12rem 0;
-  font-size: .94rem;
+  font-size: .85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .07em;
 }
-.nav-link:hover { background: rgba(255, 255, 255, .09); }
+.nav-link:hover { background: var(--nav-hover); }
 .nav-link.active {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-fg);
+  background: var(--accent-strong);
+  color: var(--accent-strong-fg);
   font-weight: 600;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18);
 }
-.sidebar-footer { padding: 1rem 1.2rem; border-top: 1px solid rgba(255, 255, 255, .12); font-size: .82rem; color: #d4c2aa; }
+[data-theme="dark"] .nav-link.active { box-shadow: inset 0 1px 0 rgba(17, 17, 17, .12); }
+.sidebar-footer { padding: 1rem 1.2rem; border-top: 1px solid var(--line); font-size: .82rem; color: var(--muted); }
 .btn-install {
   width: 100%;
   margin-bottom: .75rem;
-  color: var(--cream);
-  border-color: rgba(246, 239, 227, .35);
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
-.btn-install:hover { background: rgba(255, 255, 255, .1); border-color: var(--cream); }
-.offline-badge { color: #a7e0b7; margin: .25rem 0; }
-.offline-badge.is-offline { color: #ffd9a8; font-weight: 700; }
+.btn-install:hover { background: var(--surface); border-color: var(--ink); }
+.offline-badge { color: var(--online); margin: .25rem 0; }
+.offline-badge.is-offline { color: var(--badge-orange-fg); font-weight: 700; }
 .offline-badge.is-offline::before { content: "● "; color: #f09588; }
 .version { margin: .35rem 0 0; opacity: .88; }
 
@@ -430,9 +448,9 @@ tbody tr:last-child td { border-bottom: 0; }
   position: sticky;
   top: 0;
   z-index: 20;
-  box-shadow: 0 1px 3px rgba(42, 29, 21, .05);
+  box-shadow: 0 1px 3px rgba(17, 17, 17, .05);
 }
-.topbar-title { font-family: Georgia, serif; font-weight: 700; letter-spacing: .05em; color: var(--heading); white-space: nowrap; font-size: .95rem; }
+.topbar-title { font-family: Gloock, Georgia, serif; font-weight: 400; letter-spacing: .05em; color: var(--heading); white-space: nowrap; font-size: .95rem; }
 .top-strip { flex: 1; min-width: 24px; }
 .topbar-right { display: flex; align-items: center; gap: .55rem; margin-left: auto; min-width: 0; flex-shrink: 0; }
 .topbar-offline {
@@ -460,6 +478,9 @@ tbody tr:last-child td { border-bottom: 0; }
   color: var(--ink);
 }
 .btn.menu-btn { display: none; }
+/* botões só de ícone mantêm o tamanho do glifo de antes (o .btn agora
+   é .86rem para o texto em caixa alta) */
+.btn.menu-btn, .btn.sidebar-close { font-size: 1rem; }
 .theme-btn, .sound-btn { min-width: 44px; padding: .55rem .6rem; }
 .sound-btn.is-muted { color: var(--muted); }
 .view { padding: 1.15rem 1.5rem 1.5rem; max-width: 1180px; width: 100%; margin: 0 auto; min-width: 0; overflow-wrap: break-word; }
@@ -472,14 +493,13 @@ tbody tr:last-child td { border-bottom: 0; }
   font-weight: 700;
   letter-spacing: .18em;
   text-transform: uppercase;
-  color: var(--orange-dark);
+  color: var(--gold-text);
   margin: 0 0 .35rem;
 }
-[data-theme="dark"] .page-kicker { color: var(--orange); }
 .hero {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-left: 6px solid var(--orange);
+  border-left: 6px solid var(--gold);
   border-radius: var(--radius-lg);
   padding: 1.05rem 1.35rem;
   margin-bottom: .9rem;
@@ -509,9 +529,9 @@ tbody tr:last-child td { border-bottom: 0; }
   text-align: left;
 }
 .hero-stamp-num {
-  font-family: Georgia, serif;
+  font-family: Gloock, Georgia, serif;
   font-size: 1.65rem;
-  font-weight: 700;
+  font-weight: 400;
   line-height: 1.1;
   color: var(--heading);
   font-variant-numeric: tabular-nums;
@@ -521,13 +541,14 @@ tbody tr:last-child td { border-bottom: 0; }
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: .08em;
-  color: var(--orange-dark);
+  color: var(--gold-text);
   margin-bottom: .25rem;
 }
-[data-theme="dark"] .hero-stamp-label { color: var(--orange); }
 .hero-stamp-sub { font-size: .84rem; color: var(--muted); margin: .25rem 0 0; }
 
 /* ---------- Componentes ---------- */
+/* Botões: Inter caixa alta com tracking largo (sistema ATELIER). O
+   primário é preto com texto branco (invertido no tema escuro). */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -541,14 +562,18 @@ tbody tr:last-child td { border-bottom: 0; }
   padding: .55rem 1.05rem;
   text-decoration: none;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font-size: .86rem;
 }
-.btn:hover:not(:disabled) { border-color: var(--orange); background: var(--surface-2); }
+.btn:hover:not(:disabled) { border-color: var(--ink); background: var(--surface-2); }
 .btn-primary {
   background: var(--btn-primary-bg);
   border-color: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(42, 29, 21, .16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(17, 17, 17, .16);
 }
+[data-theme="dark"] .btn-primary { box-shadow: inset 0 1px 0 rgba(17, 17, 17, .12), 0 1px 2px rgba(0, 0, 0, .3); }
 .btn-primary:hover:not(:disabled) {
   background: var(--btn-primary-hover);
   border-color: var(--btn-primary-hover);
@@ -561,22 +586,25 @@ tbody tr:last-child td { border-bottom: 0; }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-2); border-color: var(--line); }
 .btn-block { width: 100%; }
 .btn:disabled { opacity: .52; cursor: not-allowed; }
-.btn-sm { padding: .48rem .85rem; font-size: .9rem; min-height: 44px; }
+.btn-sm { padding: .48rem .85rem; font-size: .82rem; min-height: 44px; }
+/* botões de ação da tabela de Pedidos não podem quebrar no meio da palavra
+   (ex.: "Recib o") quando a coluna Ações fica estreita; quebram por botão */
+#ord-body td .btn { white-space: nowrap; }
 
 .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: .85rem; margin: .85rem 0 .95rem; }
 .kpi {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-top: 3px solid var(--orange);
+  border-top: 3px solid var(--gold);
   border-radius: var(--radius);
   padding: .92rem 1.05rem;
   box-shadow: var(--card-highlight), var(--shadow);
 }
-.kpi .kpi-label { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.kpi .kpi-label { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
 .kpi .kpi-value {
-  font-family: Georgia, serif;
+  font-family: Gloock, Georgia, serif;
   font-size: clamp(1.32rem, 4vw, 1.72rem);
-  font-weight: 700;
+  font-weight: 400;
   color: var(--heading);
   margin-top: .28rem;
   letter-spacing: -.015em;
@@ -594,13 +622,14 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 .card-full { grid-column: 1 / -1; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
-.badge { display: inline-block; padding: .2rem .6rem; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--surface-2); color: var(--ink); white-space: nowrap; }
+.badge { display: inline-block; padding: .2rem .6rem; border-radius: 999px; font-size: .75rem; font-weight: 700; background: var(--surface-2); color: var(--ink); white-space: nowrap; text-transform: uppercase; letter-spacing: .05em; }
 .badge-orange { background: var(--badge-orange-bg); color: var(--badge-orange-fg); }
 .badge-green { background: var(--badge-green-bg); color: var(--badge-green-fg); }
 .badge-red { background: var(--badge-red-bg); color: var(--badge-red-fg); }
 /* Pedidos: valor total, selo e cabeçalho não quebram de linha na tabela. */
 #ord-body th, #ord-body td strong { white-space: nowrap; }
-/* Contador de pedidos pendentes no menu (Pedidos) */
+/* Contador de pedidos pendentes no menu (Pedidos) — terracota continua
+   como acento secundário: branco sobre #B4551F dá 4,9:1 (AA). */
 .nav-badge { display: inline-block; min-width: 1.4rem; padding: .05rem .4rem; margin-left: .35rem; border-radius: 999px; background: var(--orange); color: #fff; font-size: .75rem; font-weight: 700; text-align: center; vertical-align: middle; }
 .toolbar { display: flex; flex-wrap: wrap; gap: .65rem; align-items: end; margin: .8rem 0 1rem; }
 .toolbar .field { flex: 1 1 165px; min-width: 0; }
@@ -626,8 +655,11 @@ tbody tr:last-child td { border-bottom: 0; }
   padding: .48rem 1.05rem;
   min-height: 44px;
   font-weight: 600;
+  font-size: .85rem;
+  text-transform: uppercase;
+  letter-spacing: .08em;
 }
-.tab:hover { border-color: var(--orange); }
+.tab:hover { border-color: var(--ink); }
 .tab.active { background: var(--accent-strong); color: var(--accent-strong-fg); border-color: var(--accent-strong); }
 
 .pay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: .65rem; }
@@ -645,9 +677,8 @@ tbody tr:last-child td { border-bottom: 0; }
   justify-content: center;
   gap: .35rem;
 }
-.pay-card.selected { border-color: var(--orange); background: var(--orange-soft); color: var(--heading); }
-.pay-card.selected::before { content: "✓"; font-weight: 800; color: var(--orange-dark); }
-[data-theme="dark"] .pay-card.selected::before { color: var(--orange); }
+.pay-card.selected { border-color: var(--ink); background: var(--surface-2); color: var(--heading); }
+.pay-card.selected::before { content: "✓"; font-weight: 800; color: var(--ink); }
 
 /* Barra rápida de resumo do carrinho no PDV */
 .cart-bar {
@@ -658,7 +689,7 @@ tbody tr:last-child td { border-bottom: 0; }
   flex-wrap: wrap;
   background: var(--help-bg);
   border: 1px solid var(--help-border);
-  border-left: 5px solid var(--orange);
+  border-left: 5px solid var(--gold);
   border-radius: var(--radius);
   padding: .75rem 1rem;
   margin-bottom: .9rem;
@@ -669,7 +700,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .qty-stepper .qty-num { min-width: 2rem; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Modais */
-.modal-backdrop { position: fixed; inset: 0; background: rgba(18, 10, 5, .64); display: flex; align-items: flex-start; justify-content: center; padding: 2rem 1rem; z-index: 100; overflow-y: auto; }
+.modal-backdrop { position: fixed; inset: 0; background: rgba(17, 17, 17, .6); display: flex; align-items: flex-start; justify-content: center; padding: 2rem 1rem; z-index: 100; overflow-y: auto; }
 .modal { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; max-width: 650px; width: 100%; padding: 1.5rem; box-shadow: var(--card-highlight), var(--shadow-lift); }
 .modal h2 { margin-top: 0; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .85rem; }
@@ -677,8 +708,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .modal-actions { display: flex; gap: .6rem; justify-content: flex-end; margin-top: 1.25rem; flex-wrap: wrap; }
 
 #toast-root { position: fixed; bottom: 1rem; right: 1rem; z-index: 200; display: flex; flex-direction: column; gap: .5rem; }
-.toast { background: var(--brown-dark); color: #fff; border-left: 4px solid var(--orange); padding: .75rem 1.05rem; border-radius: 10px; box-shadow: var(--shadow-lift); max-width: 360px; font-weight: 500; }
-[data-theme="dark"] .toast { background: #36271a; border: 1px solid var(--line-strong); border-left: 4px solid var(--orange); }
+.toast { background: var(--panel-dark); color: var(--on-inverse); border-left: 4px solid var(--gold); padding: .75rem 1.05rem; border-radius: 10px; box-shadow: var(--shadow-lift); max-width: 360px; font-weight: 500; }
+[data-theme="dark"] .toast { background: #2e2820; border: 1px solid var(--line-strong); border-left: 4px solid var(--gold); }
 /* aviso de confirmação (Pico-Fim, versão curta): quando a ação deu
    certo, o aviso carrega o ✓ verde e a borda verde — o erro continua
    com a borda terracota de sempre. Uso: o JS adiciona a classe
@@ -734,9 +765,9 @@ tbody tr:last-child td { border-bottom: 0; }
 .done-actions { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; margin-top: 1.2rem; }
 .done-actions .btn { flex: 1 1 160px; max-width: 260px; }
 
-.consent-banner { position: fixed; left: 0; right: 0; bottom: 0; background: var(--brown-dark); color: var(--cream); padding: .95rem 1.25rem; display: flex; gap: 1rem; align-items: center; justify-content: center; flex-wrap: wrap; z-index: 90; border-top: 3px solid var(--orange); }
+.consent-banner { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel-dark); color: var(--on-inverse); padding: .95rem 1.25rem; display: flex; gap: 1rem; align-items: center; justify-content: center; flex-wrap: wrap; z-index: 90; border-top: 3px solid var(--gold); }
 .consent-banner p { margin: 0; max-width: 720px; }
-.consent-banner a { color: #f6cfa8; font-weight: 600; }
+.consent-banner a { color: #d9be7a; font-weight: 600; }
 
 .label-print {
   display: flex;
@@ -782,7 +813,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 /* Lembrete de cópia de segurança (banner compacto abaixo dos KPIs) */
 .backup-reminder {
-  border-left: 6px solid var(--orange);
+  border-left: 6px solid var(--gold);
   background: var(--help-bg);
   border-color: var(--help-border);
   display: flex;
@@ -811,7 +842,7 @@ tbody tr:last-child td { border-bottom: 0; }
   z-index: 120;
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-left: 5px solid var(--orange);
+  border-left: 5px solid var(--gold);
   border-radius: 12px;
   box-shadow: var(--shadow-lift);
   padding: .95rem 1.15rem;
@@ -826,14 +857,14 @@ tbody tr:last-child td { border-bottom: 0; }
   position: absolute;
   left: -9999px;
   top: 0;
-  background: var(--brown-dark);
-  color: #fff;
+  background: var(--panel-dark);
+  color: var(--on-inverse);
   padding: .75rem 1.1rem;
   z-index: 300;
   border-radius: 0 0 8px 0;
   font-weight: 700;
 }
-.skip-link:focus { left: 0; color: #fff; }
+.skip-link:focus { left: 0; color: var(--on-inverse); }
 
 /* ---------- Impressão térmica 72 mm ---------- */
 #print-sheet { display: none; }
@@ -885,9 +916,8 @@ tbody tr:last-child td { border-bottom: 0; }
 img, video, canvas { max-width: 100%; }
 .help-box {
   background: var(--help-bg);
-  background-image: repeating-linear-gradient(-45deg, transparent 0 10px, rgba(180, 85, 31, .045) 10px 20px);
   border: 1px solid var(--help-border);
-  border-left: 5px solid var(--orange);
+  border-left: 5px solid var(--gold);
   border-radius: 10px;
   padding: .52rem .9rem;
   margin-bottom: .8rem;
@@ -896,12 +926,11 @@ img, video, canvas { max-width: 100%; }
 }
 .help-box strong { color: var(--heading); }
 .steps { list-style: none; display: flex; flex-wrap: wrap; gap: .45rem; padding: 0; margin: 0 0 1rem; }
-.steps li { flex: 1 1 140px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; padding: .6rem .85rem; font-size: .9rem; font-weight: 600; text-align: center; color: var(--ink); }
+.steps li { flex: 1 1 140px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; padding: .6rem .85rem; font-size: .85rem; font-weight: 600; text-align: center; color: var(--ink); text-transform: uppercase; letter-spacing: .06em; }
 .steps li.active { background: var(--accent-strong); color: var(--accent-strong-fg); border-color: var(--accent-strong); font-weight: 700; }
 .steps li.done { background: var(--badge-green-bg); border-color: var(--green); color: var(--badge-green-fg); font-weight: 700; }
 .form-step[hidden] { display: none; }
-.step-indicator { font-weight: 700; color: var(--orange-dark); margin-bottom: .45rem; }
-[data-theme="dark"] .step-indicator { color: var(--orange); }
+.step-indicator { font-weight: 700; color: var(--gold-text); margin-bottom: .45rem; }
 .wizard-actions { display: flex; gap: .6rem; justify-content: space-between; margin-top: 1.25rem; flex-wrap: wrap; }
 .wizard-actions .btn { flex: 1 1 140px; }
 details.advanced { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .95rem; margin-top: .8rem; }
@@ -990,10 +1019,12 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
   /* Menu inferior com as ações principais — pílula flutuante de vidro
      líquido (padrões 1 e 2 das 10 barras de menu): solta da borda, com
      cantos generosos, blur 20px + saturate 1.8, nunca vidro sobre vidro
-     (o conteúdo rola por baixo, sem outro vidro por cima). O item ativo
-     vira uma pílula terracota dentro da pílula, e o ícone anima ao toque
-     (ver iconPop). A pílula fica 10 px acima da borda inferior, então o
-     conteúdo precisa de respiro: .view já tem 6.5rem embaixo. */
+     (o conteúdo rola por baixo, sem outro vidro por cima). No sistema
+     ATELIER a pílula é preta com texto off-white; o item ativo vira uma
+     pílula off-white dentro da pílula, com texto preto (invertido no
+     tema escuro). O ícone anima ao toque (ver iconPop). A pílula fica
+     10 px acima da borda inferior, então o conteúdo precisa de respiro:
+     .view já tem 6.5rem embaixo. */
   .bottom-nav {
     display: flex;
     position: fixed;
@@ -1001,12 +1032,12 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
     right: 12px;
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     z-index: 60;
-    background: rgba(42, 29, 21, .86);
+    background: var(--pill-bg);
     -webkit-backdrop-filter: blur(20px) saturate(1.8) brightness(1.1);
     backdrop-filter: blur(20px) saturate(1.8) brightness(1.1);
-    border: 1px solid rgba(255, 255, 255, .16);
+    border: 1px solid var(--pill-border);
     border-radius: 999px;
-    box-shadow: 0 14px 34px rgba(42, 29, 21, .38), inset 0 1px 0 rgba(255, 255, 255, .14);
+    box-shadow: var(--pill-shadow);
     padding: 5px 6px;
   }
   .bottom-link {
@@ -1018,16 +1049,19 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
     gap: 2px;
     min-height: 56px;
     padding: .4rem .2rem;
-    color: var(--cream);
+    color: var(--pill-fg);
     text-decoration: none;
-    font-size: .78rem;
+    font-size: .72rem;
     font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .08em;
     background: none;
     border: 0;
     border-radius: 999px;
     cursor: pointer;
   }
-  .bottom-link.active { color: var(--btn-primary-fg); background: var(--btn-primary-bg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
+  .bottom-link.active { color: var(--pill-active-fg); background: var(--pill-active-bg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
+  [data-theme="dark"] .bottom-link.active { box-shadow: inset 0 1px 0 rgba(17, 17, 17, .12); }
   .bottom-icon { font-size: 1.25rem; line-height: 1; }
 }
 /* Paisagem curta (celular deitado, ex.: 844x390): sidebar vira gaveta sem

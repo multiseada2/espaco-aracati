@@ -11,7 +11,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="description" content="Espaço Aracati — gestão coletiva do Centro de Artesanato de Aracati/CE. Estoque, vendas, etiquetas, vitrine, repasses e qualidade. Funciona totalmente offline.">
 <link rel="canonical" href="https://multiseada2.github.io/espaco-aracati/">
-<meta name="theme-color" content="#f6efe4">
+<meta name="theme-color" content="#f5f3ee">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
@@ -62,7 +62,7 @@
     <div class="sidebar-footer">
       <button type="button" id="btn-install" class="btn btn-ghost btn-install" hidden>Instalar como app</button>
       <p class="offline-badge" id="offline-badge" aria-live="polite">Com internet · dados neste aparelho</p>
-      <p class="version">v4.3 · funciona sem internet</p>
+      <p class="version">v4.6 · funciona sem internet</p>
     </div>
   </aside>
   <div class="main">
@@ -81,7 +81,7 @@
     </header>
     <main id="view" class="view" tabindex="-1"></main>
     <footer class="footer">
-      Versão pública — os dados exibidos aqui são de demonstração para a equipe.
+      Versão pública: os dados exibidos aqui são de demonstração para a equipe.
       · <a href="#/privacidade">Privacidade e LGPD</a> · <a href="#/configuracoes">Configurações</a>
     </footer>
   </div>
@@ -97,13 +97,13 @@
 
 <!-- Banner de consentimento LGPD -->
 <div id="consent-banner" class="consent-banner" role="region" aria-label="Aviso de privacidade e LGPD" hidden>
-  <p>Usamos apenas os dados que você cadastra para gerir o estoque, as vendas, os pedidos e os repasses do coletivo. Com a sincronização desligada, tudo fica só neste aparelho; quando ligada, peças, artesãs e rodízios ficam também no repositório do coletivo no GitHub, e os pedidos feitos na vitrine ficam só neste aparelho, para serem lidos na loja — sem o telefone do cliente. <a href="#/privacidade">Saiba mais</a>.</p>
+  <p>Usamos apenas os dados que você cadastra para gerir o estoque, as vendas, os pedidos e os repasses do coletivo. Com a sincronização desligada, tudo fica só neste aparelho; quando ligada, peças, artesãs e rodízios ficam também no repositório do coletivo no GitHub, e os pedidos feitos na vitrine ficam só neste aparelho, para serem lidos na loja, sem o telefone do cliente. <a href="#/privacidade">Saiba mais</a>.</p>
   <button type="button" id="btn-consent" class="btn btn-primary">Entendi, concordo</button>
 </div>
 
 <!-- Aviso de nova versão do app (service worker) -->
 <div id="update-banner" class="update-banner" role="region" aria-label="Atualização disponível" hidden>
-  <p><strong>Tem uma versão nova do app pronta.</strong> Atualize para usar as novidades — seus dados não mudam.</p>
+  <p><strong>Tem uma versão nova do app pronta.</strong> Atualize para usar as novidades. Seus dados não mudam.</p>
   <p><button type="button" id="btn-update-app" class="btn btn-primary">Atualizar agora</button> <button type="button" id="btn-update-later" class="btn">Depois</button></p>
 </div>
 <!-- Folha de impressão térmica (só aparece ao imprimir) -->
