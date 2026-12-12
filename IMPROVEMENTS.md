@@ -1,3 +1,50 @@
+# Melhorias — v4.3: reformulação do front e do back, redundância e auditoria de segurança (2026-12-12)
+
+Reformulação completa, feita localmente e NÃO publicada (o site ao vivo continua na v4.2). Front com as boas práticas aprendidas (@jorgedaweb, Arshan Adili, liquid glass) e back com redundância eliminada e auditoria completa de segurança estilo hacker. Nada muda na arquitetura: sincronização continua pelo GitHub sem senha, só produtos e estoque; pedidos ficam em cada aparelho; nada de Firebase, Supabase, senha ou criptografia.
+
+## Front-end (`landing.html`, `index.html`, `assets/css/app.css`, novos `assets/js/landing.js` e `assets/css/landing.css`)
+
+- **Script e estilo extraídos da landing:** o `<script>` e o `<style>` embutidos viraram `assets/js/landing.js` (1.611 linhas) e `assets/css/landing.css` (419 linhas), byte a byte idênticos ao original. Com isso a landing ganhou CSP igual à do admin (`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.github.com; ...`). Verificado: zero violações de CSP, zero erros de console, pedido completo funcionando após a extração. O `<noscript>` com a lista de peças continua funcionando (corrigido um defeito pré-existente que a conversão expôs: a marca e o botão de menu cobriam o título do fallback).
+- **Navegação que não parece feita por IA:** o menu inferior do admin virou pílula flutuante de liquid glass (`blur(20px) saturate(1.8)`, só na barra flutuante, nunca no conteúdo nem vidro sobre vidro), com item ativo em pílula terracota interna; ícones animam ao tocar (`iconPop`); KPIs entram em sequência; botão pulsa ao confirmar; toast de sucesso com ✓.
+- **Pedido por etapas:** "Quero esta peça" agora é 1 Quantidade → 2 Nome → 3 Telefone (opcional), com navegação por pontos e "Passo X de 3". A validação do nome continua no JS ao enviar. Ao reabrir, o formulário volta ao passo 1.
+- **Regra do Pico-Fim:** pedido confirmado, venda registrada no PDV, pedido entregue e pedido lido por QR ganham tela de conclusão própria (`.done-screen`: check com animação, resumo do feito em linhas rótulo/valor, ações), em vez de só um toast e retorno seco. A tela de venda mantém o destino anterior ("Ver repasses do dia") a um toque.
+- **Cores (60-30-10):** 60% creme, 30% superfícies/marrom, 10% terracota; harmonia análoga quente, sem tema frio, sem gradiente roxo/azul. Botões "Quero esta peça" e "Enviar pedido" agora preenchidos em terracota `#b4551f` (branco sobre ele dá 4,9:1, acima do AA; o `#c65a1e` anterior dava 4,3:1).
+- **Login simplificado:** sem abas, slogan decorativo removido, botão Entrar em destaque (52px), campos com `enterkeyhint`, privacidade/LGPD como linha própria de 44px, cartão ao alcance do polegar no celular.
+- **Versão visível:** rodapé `v4.2 → v4.3`.
+
+## Back-end (`assets/js/app.js`, `assets/js/github-sync.js`, `sw.js`)
+
+- **Redundância eliminada:** troca de senha, câmera/QR, impressão, exportação, selo de conexão, botões do sync e formatação de datas/números centralizados em funções únicas (antes o mesmo código copiado em 2 a 4 lugares). Código morto removido (`idbPutAll`, campos e variáveis sem uso, resto de `email` da era anterior).
+- **Sincronização mais segura e idempotente:** catálogo remoto agora passa por `sanitizeRemoteCatalog()` (whitelist por campo, tipo e limite; sem id/SKU válido o registro é descartado; ids duplicados ficam com o maior `updatedAt`); `updatedAt` remoto é travado no presente (+5 min de folga); `photoUrl` só aceita URL pública do próprio site (`data:` proibido); retry com backoff mantido; token do GitHub validado por `isValidGhToken()` (só `ghp_`/`github_pat_`, igual ao link de um toque); nome de arquivo de foto sanitizado com teto de 2 MB.
+- **Service worker:** cache v22 → v23; `landing.js` e `landing.css` entraram no precache (sem eles a landing poderia abrir sem estilo/JS se o usuário ficasse offline entre a ativação e a primeira visita).
+
+## Auditoria de segurança — 13 achados, todos corrigidos (detalhes em `SECURITY.md`)
+
+- **Alta:** (F1) catálogo remoto entrava no IndexedDB sem validar nada — agora sanitizado; (F2) `updatedAt` remoto no futuro venceria o last-write-wins para sempre — agora travado no presente.
+- **Média:** (F3) `photoUrl` só conferida como texto — agora allowlist do próprio site; (F4) bloqueio de login global travava todos os usuários após 5 erros — agora por usuário; (F5) token aceitava qualquer texto com 20+ caracteres — agora só formato válido de token do GitHub; (F6) QR da câmera sem limites — agora quantidade e valores com teto e textos cortados; (F7) bug real: opção `silentRemote` de `runFullSync` era ignorada por erro de assinatura — chamadas unificadas.
+- **Baixa:** (F8) "Apagar meus dados" não apagava a chave que religava o sync — agora centralizado em `eraseLocalState()`; (F9) nome de arquivo de foto sem sanitização nem teto; (F10) ids `__proto__`/`constructor`/`prototype` rejeitados; (F11) `Math.random()` trocado por `crypto.getRandomValues` na geração de ids.
+- **Sem achado:** XSS (todos os `innerHTML` passam por `esc()`); PBKDF2 100 mil rodadas + comparação timing-safe + sessão 12 h; token só em `localStorage`, nunca em código, catálogo, backup ou logs; `data/catalog.json` sem nenhum dado de cliente; SW com `/data/*` rede primeiro e sem `skipWaiting` automático.
+- **Varredura de segredos:** zero segredos no código (as únicas ocorrências de `ghp_`/`github_pat_` são o validador). Zero menções a Firebase/Supabase no código.
+
+## Defeitos encontrados nos testes e corrigidos
+
+- Fontes em `landing.css` apontavam para `assets/fonts/...` (404 após a extração) — corrigido para `../fonts/...`.
+- Botões `#want` e `#close` da landing com ~33px no desktop — agora `min-height:44px`.
+- `TypeError` ao concluir pedido quando a leitura assíncrona de pedidos resolvia depois da tela de conclusão substituir `#view` — guarda de nulidade em `draw()`.
+- Card do PDP no desktop sem teto nem rolagem: com a caixa de celebração ele passava de 1280×800 — agora `max-height:calc(100vh - 32px)` com rolagem.
+
+## Testes (`tests-v43/run-e2e-v43.js`, Playwright + Chromium headless, cópia local)
+
+**16 de 16 cenários passando, zero erros de console, zero violações de CSP:** landing com 12 peças, pedido por etapas com QR, reset da etapa, login admin, venda no PDV com baixa de estoque, pedido entregue, pedido por QR, sync entre dois aparelhos (com e sem token), token validado, catálogo remoto envenenado, bloqueio por usuário, offline, celular 390×844 e 320×568 sem rolagem lateral, fontes offline com zero requisições externas. Prints em `prints/v43-*.png` (landing 1280/390, admin 1280/390, PDV, pedido, etapas, venda concluída, pedido entregue, pedido lido, offline, 320).
+
+## Pendências para o usuário / publicação
+
+- **Trade-off (decisão do usuário):** a 1280×800 o QR do pedido fica abaixo da dobra dentro do card rolável — tudo é alcançável rolando o card, mas o cliente precisa rolar para ver o QR/código. Alternativa: enxugar a caixa de celebração para o QR ficar sempre visível.
+- **Senha inicial `admin123`/`operador123` em código:** é o bootstrap da primeira abertura, com troca obrigatória no primeiro login. Não dá para remover sem quebrar o primeiro acesso — decisão do usuário se quiser outro mecanismo.
+- **Limitações honestas que permanecem:** login local não protege dados contra quem tem o aparelho físico; dados sem criptografia em repouso; backup contém os hashes PBKDF2; sem 2FA; `frame-ancestors` não funciona por `<meta>` no GitHub Pages; a landing não tinha CSP antes desta versão (resolvido aqui pela extração).
+
+---
+
 # Melhorias — v4.2: correções da auditoria das skills novas (2026-12-08)
 
 Auditoria com as skills novas (`webapp-testing`, `frontend-design`, `ui-ux-pro-max`, `seo-audit`, `copywriting`) sobre a v4.1 ao vivo, e correção de tudo o que ela achou. Nada muda no funcionamento: os pedidos continuam só no aparelho, a sincronização continua só de produtos e estoque pelo GitHub, e a peça de teste "Vaso de cerâmica (cópia)" continua no catálogo.

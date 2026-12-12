@@ -1,6 +1,7 @@
-/* Espaço Aracati — service worker v22 (v4.2, cache-first, offline total)
-   v4.2: fontes locais, fotos WebP, manifesto abre na vitrine, SEO */
-var CACHE = 'espaco-aracati-v22';
+/* Espaço Aracati — service worker v23 (v4.3, cache-first, offline total)
+   v4.3: rede primeiro para todo /data/* (o catálogo compartilhado e
+   qualquer arquivo de dados futuro nunca servem cópia velha do cache) */
+var CACHE = 'espaco-aracati-v23';
 var ASSETS = [
   './',
   './index.html',
@@ -9,10 +10,12 @@ var ASSETS = [
   './robots.txt',
   './sitemap.xml',
   './assets/css/app.css',
+  './assets/css/landing.css',
   './assets/fonts/gloock-400.woff2',
   './assets/fonts/inter-400.woff2',
   './assets/fonts/inter-500.woff2',
   './assets/js/github-sync.js',
+  './assets/js/landing.js',
   './assets/js/app.js',
   './assets/js/qrcode-generator.js',
   './assets/icons/icon.svg',
@@ -81,22 +84,22 @@ self.addEventListener('fetch', function (event) {
   /* Nunca intercepta requisições externas (API do GitHub) */
   if (reqUrl.origin !== self.location.origin) return;
 
-  /* O catálogo compartilhado (data/catalog.json) é rede primeiro: o
-     cache-first serviria o catálogo velho e as peças novas não apareceriam.
-     Sem rede, usa a cópia guardada; sem cópia, responde 503. */
-  if (/\/data\/catalog\.json$/i.test(reqUrl.pathname)) {
-    /* chave fixa sem o ?v= do cache-buster: cada leitura gravaria com
-       uma chave diferente e a cópia offline nunca seria encontrada */
-    var catalogKey = new Request('./data/catalog.json');
+  /* Arquivos de dados (/data/*) são rede primeiro: o cache-first
+     serviria dado velho e as peças novas não apareceriam. Sem rede,
+     usa a cópia guardada; sem cópia, responde 503. A chave é o caminho
+     sem o ?v= do cache-buster: cada leitura gravaria com uma chave
+     diferente e a cópia offline nunca seria encontrada. */
+  if (/\/data\//i.test(reqUrl.pathname)) {
+    var dataKey = new Request(reqUrl.pathname);
     event.respondWith(
       fetch(event.request, { cache: 'no-store' }).then(function (response) {
         if (response && response.ok) {
           var copy = response.clone();
-          caches.open(CACHE).then(function (cache) { cache.put(catalogKey, copy); });
+          caches.open(CACHE).then(function (cache) { cache.put(dataKey, copy); });
         }
         return response;
       }).catch(function () {
-        return caches.match(catalogKey).then(function (cached) {
+        return caches.match(dataKey).then(function (cached) {
           if (cached) return cached;
           return new Response('Offline', { status: 503, statusText: 'Offline' });
         });

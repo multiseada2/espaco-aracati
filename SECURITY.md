@@ -1,7 +1,58 @@
-# Segurança — Espaço Aracati (v3.1.1)
+# Segurança — Espaço Aracati (v4.3)
 
 Documento de auditoria do clone do Espaço Aracati. Linguagem simples primeiro,
-detalhes técnicos depois. Última revisão: v3.1.1 (2026-12-06).
+detalhes técnicos depois. Última revisão: v4.3 (2026-12-12).
+
+## Auditoria v4.3 — back-end e sincronização (2026-12-12)
+
+Revisão completa do back-end (`assets/js/app.js`, `assets/js/github-sync.js`,
+`sw.js`) pensando como quem procura as falhas mais comuns de código gerado
+por IA. Nada muda na arquitetura: a sincronização continua pelo próprio
+repositório GitHub, sem senha, só de produtos e estoque; os pedidos nunca
+saem do aparelho; nada de Firebase, Supabase, senha no catálogo ou
+criptografia. Verificação: `node --check` nos três arquivos, varredura de
+segredos (zero achados, exceto a senha inicial documentada abaixo) e 51
+checagens automatizadas das novas validações (`/tmp/test-v43-sync.js` e
+`/tmp/test-v43-app.js`, fora do repositório).
+
+### Achados e correções
+
+| # | Severidade | Onde | Achado | Correção |
+|---|---|---|---|---|
+| F1 | Alta | `github-sync.js`, `fetchCatalog`/`mergeLWW` | O catálogo remoto é um arquivo público na internet e entrava no IndexedDB sem validar nenhum campo: registro com `photo: "javascript:..."`, `price` texto, `qty` negativo ou campo desconhecido passava direto pelo merge para todas as telas | `sanitizeRemoteCatalog()` reconstrói cada registro só com os campos conhecidos, tipo certo e dentro dos limites (mesmas regras do `sanitizeBackup`); registro sem id válido ou com SKU inválido é descartado; ids duplicados ficam com o de maior `updatedAt` |
+| F2 | Alta | `github-sync.js`, `mergeLWW`/`tsOf` | Um registro remoto com `updatedAt` no futuro (relógio errado ou forjado) venceria o merge para sempre: nenhuma edição local passaria dele, e um tombstone do futuro apagaria a peça sem volta | `clampRemoteTs()`: `updatedAt` remoto é travado no presente (com 5 min de folga para relógio adiantado) antes do merge |
+| F3 | Média | `github-sync.js`, `sanitizeCatalogRecord` | A `photoUrl` do catálogo só era conferida como texto: qualquer domínio valia, e a conferência de verdade só acontecia na hora de mostrar a foto | Allowlist no catálogo: só vale URL pública do próprio site (`multiseada2.github.io/espaco-aracati/assets/img/...`); `data:` continua proibido no catálogo |
+| F4 | Média | `app.js`, `lockInfo`/`setLock` | O bloqueio por tentativas era global: 5 senhas erradas com qualquer nome travavam o login de todo mundo por 5 minutos | Bloqueio por usuário (um contador por nome, em `localStorage`); o formato antigo é ignorado ao ler |
+| F5 | Média | `github-sync.js`, `saveToken` | O campo de token aceitava qualquer texto com 20+ caracteres; o erro só aparecia na hora de sincronizar. O link de um toque já exigia o prefixo do GitHub — as duas entradas divergiam | `isValidGhToken()` único para os dois caminhos: só `ghp_...` ou `github_pat_...` |
+| F6 | Média | `app.js`, `importOrderPayload` | O QR do pedido vem da câmera (qualquer pessoa pode mostrar um QR): quantidade e valores não tinham teto e os textos não tinham limite | Mesma validação do backup: quantidade 1–100.000, valores com teto, textos cortados e data validada |
+| F7 | Média | `github-sync.js`, `mergeBeforeLoad` | `runFullSync(null, { silentRemote: true })` passava a opção como segundo argumento — a função só lê o primeiro, então a opção nunca valia e o carregamento inicial disparava o aviso de mudança remota | Todas as chamadas passam um só argumento (`runFullSync({ silentRemote: true })`) |
+| F8 | Baixa | `app.js`, `eraseAllData` | "Apagar todos os meus dados" não apagava a chave que deixa a sincronização ligada (`ea_gh_sync_enabled_v1`): o sync religava sozinho na próxima abertura | `CloudSync.eraseLocalState()` centraliza a lista de chaves da sincronização; o app chama ele em vez de repetir os nomes |
+| F9 | Baixa | `github-sync.js`, `uploadPiecePhotoIfNeeded` | O nome do arquivo da foto só trocava `/` por `_` e não tinha limite de tamanho: foto restaurada de backup sem compressão podia entupir o repositório | Nome sanitizado para `[a-z0-9_-]` (máx. 40 caracteres) e teto de 2 MB por foto — acima disso a foto fica só neste aparelho |
+| F10 | Baixa | `app.js` `sanitizeBackup`, `github-sync.js` `sanitizeRemoteRecord` | Ids `__proto__`, `constructor` e `prototype` não viram chaves comuns em objetos JavaScript — viram protótipo — e podiam entrar por backup ou catálogo | `isSafeId()` rejeita esses ids na validação de backup e de catálogo remoto |
+| F11 | Baixa | `app.js`, `uid` | Ids de pedido, peça e venda usavam `Math.random()` | `crypto.getRandomValues` (com reserva para `Math.random()` se não houver) |
+| F12 | Info | `github-sync.js`, `getStatusSnapshot` | Resto da era anterior ao GitHub: o status trazia um campo `email` vazio, e o comentário do cabeçalho citava Firebase/Supabase | Campo e menções removidos do código (o histórico continua em `IMPROVEMENTS.md`) |
+| F13 | Info | `app.js`, `github-sync.js` | Código morto: `idbPutAll` (definido, nunca chamado), `unsubscribers`/`lastSyncedFp`/`initialized` e a decodificação do conteúdo em `ghGetFileSha` (só o SHA é usado) | Removidos |
+
+### Verificado e sem achado (v4.3)
+
+- **XSS:** todos os `innerHTML` de `app.js` revisados — todo dado de usuário passa por `esc()` antes de virar HTML; `toast()` usa `textContent`; `fmtDateTime` devolve o texto cru só dentro de `esc()`; o QR lido pela câmera só entra no banco depois de `importOrderPayload` validar.
+- **Senha e sessão:** PBKDF2 com 100.000 rodadas e salt único, comparação em tempo constante (`timingSafeEqual`), sessão de 12 h conferida ao voltar para a aba, bloqueio por tentativas (agora por usuário), troca obrigatória da senha inicial.
+- **Token do GitHub:** fica só em `localStorage` neste aparelho; nunca vai para o código, para o catálogo, para o backup (o backup exporta só o `db`) nem para logs; o link de um toque apaga o token da barra de endereço antes de guardar.
+- **Catálogo público:** conferido `data/catalog.json` — só peças, artesãs, rodízios e endereço da loja; nenhum nome ou telefone de cliente; os telefones de artesãs estão vazios.
+- **Service worker:** catálogo (agora todo `/data/*`) é rede primeiro; `activate` apaga os caches velhos; sem `skipWaiting()` automático — a versão nova espera o toque em "Atualizar agora".
+- **CSP do admin:** `index.html` tem CSP em `<meta>` (`default-src 'self'`, `connect-src 'self' https://api.github.com`, sem inline). Ver limitação 8 sobre a vitrine.
+- **Sem segredos no código:** varredura por `ghp_`/`github_pat_`/chaves de API/senhas em `assets/js/`, `sw.js`, `index.html`, `landing.html` e `data/` — zero achados, exceto a senha inicial documentada na limitação 10.
+
+### O que foi centralizado na v4.3 (back-end, sem mudar função nenhuma)
+
+- **Troca de senha:** `passwordChangeError()` + `applyNewPassword()` servem as 4 telas (troca obrigatória, Configurações, criar usuário, reset pelo admin) — antes o mesmo código estava copiado 4 vezes.
+- **Leitura de QR pela câmera:** `startCameraScan()` serve a verificação de peça e a leitura de pedido por QR — antes dois blocos quase iguais.
+- **Impressão:** `printSheet()` serve o recibo do pedido e as etiquetas térmicas (mesma limpeza pós-impressão).
+- **Exportação do banco:** `downloadDbJson()` serve a cópia de segurança, "Baixar meus dados" e Privacidade.
+- **Selo de conexão:** `refreshConnectionBadge()` é o único lugar que escreve no selo — antes dois.
+- **Validação de número:** `cleanNum()` agora delega para `clampNum()` (regra única); `isoDate()` substitui 3 formatações de data copiadas.
+- **Botões da sincronização:** `bindSyncNowButton()`/`bindDisableSyncButton()` servem os dois modos do cartão (com e sem token).
+- **IndexedDB:** o adaptador reutiliza a conexão já aberta pelo app (`window.__espacoAracati.idbHandle()`); na vitrine, abre a própria com o mesmo esquema.
 
 ## Reforços da revisão v3.1.1 (2026-12-06)
 
@@ -158,6 +209,26 @@ tratado como texto — nunca como código.
 8. **Código da etiqueta — resolvido na v3.1.** Agora é QR válido de
    mercado (biblioteca `qrcode-generator` vendada, offline). A
    matriz antiga só existe como reserva se a biblioteca não carregar.
+9. **A vitrine (`landing.html`) não tem CSP.** A página pública mais
+   exposta é a única sem a trava de segurança em `<meta>`: ela tem um
+   bloco `<script>` inline e JSON-LD, então `script-src 'self'` quebraria
+   ela hoje. A proteção atual lá é o escape de todos os dados (`esc()`)
+   e o fato de a vitrine não guardar dado sensível. Para fechar: extrair
+   o script inline para arquivo (ou CSP com hash do script) e aplicar a
+   mesma CSP do `index.html`. Pendente do agente da vitrine — o back-end
+   não edita `landing.html`.
+10. **Senha inicial em código (`admin123` / `operador123`).** Os valores
+    estão escritos em `app.js` (`initAuth`) porque é o único jeito de
+    entrar na primeira abertura — sem eles não haveria login inicial.
+    A troca é obrigatória no primeiro acesso (`mustChange`) e a dica
+    saiu da tela de login na v4.2. Quem tem acesso físico ao aparelho
+    já lê o IndexedDB direto (limitação 1), então o risco prático é
+    baixo — mas a senha inicial é pública por construção: trocar na
+    primeira abertura é obrigatório, não opcional.
+11. **Validação só no front para login e papéis.** Sem servidor não há
+    outro lugar para conferir: quem abre o banco do navegador pode se
+    dar papel de admin. Vale a limitação 1 — o login protege o acesso
+    neste aparelho, não os dados contra quem tem o aparelho.
 
 ## Como verificar (testes)
 

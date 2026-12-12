@@ -1,4 +1,4 @@
-/* Espaço Aracati — v3.1.1 (Ateliê Editorial Aracati)
+/* Espaço Aracati — v4.3 (Ateliê Editorial Aracati)
    Direção de design: tipografia serifada marcante com hierarquia editorial,
    algarismos tabulares, profundidade tátil por sombras em camadas e trama
    tecida artesanal — sem gradiente roxo/azul, sem glassmorphism, sem cartão
@@ -6,9 +6,21 @@
    100% desligadas em prefers-reduced-motion.
    Identidade: marrom chocolate escuro, papel creme, laranja queimado, faixa
    tecida multicolorida, monograma EA com costura dupla. Contraste WCAG 2.2 AA
-   (>= 4,5:1) verificado nos temas claro e escuro. Sem dependências externas. */
+   (>= 4,5:1) verificado nos temas claro e escuro. Sem dependências externas.
+   v4.3 — reformulação visual (jorgedaweb): navegação em pílula flutuante de
+   vidro líquido (só nas barras flutuantes, nunca no conteúdo), ícones que
+   animam ao toque, pulso de confirmação, telas de conclusão (.done-screen)
+   e esqueleto de carregamento (.skeleton). Cor 60-30-10: 60% fundo creme,
+   30% superfícies/conteúdo (creme-2, superfícies, marrom do menu), 10%
+   destaque terracota (botões, filetes, selos) — paleta análoga quente com
+   um toque da complementar, emoção de artesanato caseiro. */
 :root {
-  /* Paleta da marca */
+  /* Paleta da marca — 60-30-10: 60% fundo creme (--bg), 30% conteúdo e
+     superfícies (--surface, --surface-2, marrom do menu), 10% destaque
+     terracota (--orange, botões primários, filetes, selos). Harmonia
+     análoga quente (creme → marrom → terracota) com o terracota como
+     toque da complementar — emoção de artesanato caseiro, nada de tema
+     frio ou genérico. */
   --brown: #3b2a20;
   --brown-dark: #2a1d15;
   --brown-soft: #5a4636;
@@ -211,6 +223,38 @@ tbody tr:last-child td { border-bottom: 0; }
   to { opacity: 1; transform: translateY(0); }
 }
 .view-enter { animation: viewIn .14s var(--ease-studio); }
+/* entrada em sequência (jorgedaweb-ux-motion): os KPIs do Painel entram
+   um depois do outro, não todos de uma vez — 200 ms, atrasos de até
+   90 ms, só opacidade e 6 px, para não piscar a cada redesenho. */
+.view-enter .kpi { animation: fadeUp .2s var(--ease-studio) both; }
+.view-enter .kpi:nth-child(2) { animation-delay: .03s; }
+.view-enter .kpi:nth-child(3) { animation-delay: .06s; }
+.view-enter .kpi:nth-child(4) { animation-delay: .09s; }
+/* ícone que anima ao tocar (padrão 5 das 10 barras de menu): o ícone dá
+   um pulinho quando o dedo toca — confirma o toque antes da troca de tela. */
+@keyframes iconPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.28) translateY(-2px); }
+  100% { transform: scale(1); }
+}
+.bottom-link:active .bottom-icon svg, .nav-link:active .icon { animation: iconPop .32s var(--ease-studio); }
+/* pulso de confirmação (micro-interação 1): ao confirmar uma ação, o
+   botão pulsa em vez de só trocar o texto. Uso: o JS adiciona .btn-pulse
+   ao botão confirmado e tira no fim da animação (animationend). */
+@keyframes confirmPulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(180, 85, 31, .45); }
+  55% { transform: scale(1.03); box-shadow: 0 0 0 8px rgba(180, 85, 31, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(180, 85, 31, 0); }
+}
+.btn-pulse { animation: confirmPulse .5s var(--ease-studio); }
+/* esqueleto de carregamento (antecipação): mostra o formato antes do
+   conteúdo chegar. Uso: o JS marca o bloco com .skeleton enquanto carrega
+   e tira a classe quando o conteúdo entra. */
+@keyframes shimmer { to { transform: translateX(100%); } }
+.skeleton { position: relative; overflow: hidden; background: var(--surface-2); border-radius: 8px; color: transparent !important; }
+.skeleton * { visibility: hidden; }
+.skeleton::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent); animation: shimmer 1.2s infinite; transform: translateX(-100%); }
+[data-theme="dark"] .skeleton::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .08), transparent); }
 
 .btn {
   transition: transform .14s var(--ease-studio), background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
@@ -291,8 +335,14 @@ tbody tr:last-child td { border-bottom: 0; }
 [data-theme="dark"] .slogan { color: var(--muted); }
 [data-theme="dark"] .logo-mono { color: var(--brown); }
 .login-note { font-size: .84rem; color: var(--muted); margin-top: .85rem; }
+.login-legal { text-align: center; margin-top: .6rem; }
+.login-legal a { display: inline-flex; align-items: center; min-height: 44px; padding: .35rem .4rem; font-size: .86rem; font-weight: 600; }
 .error { color: var(--red); font-weight: 600; font-size: .9rem; margin: .5rem 0; }
 .login-theme { text-align: center; margin-top: .9rem; }
+/* forma principal em destaque (jorgedaweb-conversao): o botão de entrar
+   é o maior elemento do cartão (52 px) e a primeira coisa que o polegar
+   alcança; sem abas, sem campos que quase ninguém usa. */
+#login-submit { min-height: 52px; font-size: 1.02rem; }
 
 /* ---------- Layout do App ---------- */
 .app { display: flex; min-height: 100vh; }
@@ -629,6 +679,60 @@ tbody tr:last-child td { border-bottom: 0; }
 #toast-root { position: fixed; bottom: 1rem; right: 1rem; z-index: 200; display: flex; flex-direction: column; gap: .5rem; }
 .toast { background: var(--brown-dark); color: #fff; border-left: 4px solid var(--orange); padding: .75rem 1.05rem; border-radius: 10px; box-shadow: var(--shadow-lift); max-width: 360px; font-weight: 500; }
 [data-theme="dark"] .toast { background: #36271a; border: 1px solid var(--line-strong); border-left: 4px solid var(--orange); }
+/* aviso de confirmação (Pico-Fim, versão curta): quando a ação deu
+   certo, o aviso carrega o ✓ verde e a borda verde — o erro continua
+   com a borda terracota de sempre. Uso: o JS adiciona a classe
+   .toast-ok ao toast de sucesso (ex.: venda registrada, pedido
+   entregue, cópia baixada). */
+.toast-ok { border-left-color: #4f9e57; }
+.toast-ok::before { content: '✓ '; font-weight: 800; color: #a7e0b7; }
+
+/* ---------- Tela de conclusão (Regra do Pico-Fim) ----------
+   A tarefa principal termina numa tela que mostra o que a pessoa acabou
+   de fazer, antes de qualquer retorno — nunca um toast seco seguido de
+   troca de tela. Uso (agente JS): depois de registrar a venda no PDV
+   (finishSale, após saveDB), depois de marcar o pedido como entregue
+   (confirmModal de entrega) e depois de ler um pedido por QR, renderizar
+   um .done-screen dentro de #view com:
+     <div class="done-screen">
+       <div class="done-check" aria-hidden="true"><svg …check…></svg></div>
+       <h1>Venda registrada</h1>
+       <p class="muted">…resumo em uma frase…</p>
+       <div class="done-summary"> linhas .r com .k (rótulo) e .v (valor) </div>
+       <div class="done-actions"> botões: principal volta ao fluxo
+         (ex.: "Nova venda", "Ver pedidos") e secundário vai ao resumo </div>
+     </div>
+   O check entra com um pulo (donePop) e um anel que se expande (doneRing):
+   o auge da tarefa fica visível — é o "pico" que a pessoa vai lembrar. */
+@keyframes donePop {
+  0% { transform: scale(.5); opacity: 0; }
+  60% { transform: scale(1.1); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes doneRing {
+  0% { box-shadow: 0 0 0 0 rgba(37, 107, 66, .35); }
+  100% { box-shadow: 0 0 0 18px rgba(37, 107, 66, 0); }
+}
+.done-screen { max-width: 560px; margin: 0 auto; text-align: center; padding: 2rem 1rem; animation: fadeUp .26s var(--ease-studio) both; }
+.done-check {
+  width: 84px; height: 84px; margin: 0 auto 1rem; border-radius: 50%;
+  background: var(--badge-green-bg); color: var(--badge-green-fg);
+  display: flex; align-items: center; justify-content: center;
+  animation: donePop .45s var(--ease-studio) both, doneRing .7s ease-out .1s both;
+}
+.done-check svg { width: 44px; height: 44px; }
+.done-screen h1 { display: block; border-bottom: 0; padding-bottom: 0; }
+.done-summary {
+  text-align: left; background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: .85rem 1.2rem; margin: 1.2rem 0;
+  box-shadow: var(--card-highlight), var(--shadow);
+}
+.done-summary .r { display: flex; justify-content: space-between; gap: 12px; padding: .45rem 0; border-bottom: 1px solid var(--line); font-size: .95rem; }
+.done-summary .r:last-child { border-bottom: 0; }
+.done-summary .k { color: var(--muted); }
+.done-summary .v { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.done-actions { display: flex; gap: .6rem; justify-content: center; flex-wrap: wrap; margin-top: 1.2rem; }
+.done-actions .btn { flex: 1 1 160px; max-width: 260px; }
 
 .consent-banner { position: fixed; left: 0; right: 0; bottom: 0; background: var(--brown-dark); color: var(--cream); padding: .95rem 1.25rem; display: flex; gap: 1rem; align-items: center; justify-content: center; flex-wrap: wrap; z-index: 90; border-top: 3px solid var(--orange); }
 .consent-banner p { margin: 0; max-width: 720px; }
@@ -849,7 +953,7 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
   .label-actions .btn { flex: 1 1 auto; }
   .topbar { padding: .6rem .8rem; gap: .5rem; }
   .user-chip { max-width: 112px; overflow: hidden; text-overflow: ellipsis; }
-  .update-banner { bottom: 5.2rem; }
+  .update-banner { bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
   /* Tabelas viram cartões */
   .table-wrap { overflow: visible; }
   table, thead, tbody, th, td, tr { display: block; }
@@ -883,17 +987,27 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
   td.cell-actions { justify-content: flex-start; flex-wrap: wrap; gap: .45rem; padding-top: .55rem; }
   td.cell-actions::before { display: none; }
   td.cell-actions .btn { flex: 1 1 auto; }
-  /* Menu inferior com as ações principais */
+  /* Menu inferior com as ações principais — pílula flutuante de vidro
+     líquido (padrões 1 e 2 das 10 barras de menu): solta da borda, com
+     cantos generosos, blur 20px + saturate 1.8, nunca vidro sobre vidro
+     (o conteúdo rola por baixo, sem outro vidro por cima). O item ativo
+     vira uma pílula terracota dentro da pílula, e o ícone anima ao toque
+     (ver iconPop). A pílula fica 10 px acima da borda inferior, então o
+     conteúdo precisa de respiro: .view já tem 6.5rem embaixo. */
   .bottom-nav {
     display: flex;
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 12px;
+    right: 12px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
     z-index: 60;
-    background: var(--brown-dark);
-    border-top: 3px solid var(--orange);
-    padding-bottom: env(safe-area-inset-bottom, 0);
+    background: rgba(42, 29, 21, .86);
+    -webkit-backdrop-filter: blur(20px) saturate(1.8) brightness(1.1);
+    backdrop-filter: blur(20px) saturate(1.8) brightness(1.1);
+    border: 1px solid rgba(255, 255, 255, .16);
+    border-radius: 999px;
+    box-shadow: 0 14px 34px rgba(42, 29, 21, .38), inset 0 1px 0 rgba(255, 255, 255, .14);
+    padding: 5px 6px;
   }
   .bottom-link {
     flex: 1;
@@ -902,7 +1016,7 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
     align-items: center;
     justify-content: center;
     gap: 2px;
-    min-height: 60px;
+    min-height: 56px;
     padding: .4rem .2rem;
     color: var(--cream);
     text-decoration: none;
@@ -910,9 +1024,10 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
     font-weight: 600;
     background: none;
     border: 0;
+    border-radius: 999px;
     cursor: pointer;
   }
-  .bottom-link.active { color: var(--btn-primary-fg); background: var(--btn-primary-bg); }
+  .bottom-link.active { color: var(--btn-primary-fg); background: var(--btn-primary-bg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18); }
   .bottom-icon { font-size: 1.25rem; line-height: 1; }
 }
 /* Paisagem curta (celular deitado, ex.: 844x390): sidebar vira gaveta sem
@@ -957,8 +1072,14 @@ details.advanced summary { cursor: pointer; font-weight: 700; min-height: 44px; 
   .card { padding: .95rem; }
   .help-box { font-size: .95rem; padding: .75rem .9rem; }
   .toolbar { gap: .5rem; }
-  #toast-root { left: .8rem; right: .8rem; bottom: 5.2rem; }
+  /* avisos e banner de atualização ficam acima da pílula flutuante */
+  #toast-root { left: .8rem; right: .8rem; bottom: calc(88px + env(safe-area-inset-bottom, 0px)); }
   .toast { max-width: none; }
+  /* login ao alcance do polegar (jorgedaweb-conversao): no celular o
+     cartão desce para a parte de baixo da tela, com o botão Entrar perto
+     do polegar, em vez de flutuar no meio da tela. */
+  .login-view { align-items: flex-end; padding: 1.2rem 1.2rem calc(28px + env(safe-area-inset-bottom, 0px)); }
+  .login-card { padding: 1.5rem 1.4rem; }
 }
 @media (max-width: 420px) {
   .top-strip { display: none; }

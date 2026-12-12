@@ -1,9 +1,11 @@
-/* Espaço Aracati — v3
+/* Espaço Aracati — v4.3
    SPA offline, sem backend. Banco principal em IndexedDB (espacoAracatiDB);
    localStorage só como fallback/migração. Login local com senha protegida
    por PBKDF2 (migração transparente do SHA-256 simples da v1).
    Fotos nas peças (v3): foto enviada é comprimida no navegador; peças de
    demonstração usam fotos em assets/img/.
+   Sincronização entre aparelhos (v4.0+): pelo próprio repositório GitHub,
+   só produtos e estoque; pedidos nunca saem do aparelho (ver github-sync.js).
    Nenhum dado sai do aparelho. Sem dependências externas em runtime. */
 'use strict';
 
@@ -160,11 +162,23 @@ function fmtDateTime(iso) {
 }
 /* Número curto do pedido para o recibo (últimos 6 caracteres do id). */
 function orderNum(o) { return String(o.id || '').slice(-6).toUpperCase() || '—'; }
-function uid(prefix) { return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function uid(prefix) {
+  var suffix = '';
+  try {
+    var rnd = new Uint8Array(3);
+    crypto.getRandomValues(rnd);
+    suffix = hexFromBuffer(rnd);
+  } catch (e) { suffix = Math.random().toString(36).slice(2, 8); }
+  return prefix + '-' + Date.now().toString(36) + suffix;
+}
 function clampNum(v, min, max, def) {
   var n = Number(v);
   if (!isFinite(n)) return def;
   return Math.min(max, Math.max(min, n));
+}
+/* Data local no formato AAAA-MM-DD a partir de um Date. */
+function isoDate(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 function toast(msg, durationMs) {
   var root = $('#toast-root');
@@ -276,6 +290,25 @@ function verifyPassword(user, pass) {
       saveDB();
       return true;
     });
+  });
+}
+
+/* ---------------- troca de senha (fluxo único) ----------------
+   As quatro telas que trocam senha (troca obrigatória, Configurações,
+   criar usuário e reset pelo admin) usavam o mesmo código copiado:
+   validar, gerar salt, hash PBKDF2 e gravar. Centralizado aqui, para
+   uma mudança na regra valer nos quatro lugares. */
+function passwordChangeError(cur, nw, cf) {
+  if (nw.length < 8) return { field: 'new', msg: 'A senha precisa ter 8 letras ou números, no mínimo.' };
+  if (nw !== cf) return { field: 'confirm', msg: 'As duas senhas novas não são iguais. Digite de novo.' };
+  if (cur != null && nw === cur) return { field: 'new', msg: 'A nova senha precisa ser diferente da atual.' };
+  return null;
+}
+function applyNewPassword(user, newPass, mustChange) {
+  var salt = makeSalt();
+  return hashPassword(newPass, salt).then(function (h) {
+    user.salt = salt; user.hash = h; user.hashAlgo = 'pbkdf2'; user.mustChange = !!mustChange;
+    saveDB();
   });
 }
 
@@ -416,15 +449,6 @@ function idbGetAll(store) {
     var req = tx.objectStore(store).getAll();
     req.onsuccess = function () { resolve(req.result || []); };
     req.onerror = function () { reject(req.error || new Error('getAll falhou: ' + store)); };
-  });
-}
-function idbPutAll(store, records) {
-  return new Promise(function (resolve, reject) {
-    var tx = idbDb.transaction(store, 'readwrite');
-    var os = tx.objectStore(store);
-    records.forEach(function (r) { os.put(r); });
-    tx.oncomplete = function () { resolve(); };
-    tx.onerror = function () { reject(tx.error || new Error('put falhou: ' + store)); };
   });
 }
 function idbClear(store) {
@@ -934,11 +958,20 @@ function eraseAllData() {
       localStorage.removeItem(DB_KEY); localStorage.removeItem(MIGRATED_KEY);
       localStorage.removeItem(CONSENT_KEY); localStorage.removeItem(THEME_KEY);
       localStorage.removeItem(SOUND_MUTE_KEY); localStorage.removeItem(LOCK_KEY);
-      localStorage.removeItem('ea_gh_token_v1');
-      localStorage.removeItem('ea_gh_tombstones_v1');
-      localStorage.removeItem('ea_gh_last_sync_v1');
-      localStorage.removeItem('ea_gh_last_pushed_v1');
-      localStorage.removeItem('ea_gh_catalog_applied_v1');
+      localStorage.removeItem(SYNC_LS_KEY);
+      /* estado da sincronização: a lista de chaves vive no adaptador
+         (CloudSync.eraseLocalState); aqui ficam só as chaves legadas de
+         versões antigas, que podem existir em aparelhos antigos */
+      if (window.CloudSync && typeof window.CloudSync.eraseLocalState === 'function') {
+        try { window.CloudSync.eraseLocalState(); } catch (e) {}
+      } else {
+        localStorage.removeItem('ea_gh_token_v1');
+        localStorage.removeItem('ea_gh_sync_enabled_v1');
+        localStorage.removeItem('ea_gh_tombstones_v1');
+        localStorage.removeItem('ea_gh_last_sync_v1');
+        localStorage.removeItem('ea_gh_last_pushed_v1');
+        localStorage.removeItem('ea_gh_catalog_applied_v1');
+      }
       localStorage.removeItem('ea_gh_pending_orders_v1');
       localStorage.removeItem('ea_gh_orders_form_v1');
       localStorage.removeItem('ea_gh_sent_orders_v1');
@@ -976,10 +1009,26 @@ function currentUser() {
 }
 function setSession(username) { sessionStorage.setItem(SESSION_KEY, JSON.stringify({ username: username, at: Date.now() })); }
 function clearSession() { sessionStorage.removeItem(SESSION_KEY); }
-function lockInfo() {
-  try { return JSON.parse(localStorage.getItem(LOCK_KEY) || '{"attempts":0,"until":0}'); } catch (e) { return { attempts: 0, until: 0 }; }
+/* Bloqueio por tentativas, UM POR USUÁRIO: antes o bloqueio era global —
+   5 erros com qualquer nome travavam o login de todo mundo por 5 min.
+   O formato antigo (um só contador para todos) é ignorado ao ler. */
+function lockInfo(username) {
+  try {
+    var raw = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null');
+    if (!raw || !raw.users) return { attempts: 0, until: 0 };
+    var entry = raw.users[String(username || '').toLowerCase()];
+    return entry || { attempts: 0, until: 0 };
+  } catch (e) { return { attempts: 0, until: 0 }; }
 }
-function setLock(info) { localStorage.setItem(LOCK_KEY, JSON.stringify(info)); }
+function setLock(username, info) {
+  try {
+    var raw = JSON.parse(localStorage.getItem(LOCK_KEY) || 'null');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) raw = {};
+    if (!raw.users || typeof raw.users !== 'object') raw.users = {};
+    raw.users[String(username || '').toLowerCase()] = info;
+    localStorage.setItem(LOCK_KEY, JSON.stringify(raw));
+  } catch (e) {}
+}
 function isAdmin() { var u = currentUser(); return u && u.role === 'admin'; }
 
 function initAuth() {
@@ -1376,6 +1425,38 @@ function render(opts) {
   if (user.mustChange && !$('#mc-form')) showMustChangeModal();
 }
 
+/* ---------------- tela de conclusão (Regra do Pico-Fim) ----------------
+   Depois que a tarefa principal termina, mostra o que a pessoa acabou de
+   fazer — check animado, resumo e as próximas ações — em vez de um toast
+   seco seguido de troca de tela. O markup segue o comentário do
+   .done-screen em assets/css/app.css. Uso: finishSale (venda registrada),
+   confirmação de entrega de pedido e leitura de pedido por QR.
+   opts: { title, summary, rows: [[rótulo, valor], ...],
+           actions: [{ label, primary, onClick }, ...] } */
+function showDoneScreen(opts) {
+  var view = $('#view');
+  if (!view) return;
+  var rows = (opts.rows || []).map(function (r) {
+    return '<div class="r"><span class="k">' + esc(r[0]) + '</span><span class="v">' + esc(r[1]) + '</span></div>';
+  }).join('');
+  var actions = (opts.actions || []).map(function (a, i) {
+    return '<button type="button" class="btn' + (a.primary ? ' btn-primary' : '') + '" id="done-act-' + i + '">' + esc(a.label) + '</button>';
+  }).join('');
+  view.innerHTML =
+    '<div class="done-screen">' +
+      '<div class="done-check" aria-hidden="true">' + icon('check') + '</div>' +
+      '<h1>' + esc(opts.title) + '</h1>' +
+      (opts.summary ? '<p class="muted">' + esc(opts.summary) + '</p>' : '') +
+      (rows ? '<div class="done-summary">' + rows + '</div>' : '') +
+      '<div class="done-actions">' + actions + '</div>' +
+    '</div>';
+  (opts.actions || []).forEach(function (a, i) {
+    var btn = document.getElementById('done-act-' + i);
+    if (btn) btn.addEventListener('click', a.onClick);
+  });
+  window.scrollTo(0, 0);
+}
+
 /* ---------------- modal genérico (foco preso e restaurado, WCAG) ---------------- */
 var modalLastFocused = null;
 function modalFocusables(modal) {
@@ -1481,16 +1562,13 @@ function showMustChangeModal() {
     var cur = curEl.value, nw = nwEl.value, cf = cfEl.value;
     var errEl = $('#mc-error');
     errEl.hidden = true;
-    if (nw.length < 8) { markFieldError(nwEl, errEl, 'A nova senha precisa ter 8 letras ou números, no mínimo.'); return; }
-    if (nw !== cf) { markFieldError(cfEl, errEl, 'As duas senhas novas não são iguais. Digite de novo.'); return; }
-    if (nw === cur) { markFieldError(nwEl, errEl, 'A nova senha precisa ser diferente da atual.'); return; }
+    var prob = passwordChangeError(cur, nw, cf);
+    if (prob) { markFieldError(prob.field === 'new' ? nwEl : cfEl, errEl, prob.msg); return; }
     var u = db.users.find(function (x) { return x.username === user.username; });
     verifyPassword(u, cur).then(function (ok) {
       if (!ok) { markFieldError(curEl, errEl, 'A senha atual não confere. Digite de novo com calma.'); return; }
-      var salt = makeSalt();
-      return hashPassword(nw, salt).then(function (h2) {
-        u.salt = salt; u.hash = h2; u.hashAlgo = 'pbkdf2'; u.mustChange = false;
-        saveDB(); closeModal(); toast('Senha trocada. Guarde a nova senha em um lugar seguro.');
+      return applyNewPassword(u, nw, false).then(function () {
+        closeModal(); toast('Senha trocada. Guarde a nova senha em um lugar seguro.');
       });
     });
   });
@@ -1523,8 +1601,13 @@ function backupReminderDismissed() {
 function recordBackupNow() {
   if (db && db.settings) { db.settings.lastBackupAt = todayISO(); saveDB(); }
 }
+/* Baixa o banco inteiro como JSON: o mesmo arquivo na cópia de
+   segurança, em "Baixar meus dados" (Configurações) e em Privacidade. */
+function downloadDbJson(filename) {
+  download(filename, JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json');
+}
 function downloadBackup() {
-  download('backup-espaco-aracati-' + todayISO() + '.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json');
+  downloadDbJson('backup-espaco-aracati-' + todayISO() + '.json');
   recordBackupNow();
   toast('Cópia de segurança baixada. Guarde o arquivo em lugar seguro.');
 }
@@ -1640,6 +1723,43 @@ function abcList() {
   }).join('');
 }
 
+/* ---------------- leitura de QR pela câmera ----------------
+   O mesmo fluxo na verificação de peça e na leitura de pedido por QR:
+   abre a câmera traseira, procura um QR com BarcodeDetector e entrega
+   o texto lido em onCode. O botão "Parar câmera" funciona desde o
+   primeiro instante, mesmo antes de a câmera abrir. */
+function startCameraScan(area, opts) {
+  area.innerHTML = '<p>' + esc(opts.hint) + '</p><video id="' + opts.videoId + '" autoplay playsinline></video><p><button class="btn" id="' + opts.stopId + '">Parar câmera</button></p>';
+  var video = document.getElementById(opts.videoId);
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    area.innerHTML = '<p class="error">' + esc(opts.noCameraMsg) + '</p>';
+    return function () {};
+  }
+  var stopped = false, timer = null, streamRef = null;
+  function stop() {
+    stopped = true;
+    if (timer) clearInterval(timer);
+    if (streamRef) streamRef.getTracks().forEach(function (t) { t.stop(); });
+    if (opts.onStop) opts.onStop(area);
+  }
+  document.getElementById(opts.stopId).addEventListener('click', stop);
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (stream) {
+    if (stopped) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+    streamRef = stream;
+    video.srcObject = stream;
+    var detector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+    if (!detector) { if (opts.onNoDetector) opts.onNoDetector(); return; }
+    timer = setInterval(function () {
+      detector.detect(video).then(function (codes) {
+        if (codes && codes.length) { var code = codes[0].rawValue; stop(); opts.onCode(code); }
+      }).catch(function () {});
+    }, 500);
+  }).catch(function () {
+    area.innerHTML = '<p class="error">' + esc(opts.noCameraMsg) + '</p>';
+  });
+  return stop;
+}
+
 /* ---------------- 2. Verificar código da peça ---------------- */
 function renderVerificar(view) {
   view.innerHTML =
@@ -1677,23 +1797,15 @@ function renderVerificar(view) {
     navigator.clipboard.readText().then(function (t) { $('#sku-input').value = t.trim(); doVerify(t.trim()); }).catch(function () { toast('Não consegui ler o código copiado. Digite com o teclado.'); });
   });
   $('#btn-scan').addEventListener('click', function () {
-    var area = $('#scan-area');
-    area.innerHTML = '<p>Aponte a câmera para o quadradinho da etiqueta.</p><video id="scan-video" autoplay playsinline></video><p><button class="btn" id="btn-stop-scan">Parar câmera</button></p>';
-    var video = $('#scan-video');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { area.innerHTML = '<p class="error">Não consegui abrir a câmera. Digite o código com o teclado.</p>'; return; }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (stream) {
-      video.srcObject = stream;
-      var detector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
-      var timer = null;
-      function stop() { if (timer) clearInterval(timer); stream.getTracks().forEach(function (t) { t.stop(); }); area.innerHTML = ''; }
-      $('#btn-stop-scan').addEventListener('click', stop);
-      if (!detector) { toast('A leitura pela câmera não funciona aqui. Digite o código com o teclado.'); return; }
-      timer = setInterval(function () {
-        detector.detect(video).then(function (codes) {
-          if (codes && codes.length) { var code = codes[0].rawValue; stop(); $('#sku-input').value = code; doVerify(code); }
-        }).catch(function () {});
-      }, 500);
-    }).catch(function () { area.innerHTML = '<p class="error">Não consegui abrir a câmera. Veja se você permitiu o uso da câmera e, se não der, digite o código com o teclado.</p>'; });
+    startCameraScan($('#scan-area'), {
+      videoId: 'scan-video',
+      stopId: 'btn-stop-scan',
+      hint: 'Aponte a câmera para o quadradinho da etiqueta.',
+      noCameraMsg: 'Não consegui abrir a câmera. Veja se você permitiu o uso da câmera e, se não der, digite o código com o teclado.',
+      onStop: function (area) { area.innerHTML = ''; },
+      onNoDetector: function () { toast('A leitura pela câmera não funciona aqui. Digite o código com o teclado.'); },
+      onCode: function (code) { $('#sku-input').value = code; doVerify(code); }
+    });
   });
 }
 
@@ -1943,7 +2055,20 @@ function renderSales(view) {
     saveDB();
     cart = []; cartDiscount = 0;
     toast('Venda registrada: ' + brl(total) + ' (' + sale.payment + '). Repasse de 100% para as artesãs.');
-    go('#/repasses-do-dia');
+    showDoneScreen({
+      title: 'Venda registrada',
+      summary: 'Venda de ' + brl(total) + ' registrada. Repasse de 100% para as artesãs.',
+      rows: [
+        ['Total', brl(total)],
+        ['Pagamento', sale.payment],
+        ['Itens', String(sale.items.reduce(function (t, i) { return t + i.qty; }, 0)) + ' un.'],
+        ['Operador', sale.operator]
+      ],
+      actions: [
+        { label: 'Nova venda', primary: true, onClick: function () { go('#/sales'); } },
+        { label: 'Ver repasses do dia', onClick: function () { go('#/repasses-do-dia'); } }
+      ]
+    });
   }
   $('#tab-ready').addEventListener('click', openReadyTab);
   $('#tab-cart').addEventListener('click', openCartTab);
@@ -1980,30 +2105,48 @@ function importOrderPayload(text) {
     return Promise.resolve(false);
   }
   var piece = data.s ? pieceBySKU(data.s) : null;
+  /* O QR vem da câmera (qualquer pessoa pode mostrar um QR): valida e
+     limita cada campo como no backup, antes de gravar. */
+  var qty = clampNum(parseInt(data.q, 10), 1, 100000, 1);
+  var unitPrice = clampNum(Number(data.u), 0, 1000000, piece ? piece.price : 0);
+  var total = clampNum(Number(data.t), 0, 10000000, 0);
   var order = {
-    id: data.id,
-    createdAt: data.c || new Date().toISOString(),
-    customerName: String(data.n || ''),
+    id: cleanStr(data.id, 60),
+    createdAt: cleanDateTimeISO(data.c, new Date().toISOString()),
+    customerName: cleanStr(data.n || '', 120),
     phone: '',
-    sku: data.s || '',
-    pieceName: data.p || (piece ? piece.name : ''),
-    artisanId: data.a || (piece ? piece.artisanId : ''),
+    sku: cleanStr(data.s || '', 30).toUpperCase(),
+    pieceName: cleanStr(data.p || '', 120) || (piece ? piece.name : ''),
+    artisanId: cleanStr(data.a || '', 60) || (piece ? piece.artisanId : ''),
     artisanName: '',
-    qty: Math.max(1, parseInt(data.q, 10) || 1),
-    unitPrice: Number(data.u) || (piece ? piece.price : 0),
-    total: Number(data.t) || 0,
+    qty: qty,
+    unitPrice: unitPrice,
+    total: total || unitPrice * qty,
     status: 'pendente',
     deliveredAt: null,
     source: 'qr',
     updatedAt: Date.now()
   };
-  if (!order.total) order.total = order.unitPrice * order.qty;
   return idbPutOne('orders', order).then(function () {
     db.orders = (db.orders || []).concat([order]);
     lastKnownSyncState.orders[order.id] = recordSyncFingerprint(order);
     notifyDBChange('orders');
     renderNav();
     render();
+    showDoneScreen({
+      title: 'Pedido lido',
+      summary: 'Pedido #' + orderNum(order) + ' de ' + (order.customerName || '—') + ' entrou na lista de pedidos.',
+      rows: [
+        ['Pedido', '#' + orderNum(order)],
+        ['Cliente', order.customerName || '—'],
+        ['Peça', (order.pieceName || '—') + ' (' + (order.qty || 0) + ' un.)'],
+        ['Total', brl(order.total || 0)]
+      ],
+      actions: [
+        { label: 'Ver pedidos', primary: true, onClick: function () { render(); } },
+        { label: 'Ler outro pedido', onClick: function () { openOrderScanModal(); } }
+      ]
+    });
     toast('Pedido #' + orderNum(order) + ' lido e adicionado à lista.');
     try { playOrderAlertSound(); } catch (e) {}
     return true;
@@ -2033,38 +2176,14 @@ function openOrderScanModal() {
     });
   });
   $('#ordscan-start').addEventListener('click', function () {
-    var area = $('#ordscan-area');
-    area.innerHTML = '<p>Aponte a câmera para o código na tela do cliente.</p><video id="ordscan-video" autoplay playsinline></video><p><button class="btn" id="ordscan-stop">Parar câmera</button></p>';
-    var video = $('#ordscan-video');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      area.innerHTML = '<p class="error">Não consegui abrir a câmera. Cole os dados do pedido no campo abaixo.</p>';
-      return;
-    }
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (stream) {
-      video.srcObject = stream;
-      var detector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
-      var timer = null;
-      function stop() {
-        if (timer) clearInterval(timer);
-        stream.getTracks().forEach(function (t) { t.stop(); });
-        if (!closed) area.innerHTML = '<p>Câmera parada.</p>';
-      }
-      $('#ordscan-stop').addEventListener('click', stop);
-      if (!detector) {
-        toast('A leitura pela câmera não funciona aqui. Cole os dados do pedido no campo abaixo.');
-        return;
-      }
-      timer = setInterval(function () {
-        detector.detect(video).then(function (codes) {
-          if (codes && codes.length) {
-            var code = codes[0].rawValue;
-            stop();
-            importOrderPayload(code).then(function (ok) { if (ok) close(); });
-          }
-        }).catch(function () {});
-      }, 500);
-    }).catch(function () {
-      area.innerHTML = '<p class="error">Não consegui abrir a câmera. Veja se você permitiu o uso da câmera e, se não der, cole os dados do pedido no campo abaixo.</p>';
+    startCameraScan($('#ordscan-area'), {
+      videoId: 'ordscan-video',
+      stopId: 'ordscan-stop',
+      hint: 'Aponte a câmera para o código na tela do cliente.',
+      noCameraMsg: 'Não consegui abrir a câmera. Veja se você permitiu o uso da câmera e, se não der, cole os dados do pedido no campo abaixo.',
+      onStop: function (area) { if (!closed) area.innerHTML = '<p>Câmera parada.</p>'; },
+      onNoDetector: function () { toast('A leitura pela câmera não funciona aqui. Cole os dados do pedido no campo abaixo.'); },
+      onCode: function (code) { importOrderPayload(code).then(function (ok) { if (ok) close(); }); }
     });
   });
 }
@@ -2094,7 +2213,13 @@ function renderOrders(view) {
     var pend = (db.orders || []).filter(function (o) { return o.status === 'pendente'; });
     var pendTotal = pend.reduce(function (t, o) { return t + (o.total || 0); }, 0);
     var done = (db.orders || []).filter(function (o) { return o.status === 'entregue'; });
-    $('#ord-body').innerHTML =
+    /* a leitura do banco é assíncrona: se a tela já foi trocada (ex.: a
+       tela de conclusão "Pedido lido" substituiu #view antes desta
+       leitura voltar), #ord-body não existe mais — sem a guarda, o
+       desenho quebra com TypeError não tratado (achado no teste v4.3). */
+    var ordBody = $('#ord-body');
+    if (!ordBody) return;
+    ordBody.innerHTML =
       '<div class="kpi-grid">' + kpi('Pendentes', String(pend.length), brl(pendTotal) + ' a receber na retirada') + kpi('Entregues', String(done.length), '') + kpi('Todos os pedidos', String((db.orders || []).length), '') + '</div>' +
       (list.length ? '<table><thead><tr><th>Pedido</th><th>Cliente</th><th>Peça</th><th>Artesã(o)</th><th>Qtd.</th><th>Total</th><th>Status</th><th>Ações</th></tr></thead><tbody>' + list.map(function (o) {
         var badge = o.status === 'entregue' ? '<span class="badge badge-green">Entregue</span>' : '<span class="badge badge-orange">Pendente</span>';
@@ -2126,7 +2251,22 @@ function renderOrders(view) {
             notifyDBChange('orders');
             if (window.CloudSync) window.CloudSync.onLocalChange('orders');
             ordersFilterState = 'todos';
-            render(); renderNav();
+            renderNav();
+            showDoneScreen({
+              title: 'Pedido entregue',
+              summary: 'Pedido #' + orderNum(o) + ' de ' + (o.customerName || '—') + ' marcado como entregue.',
+              rows: [
+                ['Pedido', '#' + orderNum(o)],
+                ['Cliente', o.customerName || '—'],
+                ['Peça', (o.pieceName || '—') + ' (' + (o.qty || 0) + ' un.)'],
+                ['Total', brl(o.total || 0)],
+                ['Entregue em', fmtDateTime(o.deliveredAt)]
+              ],
+              actions: [
+                { label: 'Ver pedidos', primary: true, onClick: function () { render(); } },
+                { label: 'Recibo', onClick: function () { printReceipt(o); } }
+              ]
+            });
             toast('Pedido #' + orderNum(o) + ' marcado como entregue.');
           }).catch(function () {
             toast('Não consegui salvar. Tente de novo.');
@@ -2168,6 +2308,22 @@ function renderOrders(view) {
   refreshOrders().then(function () { renderNav(); draw(); });
 }
 
+/* ---------------- impressão em folha só (#print-sheet) ----------------
+   Mostra só a folha, imprime e limpa depois. Mesmo fluxo no recibo do
+   pedido e nas etiquetas térmicas. */
+function printSheet(sheet, bodyClass) {
+  document.body.classList.add(bodyClass);
+  function cleanup() {
+    document.body.classList.remove(bodyClass);
+    sheet.innerHTML = '';
+    window.removeEventListener('afterprint', cleanup);
+  }
+  window.addEventListener('afterprint', cleanup);
+  window.print();
+  /* Reserva: se o navegador não disparar afterprint, limpa depois. */
+  setTimeout(function () { if (!document.body.classList.contains(bodyClass)) return; cleanup(); }, 30000);
+}
+
 /* ---------------- recibo do pedido (térmica 72 mm) ----------------
    Monta o recibo na folha de impressão (#print-sheet) e imprime.
    Mesmo padrão das etiquetas: só a folha aparece na impressão. */
@@ -2204,16 +2360,7 @@ function printReceipt(order) {
   if (!order) { toast('Pedido não encontrado para o recibo.'); return; }
   var sheet = document.getElementById('print-sheet');
   sheet.innerHTML = printReceiptHTML(order);
-  document.body.classList.add('printing-receipt');
-  function cleanup() {
-    document.body.classList.remove('printing-receipt');
-    sheet.innerHTML = '';
-    window.removeEventListener('afterprint', cleanup);
-  }
-  window.addEventListener('afterprint', cleanup);
-  window.print();
-  /* Reserva: se o navegador não disparar afterprint, limpa depois. */
-  setTimeout(function () { if (!document.body.classList.contains('printing-receipt')) return; cleanup(); }, 30000);
+  printSheet(sheet, 'printing-receipt');
 }
 
 /* ---------------- 5. Catálogo e Estoque ---------------- */
@@ -2772,16 +2919,7 @@ function printLabels(skus) {
   var sheet = document.getElementById('print-sheet');
   sheet.innerHTML = list.map(printLabelHTML).join('');
   sheet.querySelectorAll('[data-qr]').forEach(function (c) { drawQR(c, c.dataset.qr); });
-  document.body.classList.add('printing-labels');
-  function cleanup() {
-    document.body.classList.remove('printing-labels');
-    sheet.innerHTML = '';
-    window.removeEventListener('afterprint', cleanup);
-  }
-  window.addEventListener('afterprint', cleanup);
-  window.print();
-  /* Reserva: se o navegador não disparar afterprint, limpa depois. */
-  setTimeout(function () { if (!document.body.classList.contains('printing-labels')) return; cleanup(); }, 30000);
+  printSheet(sheet, 'printing-labels');
 }
 
 /* ---------------- 7. Mapa da Loja ---------------- */
@@ -2842,8 +2980,7 @@ function renderRotation(view) {
     });
     var start = new Date();
     var end = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-    db.cycles.push({ id: uid('cy'), start: iso(start), end: iso(end), slots: slots, status: 'ativo', allocations: allocations });
+    db.cycles.push({ id: uid('cy'), start: isoDate(start), end: isoDate(end), slots: slots, status: 'ativo', allocations: allocations });
     saveDB(); render();
   });
   var closeBtn = $('#btn-close-cycle');
@@ -2860,7 +2997,7 @@ function renderPayouts(view) {
   var today = todayISO();
   var endDefault = today;
   var startDefault = new Date(Date.now() - 29 * 24 * 60 * 60 * 1000);
-  var startISO = startDefault.getFullYear() + '-' + String(startDefault.getMonth() + 1).padStart(2, '0') + '-' + String(startDefault.getDate()).padStart(2, '0');
+  var startISO = isoDate(startDefault);
   view.innerHTML =
     '<h1>Repasses por Artesão</h1><p class="muted">Quanto cada artesã(o) recebe pelas vendas do período. Sem desconto de comissão: a artesã recebe 100% do valor da venda.</p>' +
     '<div class="card"><div class="toolbar">' +
@@ -2902,8 +3039,7 @@ function renderPayouts(view) {
     if (v === '7') start.setDate(start.getDate() - 6);
     else if (v === '30') start.setDate(start.getDate() - 29);
     else { start.setDate(1); }
-    function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-    $('#pay-from').value = iso(start); $('#pay-to').value = iso(end);
+    $('#pay-from').value = isoDate(start); $('#pay-to').value = isoDate(end);
     draw();
   });
   $('#pay-from').addEventListener('change', draw);
@@ -2967,9 +3103,15 @@ function cleanStr(v, max) {
   return v.slice(0, max || 200);
 }
 function cleanNum(v, min, max, def) {
-  var n = Number(v);
-  if (!isFinite(n)) return def;
-  return Math.min(max, Math.max(min, n));
+  /* mesma regra de clampNum, com o nome que a validação de backup usa */
+  return clampNum(v, min, max, def);
+}
+/* ids que quebrariam os mapas internos (objetos comuns indexados por id):
+   "__proto__", "constructor" e "prototype" não viram chaves comuns — viram
+   protótipo. Dados com esses ids são descartados na validação. */
+function isSafeId(v) {
+  return typeof v === 'string' && v.length >= 1 && v.length <= 60 &&
+    v !== '__proto__' && v !== 'constructor' && v !== 'prototype';
 }
 /* A foto só pode ser uma foto raster enviada (JPEG/PNG/WebP em base64)
    ou uma foto de demonstração do app (assets/img/...). SVG e javascript:
@@ -2994,7 +3136,7 @@ function sanitizeBackup(data) {
   var seenArt = {};
   var artisans = [];
   data.artisans.forEach(function (a) {
-    if (!isPlainObject(a) || typeof a.id !== 'string' || !a.id.trim() || typeof a.name !== 'string' || !a.name.trim()) return;
+    if (!isPlainObject(a) || !isSafeId(a.id.trim()) || typeof a.name !== 'string' || !a.name.trim()) return;
     var id = cleanStr(a.id.trim(), 60);
     if (seenArt[id]) return;
     seenArt[id] = true;
@@ -3003,7 +3145,7 @@ function sanitizeBackup(data) {
   var seenPieceId = {}, seenPieceSku = {};
   var pieces = [];
   data.pieces.forEach(function (p) {
-    if (!isPlainObject(p) || typeof p.id !== 'string' || !p.id.trim() || typeof p.sku !== 'string' || !p.sku.trim()) return;
+    if (!isPlainObject(p) || !isSafeId(p.id.trim()) || typeof p.sku !== 'string' || !p.sku.trim()) return;
     var id = cleanStr(p.id.trim(), 60);
     var sku = cleanStr(p.sku.trim(), 30).toUpperCase();
     if (seenPieceId[id] || seenPieceSku[sku]) return;
@@ -3023,7 +3165,7 @@ function sanitizeBackup(data) {
   var seenSale = {};
   var sales = [];
   data.sales.forEach(function (s) {
-    if (!isPlainObject(s) || typeof s.id !== 'string' || !s.id.trim() || !Array.isArray(s.items)) return;
+    if (!isPlainObject(s) || !isSafeId(s.id.trim()) || !Array.isArray(s.items)) return;
     var id = cleanStr(s.id.trim(), 60);
     if (seenSale[id]) return;
     seenSale[id] = true;
@@ -3043,12 +3185,12 @@ function sanitizeBackup(data) {
     data.users.forEach(function (u) {
       if (!isPlainObject(u) || typeof u.username !== 'string' || !u.username.trim() || typeof u.salt !== 'string' || !u.salt || typeof u.hash !== 'string' || !u.hash) return;
       var uname = cleanStr(u.username.trim(), 60).toLowerCase();
-      if (!/^[a-z0-9._-]{3,60}$/.test(uname) || seenUser[uname]) return;
+      if (!isSafeId(uname) || !/^[a-z0-9._-]{3,60}$/.test(uname) || seenUser[uname]) return;
       seenUser[uname] = true;
       users.push({ username: uname, role: u.role === 'operador' ? 'operador' : 'admin', salt: cleanStr(u.salt, 64), hash: cleanStr(u.hash, 128), hashAlgo: u.hashAlgo === 'pbkdf2' ? 'pbkdf2' : undefined, mustChange: !!u.mustChange, active: u.active !== false });
     });
   }
-  var cycles = Array.isArray(data.cycles) ? data.cycles.filter(function (c) { return isPlainObject(c) && typeof c.id === 'string' && c.id.trim(); }).map(function (c) {
+  var cycles = Array.isArray(data.cycles) ? data.cycles.filter(function (c) { return isPlainObject(c) && isSafeId(c.id.trim()); }).map(function (c) {
     return {
       id: cleanStr(c.id.trim(), 60), start: cleanDateISO(c.start, ''), end: cleanDateISO(c.end, ''),
       slots: cleanNum(c.slots, 1, 10, 2), status: c.status === 'encerrado' ? 'encerrado' : 'ativo',
@@ -3085,7 +3227,7 @@ function sanitizeBackup(data) {
   if (Array.isArray(data.orders)) {
     var seenOrder = {};
     data.orders.forEach(function (o) {
-      if (!isPlainObject(o) || typeof o.id !== 'string' || !o.id.trim() || typeof o.customerName !== 'string' || !o.customerName.trim() || typeof o.sku !== 'string' || !o.sku.trim()) return;
+      if (!isPlainObject(o) || !isSafeId(o.id.trim()) || typeof o.customerName !== 'string' || !o.customerName.trim() || typeof o.sku !== 'string' || !o.sku.trim()) return;
       var oid = cleanStr(o.id.trim(), 60);
       if (seenOrder[oid]) return;
       seenOrder[oid] = true;
@@ -3172,13 +3314,11 @@ function openUserForm() {
     var role = $('#u-role').value === 'admin' ? 'admin' : 'operador';
     if (!/^[a-z0-9._-]{3,60}$/.test(username)) { markFieldError($('#u-name'), errEl, 'O usuário precisa ter de 3 a 60 letras ou números, sem espaço. Exemplo: maria.'); return; }
     if (db.users.some(function (x) { return x.username === username; })) { markFieldError($('#u-name'), errEl, 'Já existe um usuário com esse nome. Escolha outro.'); return; }
-    if (pass.length < 8) { markFieldError($('#u-pass'), errEl, 'A senha precisa ter 8 letras ou números, no mínimo.'); return; }
-    if (pass !== pass2) { markFieldError($('#u-pass2'), errEl, 'As duas senhas não são iguais. Digite de novo.'); return; }
-    var salt = makeSalt();
-    hashPassword(pass, salt).then(function (h) {
-      db.users.push({ username: username, role: role, salt: salt, hash: h, hashAlgo: 'pbkdf2', mustChange: true, active: true });
-      saveDB(); closeModal(); render();
-    });
+    var prob = passwordChangeError(null, pass, pass2);
+    if (prob) { markFieldError(prob.field === 'new' ? $('#u-pass') : $('#u-pass2'), errEl, prob.msg); return; }
+    var nu = { username: username, role: role, salt: '', hash: '', hashAlgo: 'pbkdf2', mustChange: true, active: true };
+    db.users.push(nu);
+    applyNewPassword(nu, pass, true).then(function () { closeModal(); render(); });
   });
 }
 function openResetPasswordForm(username) {
@@ -3197,13 +3337,46 @@ function openResetPasswordForm(username) {
     var form = e.target, errEl = $('#r-error');
     clearFieldErrors(form); errEl.hidden = true;
     var pass = $('#r-pass').value;
-    if (pass.length < 8) { markFieldError($('#r-pass'), errEl, 'A senha precisa ter 8 letras ou números, no mínimo.'); return; }
-    if (pass !== $('#r-pass2').value) { markFieldError($('#r-pass2'), errEl, 'As duas senhas não são iguais. Digite de novo.'); return; }
-    var salt = makeSalt();
-    hashPassword(pass, salt).then(function (h) {
-      u.salt = salt; u.hash = h; u.hashAlgo = 'pbkdf2'; u.mustChange = true;
-      saveDB(); closeModal(); render();
+    var prob = passwordChangeError(null, pass, $('#r-pass2').value);
+    if (prob) { markFieldError(prob.field === 'new' ? $('#r-pass') : $('#r-pass2'), errEl, prob.msg); return; }
+    applyNewPassword(u, pass, true).then(function () { closeModal(); render(); });
+  });
+}
+
+/* Selo de conexão no topo (com internet / sem internet / sincronização
+   ligada): um só lugar escreve nele — antes, updateCloudSyncUI() e o
+   updateOfflineBadge() do bindShell escreviam o mesmo texto cada um. */
+function refreshConnectionBadge() {
+  var badge = $('#offline-badge');
+  var pill = $('#topbar-offline');
+  var online = navigator.onLine !== false;
+  if (badge) {
+    var active = window.CloudSync && window.CloudSync.isActive();
+    badge.textContent = online
+      ? (active ? 'Com internet · sincronização ligada' : 'Com internet · dados neste aparelho')
+      : 'Sem internet — funcionando offline · dados neste aparelho';
+    badge.classList.toggle('is-offline', !online);
+    badge.setAttribute('aria-live', 'polite');
+  }
+  if (pill) pill.hidden = online;
+}
+function bindSyncNowButton(btn) {
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    window.CloudSync.syncNow().then(function (res) {
+      btn.disabled = false;
+      if (res && res.ok) toast('Sincronização concluída.');
+      else if (res && res.offline) toast('Sem internet agora. Sincroniza assim que a conexão voltar.');
+      else toast('Não consegui sincronizar agora. Tente de novo.');
     });
+  });
+}
+function bindDisableSyncButton(btn) {
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    if (window.CloudSync) window.CloudSync.setSyncEnabled(false);
+    updateCloudSyncUI();
   });
 }
 
@@ -3220,7 +3393,7 @@ function formatCloudLastSync(ts) {
 }
 function renderCloudSyncCardBody(container) {
   if (!container) return;
-  var st = window.CloudSync ? window.CloudSync.getStatus() : { state: 'disabled', label: 'Desligada', email: '', lastSyncAt: 0, configured: false, active: false, hasToken: false };
+  var st = window.CloudSync ? window.CloudSync.getStatus() : { state: 'disabled', label: 'Desligada', lastSyncAt: 0, configured: false, active: false, hasToken: false };
   var badge = document.getElementById('cloud-status-badge');
   var lastEl = document.getElementById('cloud-last-sync');
   if (badge) {
@@ -3251,15 +3424,7 @@ function renderCloudSyncCardBody(container) {
       '<p class="muted">O token fica guardado só neste aparelho e nunca vai para o site publicado nem para as cópias de segurança.</p>' +
       '<p><button type="button" class="btn" id="cloud-sync-now">Sincronizar agora</button> <button type="button" class="btn" id="cloud-clear-token">Apagar token</button> <button type="button" class="btn" id="cloud-disable-btn">Desligar sincronização</button></p>';
     var syncNowBtn = document.getElementById('cloud-sync-now');
-    if (syncNowBtn) syncNowBtn.addEventListener('click', function () {
-      syncNowBtn.disabled = true;
-      window.CloudSync.syncNow().then(function (res) {
-        syncNowBtn.disabled = false;
-        if (res && res.ok) toast('Sincronização concluída.');
-        else if (res && res.offline) toast('Sem internet agora. Sincroniza assim que a conexão voltar.');
-        else toast('Não consegui sincronizar agora. Tente de novo.');
-      });
-    });
+    bindSyncNowButton(syncNowBtn);
     var clearBtn = document.getElementById('cloud-clear-token');
     if (clearBtn) clearBtn.addEventListener('click', function () {
       if (window.CloudSync) window.CloudSync.clearToken().then(function () {
@@ -3267,11 +3432,7 @@ function renderCloudSyncCardBody(container) {
         updateCloudSyncUI();
       });
     });
-    var disableBtn = document.getElementById('cloud-disable-btn');
-    if (disableBtn) disableBtn.addEventListener('click', function () {
-      if (window.CloudSync) window.CloudSync.setSyncEnabled(false);
-      updateCloudSyncUI();
-    });
+    bindDisableSyncButton(document.getElementById('cloud-disable-btn'));
     return;
   }
   container.innerHTML =
@@ -3312,33 +3473,14 @@ function renderCloudSyncCardBody(container) {
     });
   });
   var syncBtn = document.getElementById('cloud-sync-now');
-  if (syncBtn) syncBtn.addEventListener('click', function () {
-    syncBtn.disabled = true;
-    window.CloudSync.syncNow().then(function (res) {
-      syncBtn.disabled = false;
-      if (res && res.ok) toast('Sincronização concluída.');
-      else if (res && res.offline) toast('Sem internet agora. Sincroniza assim que a conexão voltar.');
-      else toast('Não consegui sincronizar agora. Tente de novo.');
-    });
-  });
-  var disBtn = document.getElementById('cloud-disable-btn');
-  if (disBtn) disBtn.addEventListener('click', function () {
-    if (window.CloudSync) window.CloudSync.setSyncEnabled(false);
-    updateCloudSyncUI();
-  });
+  bindSyncNowButton(syncBtn);
+  bindDisableSyncButton(document.getElementById('cloud-disable-btn'));
 }
 
 function updateCloudSyncUI() {
   var body = document.getElementById('cloud-sync-body');
   if (body) renderCloudSyncCardBody(body);
-  var badge = $('#offline-badge');
-  var online = navigator.onLine !== false;
-  if (badge) {
-    var active = window.CloudSync && window.CloudSync.isActive();
-    badge.textContent = online
-      ? (active ? 'Com internet · sincronização ligada' : 'Com internet · dados neste aparelho')
-      : 'Sem internet — funcionando offline · dados neste aparelho';
-  }
+  refreshConnectionBadge();
 }
 
 /* ---------------- Configurações ---------------- */
@@ -3396,22 +3538,19 @@ function renderSettings(view) {
     var form = e.target, errEl = $('#pass-error');
     clearFieldErrors(form); errEl.hidden = true;
     var cur = $('#pass-current').value, nw = $('#pass-new').value, cf = $('#pass-confirm').value;
-    if (nw.length < 8) { markFieldError($('#pass-new'), errEl, 'A nova senha precisa ter 8 letras ou números, no mínimo.'); return; }
-    if (nw !== cf) { markFieldError($('#pass-confirm'), errEl, 'As duas senhas novas não são iguais. Digite de novo.'); return; }
-    if (nw === cur) { markFieldError($('#pass-new'), errEl, 'A nova senha precisa ser diferente da atual.'); return; }
+    var prob = passwordChangeError(cur, nw, cf);
+    if (prob) { markFieldError(prob.field === 'new' ? $('#pass-new') : $('#pass-confirm'), errEl, prob.msg); return; }
     var u = db.users.find(function (x) { return x.username === user.username; });
     verifyPassword(u, cur).then(function (ok) {
       if (!ok) { markFieldError($('#pass-current'), errEl, 'A senha atual não confere. Digite de novo com calma.'); return; }
-      var salt = makeSalt();
-      hashPassword(nw, salt).then(function (h2) {
-        u.salt = salt; u.hash = h2; u.hashAlgo = 'pbkdf2'; u.mustChange = false;
-        saveDB(); toast('Senha trocada. Guarde a nova senha em um lugar seguro.');
+      applyNewPassword(u, nw, false).then(function () {
+        toast('Senha trocada. Guarde a nova senha em um lugar seguro.');
         form.reset();
       });
     });
   });
   $('#btn-backup').addEventListener('click', function () { downloadBackup(); render(); });
-  $('#btn-export-data').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); recordBackupNow(); toast('Seus dados foram baixados.'); render(); });
+  $('#btn-export-data').addEventListener('click', function () { downloadDbJson('meus-dados-espaco-aracati.json'); recordBackupNow(); toast('Seus dados foram baixados.'); render(); });
   $('#restore-file').addEventListener('change', function (e) {
     var file = e.target.files[0];
     e.target.value = '';
@@ -3468,7 +3607,7 @@ function renderPrivacy(view) {
     '<details class="advanced"><summary>Detalhes técnicos</summary><p>Senha local guardada com PBKDF2 (100.000 rodadas, SHA-256) e salt único por usuário. A sessão local expira em 12 horas. Base legal: art. 7º, I e V, LGPD.</p></details></div>' +
     '<div class="card"><h2>Seus dados</h2>' +
     '<p><button class="btn" id="pr-export">Baixar meus dados</button> <button class="btn btn-danger" id="pr-erase">Apagar todos os meus dados</button></p></div>';
-  $('#pr-export').addEventListener('click', function () { download('meus-dados-espaco-aracati.json', JSON.stringify({ app: 'espaco-aracati', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2), 'application/json'); recordBackupNow(); toast('Seus dados foram baixados.'); });
+  $('#pr-export').addEventListener('click', function () { downloadDbJson('meus-dados-espaco-aracati.json'); recordBackupNow(); toast('Seus dados foram baixados.'); });
   $('#pr-erase').addEventListener('click', function () {
     confirmModal('Apagar todos os dados', 'Apagar TUDO que está neste aparelho? Depois não dá para voltar atrás.', function () {
       eraseAllData();
@@ -3502,7 +3641,7 @@ function bindLogin() {
     var errEl = $('#login-error'), lockEl = $('#login-lock');
     errEl.hidden = true; lockEl.hidden = true;
     var submitBtn = $('#login-submit');
-    var lock = lockInfo();
+    var lock = lockInfo(username);
     if (lock.until && Date.now() < lock.until) {
       lockEl.textContent = 'Muitas tentativas erradas. Espere ' + Math.ceil((lock.until - Date.now()) / 60000) + ' minuto(s) e tente de novo.';
       lockEl.hidden = false;
@@ -3510,7 +3649,7 @@ function bindLogin() {
     }
     var u = db.users.find(function (x) { return x.username === username; });
     if (!u || u.active === false) {
-      registerFail();
+      registerFail(username);
       markFieldError(passInput, errEl, 'Usuário ou senha não conferem. Confira e tente de novo.');
       return;
     }
@@ -3520,11 +3659,11 @@ function bindLogin() {
       submitBtn.disabled = false;
       submitBtn.textContent = 'Entrar';
       if (!ok) {
-        registerFail();
+        registerFail(username);
         markFieldError(passInput, errEl, 'Usuário ou senha não conferem. Confira e tente de novo.');
         return;
       }
-      setLock({ attempts: 0, until: 0 });
+      setLock(username, { attempts: 0, until: 0 });
       setSession(u.username);
       passInput.value = '';
       showApp();
@@ -3536,11 +3675,11 @@ function bindLogin() {
     $('#pr-close').addEventListener('click', closeModal);
   });
 }
-function registerFail() {
-  var lock = lockInfo();
+function registerFail(username) {
+  var lock = lockInfo(username);
   lock.attempts += 1;
   if (lock.attempts >= MAX_ATTEMPTS) { lock.until = Date.now() + LOCK_MINUTES * 60 * 1000; lock.attempts = 0; }
-  setLock(lock);
+  setLock(username, lock);
 }
 function bindShell() {
   initCrossTabSync();
@@ -3575,23 +3714,9 @@ function bindShell() {
       if (pendingSyncRender && av && !av.hidden && !isUserBusyEditing() && currentUser()) render({ silent: true });
     }, 150);
   });
-  function updateOfflineBadge() {
-    var badge = $('#offline-badge');
-    var pill = $('#topbar-offline');
-    var online = navigator.onLine !== false;
-    if (badge) {
-      var active = window.CloudSync && window.CloudSync.isActive();
-      badge.textContent = online
-        ? (active ? 'Com internet · sincronização ligada' : 'Com internet · dados neste aparelho')
-        : 'Sem internet — funcionando offline · dados neste aparelho';
-      badge.classList.toggle('is-offline', !online);
-      badge.setAttribute('aria-live', 'polite');
-    }
-    if (pill) pill.hidden = online;
-  }
-  window.addEventListener('online', updateOfflineBadge);
-  window.addEventListener('offline', updateOfflineBadge);
-  updateOfflineBadge();
+  window.addEventListener('online', refreshConnectionBadge);
+  window.addEventListener('offline', refreshConnectionBadge);
+  refreshConnectionBadge();
   var deferredPrompt = null;
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault();
@@ -3690,6 +3815,9 @@ document.addEventListener('DOMContentLoaded', function () {
 window.__espacoAracati = {
   flush: flushDB,
   cloud: window.CloudSync || null,
+  /* conexão do IndexedDB já aberta pelo app: o adaptador de sincronização
+     reutiliza ela em vez de abrir uma segunda (ver github-sync.js) */
+  idbHandle: function () { return idbDb; },
   audio: {
     get ctx() { return orderAudioCtx; },
     get played() { return orderAudioPlayedCount; },

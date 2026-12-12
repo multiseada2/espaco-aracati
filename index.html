@@ -28,14 +28,13 @@
       <h1>ESPAÇO ARACATI</h1>
       <p class="tagline">CENTRO DE ARTESANATO · ARACATI/CE</p>
       <div class="woven-strip" aria-hidden="true"></div>
-      <p class="slogan">Organização coletiva de quem faz artesanato</p>
     </div>
     <form id="login-form" autocomplete="off">
       <label for="login-user">Usuário</label>
-      <input id="login-user" name="user" type="text" autocomplete="username" required maxlength="60" placeholder="ex.: admin">
+      <input id="login-user" name="user" type="text" autocomplete="username" enterkeyhint="next" required maxlength="60" placeholder="ex.: admin">
       <label for="login-pass">Senha</label>
       <div class="pass-wrap">
-        <input id="login-pass" name="pass" type="password" autocomplete="current-password" required maxlength="128" placeholder="Sua senha">
+        <input id="login-pass" name="pass" type="password" autocomplete="current-password" enterkeyhint="go" required maxlength="128" placeholder="Sua senha">
         <button type="button" class="btn btn-ghost pass-toggle" data-toggle-pass="login-pass" aria-label="Mostrar senha" aria-pressed="false">Mostrar</button>
       </div>
       <p id="login-error" class="error" role="alert" hidden></p>
@@ -43,7 +42,7 @@
       <button type="submit" class="btn btn-primary btn-block" id="login-submit">Entrar</button>
     </form>
     <p class="login-note">Sua senha fica só neste aparelho, ninguém de fora vê.</p>
-    <p class="login-note"><a href="#/privacidade" id="login-privacy-link">Política de privacidade e LGPD</a></p>
+    <p class="login-legal"><a href="#/privacidade" id="login-privacy-link">Política de privacidade e LGPD</a></p>
     <p class="login-theme"><button type="button" class="btn btn-ghost theme-btn" data-theme-toggle aria-label="Mudar para modo escuro"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.5A8 8 0 1 1 10.5 4 6.5 6.5 0 0 0 20 13.5Z"/></svg> <span>Modo escuro</span></button></p>
   </div>
 </div>
@@ -63,7 +62,7 @@
     <div class="sidebar-footer">
       <button type="button" id="btn-install" class="btn btn-ghost btn-install" hidden>Instalar como app</button>
       <p class="offline-badge" id="offline-badge" aria-live="polite">Com internet · dados neste aparelho</p>
-      <p class="version">v4.2 · funciona sem internet</p>
+      <p class="version">v4.3 · funciona sem internet</p>
     </div>
   </aside>
   <div class="main">

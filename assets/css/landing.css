@@ -1,0 +1,426 @@
+/* Espaço Aracati — vitrine pública (landing.css, v4.3)
+   Extraído do <style> embutido da landing.html: a CSP da página
+   (style-src 'self', igual à do index.html) bloqueia CSS embutido,
+   então o estilo vive aqui, no mesmo arquivo de sempre, sem
+   nenhuma regra alterada. */
+/* fontes locais (v4.2): Gloock e Inter em woff2 dentro do projeto, para a
+   vitrine manter a tipografia projetada mesmo sem internet — nada de CDN */
+@font-face{font-family:'Gloock';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/gloock-400.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/inter-400.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url(../fonts/inter-500.woff2) format('woff2')}
+:root{
+  --u: min(100vw/1440, 100vh/900);
+  --ui: clamp(.72px, 100vw/1440, 1.1px);
+  --cream:#f6efe4; --paper:#f6efe4; --paper-deep:#efe5d3; --ink:#2e2016; --ink-soft:#3a2a1c;
+  --orange:#c65a1e; --amber:#9c6210; --terra:#b3402a;
+  /* botão de ação preenchido: terracota mais escuro que o acento de
+     texto (#c65a1e com branco dá 4,3:1 — abaixo do AA); #b4551f com
+     branco dá 4,9:1, mesmo laranja queimado do painel admin */
+  --orange-btn:#b4551f; --orange-btn-hover:#8e3e10;
+  --line:rgba(46,32,22,.12); --ink-60:rgba(46,32,22,.6); --ink-75:rgba(46,32,22,.75);
+  --shadow-warm:rgba(93,64,36,.20);
+  /* curva de mola suave estilo iOS (cubic-bezier(.22,1,.36,1)): começa
+     rápido e pousa com uma cauda longa e macia, sem parada seca */
+  --ease-ios:cubic-bezier(.22,1,.36,1);
+  /* vidro líquido (liquid glass): desfoque forte + saturação e brilho */
+  --glass-blur:blur(20px) saturate(1.8) brightness(1.1);
+}
+*{box-sizing:border-box}
+html,body{height:100%;overflow:hidden;color:var(--ink);
+  /* palco claro de galeria: marfim com luz radial suave no centro */
+  background:
+    radial-gradient(62% 46% at 50% 38%, #fffaf0 0%, rgba(255,250,240,0) 70%),
+    linear-gradient(180deg,#f8f1e5 0%, var(--paper) 45%, var(--paper-deep) 100%)}
+body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+button{font-family:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+.sq{display:inline-block;transform:scaleX(.66);transform-origin:0 50%;white-space:nowrap}
+#stage{position:fixed;inset:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#stage.dragging{cursor:grabbing}
+#stage.open,#stage.opening,#stage.closing{cursor:default}
+/* ---------- room (nicho de gesso escuro, construído em CSS) ---------- */
+#room{position:absolute;inset:0;opacity:0;pointer-events:none;z-index:1}
+.layer{position:absolute;will-change:transform}
+#wall{inset:0;background:
+  radial-gradient(46% 30% at 62% 42%, rgba(255,255,255,.85), rgba(255,255,255,0) 70%),
+  radial-gradient(120% 90% at 62% 30%, #fbf4e6 0%, #f3e9d5 48%, #e9dcc2 100%)}
+#arch{background:linear-gradient(180deg,#efe0c8,#e6d2b0 70%,#d9b48f);
+  box-shadow:inset 0 0 60px rgba(120,84,45,.16), inset 0 0 14px rgba(120,84,45,.10);
+  border:1px solid rgba(255,255,255,.65)}
+#bench{background:linear-gradient(180deg,#d9b98c,#c8a271 55%,#b18d5e);box-shadow:0 -3px 0 rgba(255,255,255,.55), 0 18px 40px rgba(93,64,36,.28)}
+#plinth{background:linear-gradient(180deg,#e9d6b6 0%,#dcc39c 22%,#cbb183 100%);
+  border-top:2px solid #f2e4c8;box-shadow:0 24px 50px rgba(93,64,36,.30)}
+#plinth .top{position:absolute;left:-4%;right:-4%;top:-9%;height:18%;
+  background:linear-gradient(180deg,#f4e7cb,#e0c9a0);border-radius:50%}
+/* ---------- shadow ---------- */
+#shadow{position:absolute;border-radius:50%;pointer-events:none;z-index:2;opacity:0;
+  background:radial-gradient(closest-side, rgba(93,64,36,.38), rgba(93,64,36,.18) 55%, rgba(93,64,36,0))}
+/* ---------- row ---------- */
+#row{position:absolute;inset:0;z-index:3;pointer-events:none}
+.piece{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;perspective:1200px;will-change:transform}
+/* a fileira anda só com transform (composição na GPU, sem recalcular layout);
+   opacity entra no will-change só enquanto anima, para poupar memória de GPU */
+#stage.dragging .piece,#stage.opening .piece,#stage.closing .piece{will-change:transform,opacity}
+.piece .spin{width:100%;height:100%;transform-style:preserve-3d;will-change:transform}
+.frame{position:relative;width:100%;height:100%;border-radius:18px;overflow:hidden;background:#f6ead6;
+  /* moldura intencional: filete interno creme + borda terracota fina e
+     sombra suave e quente (marrom translúcido, nunca preta dura) */
+  border:1px solid rgba(198,90,30,.22);outline:1px solid rgba(255,255,255,.65);outline-offset:-6px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),
+    0 16px 32px rgba(93,64,36,.20), 0 3px 8px rgba(93,64,36,.10)}
+.frame img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.frame .glow{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(70% 50% at 50% 0%, rgba(255,255,255,.35), rgba(255,255,255,.08) 55%, rgba(255,255,255,0) 78%)}
+.frame .nofoto{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-family:Gloock,serif;font-size:22px;color:rgba(46,32,22,.5);text-align:center;padding:12px}
+/* recorte sem fundo: a peça fica direto sobre o palco, sem moldura de
+   foto (a moldura só faz sentido com a foto com fundo); a sombra de
+   contato (.piece::after) continua assentando a peça na cena */
+.frame.cut{background:transparent;border:0;outline:0;box-shadow:none;overflow:visible}
+.frame.cut img{object-fit:contain}
+.frame.cut .glow{display:none}
+/* zoom suave de seleção (estilo tela de personagem de videogame):
+   a moldura cresce um pouco e ganha uma sombra mais quente quando o
+   mouse passa por cima; a peça no centro da vitrine ganha o mesmo
+   destaque mais leve, para o efeito existir também no celular, onde
+   não há mouse. Só transform e sombra — sem recalcular layout. */
+.frame{transition:transform .45s var(--ease-ios),box-shadow .45s var(--ease-ios)}
+.frame.cut img{transition:filter .45s var(--ease-ios)}
+.piece.is-center:not(.flying) .frame{transform:scale(1.03);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.8),
+    0 20px 38px rgba(93,64,36,.26), 0 4px 10px rgba(93,64,36,.12)}
+.piece.is-center:not(.flying) .frame.cut{box-shadow:none}
+.piece.is-center:not(.flying):not(.soldout) .frame.cut img{filter:drop-shadow(0 12px 14px rgba(93,64,36,.24))}
+@media (hover:hover){
+  .piece:hover:not(.flying) .frame{transform:scale(1.06);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.8),
+      0 24px 44px rgba(93,64,36,.30), 0 5px 12px rgba(93,64,36,.14)}
+  .piece:hover:not(.flying) .frame.cut{box-shadow:none}
+  .piece:hover:not(.flying):not(.soldout) .frame.cut img{filter:drop-shadow(0 16px 18px rgba(93,64,36,.30))}
+}
+.piece:focus-visible:not(.flying) .frame{transform:scale(1.06)}
+.piece::after{content:'';position:absolute;left:9%;right:9%;bottom:-5px;height:12px;pointer-events:none;
+  background:radial-gradient(closest-side, rgba(93,64,36,.28), rgba(93,64,36,.10) 60%, rgba(93,64,36,0));
+  border-radius:50%}
+.piece .cap{position:absolute;left:0;right:0;top:100%;margin-top:10px;text-align:center;pointer-events:none}
+.piece .cap .nm{display:block;font-family:Gloock,serif;font-size:19px;line-height:1.15;color:var(--ink)}
+.piece .cap .pr{display:block;margin-top:3px;font-size:12.5px;font-weight:500;color:var(--ink-75)}
+.piece .cap .st{display:block;margin-top:2px;font-size:11px;font-weight:500;color:var(--amber)}
+.piece.soldout .cap .st{color:var(--terra);font-weight:600}
+.piece.soldout .cap .pr{opacity:.55;text-decoration:line-through}
+.piece.soldout:not(.flying) .frame img{opacity:.48;filter:grayscale(.7)}
+.piece .soldout-badge{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  padding:6px 14px;border-radius:999px;background:#99271d;color:#fff;font-family:Inter,sans-serif;
+  font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+  box-shadow:0 6px 18px rgba(46,32,22,.32);pointer-events:none;white-space:nowrap;z-index:2}
+.piece.soldout:not(.flying) .soldout-badge{display:inline-block}
+.row-empty{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);max-width:min(360px,calc(100vw - 32px));
+  padding:16px 20px;border-radius:16px;text-align:center;color:var(--ink-75);font-size:14px;line-height:1.5;
+  background:rgba(255,253,248,.82);border:1px solid var(--line);box-shadow:0 10px 28px rgba(93,64,36,.12);pointer-events:auto}
+/* ---------- brand / summary / nav ---------- */
+#brand{position:absolute;left:50%;top:calc(18 * var(--u));transform:translateX(-50%);z-index:5;
+  font-family:Gloock,serif;font-weight:400;font-size:calc(178 * var(--u));line-height:1;letter-spacing:-.01em;
+  color:var(--ink);margin:0;white-space:nowrap}
+#brand .sq{transform-origin:50% 50%}
+#summary{position:absolute;top:calc(17 * var(--ui));left:calc(13 * var(--ui));z-index:5;
+  display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;
+  background:linear-gradient(180deg, rgba(255,253,248,.78), rgba(255,253,248,.58)) padding-box,
+    linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,.25) 45%, rgba(93,64,36,.12)) border-box;
+  border:1px solid transparent;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:0 8px 24px rgba(93,64,36,.18), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -1px 0 rgba(93,64,36,.06);
+  font-size:12.5px;font-weight:500;color:var(--ink-75)}
+#summary .dot{width:8px;height:8px;border-radius:50%;background:#4f9e57;flex:none}
+#summary .dot.demo{background:var(--amber)}
+#nav{position:absolute;top:calc(17 * var(--ui));right:calc(13 * var(--ui));width:calc(164 * var(--ui));
+  border-radius:calc(20 * var(--ui));padding:calc(8 * var(--ui)) calc(8 * var(--ui)) calc(20 * var(--ui));
+  background:linear-gradient(180deg, rgba(255,253,248,.78), rgba(255,253,248,.58)) padding-box,
+    linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,.25) 45%, rgba(93,64,36,.12)) border-box;
+  border:1px solid transparent;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:0 18px 44px rgba(93,64,36,.22), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -1px 0 rgba(93,64,36,.06);
+  z-index:5}
+#nav .search{display:flex;align-items:center;height:calc(30 * var(--ui));padding:0 calc(10 * var(--ui));
+  border-radius:calc(12 * var(--ui));background:rgba(46,32,22,.06)}
+#nav .search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--ink);
+  font-family:Inter,sans-serif;font-size:calc(13 * var(--ui))}
+#nav .search input::placeholder{color:var(--ink-60)}
+#nav .search svg{flex:none;margin-left:6px;opacity:.7}
+#nav ul{list-style:none;margin:calc(22 * var(--ui)) 0 0;padding:0 calc(10 * var(--ui))}
+#nav ul li{margin:0}
+#nav ul a{display:block;font-family:Gloock,serif;font-size:calc(31 * var(--ui));line-height:calc(30.5 * var(--ui));
+  color:var(--ink);transition:opacity .35s var(--ease-ios)}
+@media (hover:hover){#nav ul a:hover{opacity:.6}}
+#nav ul a.on{color:var(--orange)}
+/* v4.2: o link do lojista mora DENTRO do painel de navegação no desktop —
+   o link flutuante do canto inferior esquerdo era coberto pela legenda
+   da peça da borda em 1280×800. No celular o painel vira menu, e o link
+   flutuante continua lá (regras do bloco de retrato abaixo). */
+.nav-admin{display:block;margin-top:14px;padding:12px 10px 0;border-top:1px solid var(--line)}
+.nav-admin a{display:flex;align-items:center;min-height:44px;padding:8px 0;font-size:12px;font-weight:500;color:var(--ink-60)}
+/* visita à loja, dentro do painel (desktop e menu do celular) */
+.nav-visit{margin-top:14px;padding:12px 10px 0;border-top:1px solid var(--line);font-size:12px;line-height:1.55;color:var(--ink-75)}
+.nav-visit p{margin:0 0 6px}
+.nav-visit strong{color:var(--ink)}
+#menu-btn{display:none}
+#admin-link{position:absolute;left:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:5;
+  font-size:11px;font-weight:500;letter-spacing:.02em;color:var(--ink-60);opacity:.45;padding:10px 4px}
+@media (min-width:821px) and (orientation:landscape){#admin-link{display:none}}
+#admin-link:hover{color:var(--ink)}
+/* ---------- product view ---------- */
+#pdp{position:absolute;inset:0;z-index:7;pointer-events:none}
+#pdp .title{position:absolute;left:calc(30 * var(--u));bottom:clamp(44px,calc(74 * var(--u)),84px);margin:0;opacity:0;
+  font-family:Gloock,serif;font-weight:400;font-size:min(calc(222 * var(--u)),18vh);line-height:1.06;color:var(--ink)}
+#pdp .title .sub{display:block;font-family:Inter,sans-serif;font-size:calc(15 * var(--u));font-weight:500;
+  letter-spacing:.14em;text-transform:uppercase;color:var(--ink-60);margin-bottom:calc(10 * var(--u))}
+#card{position:absolute;right:calc(15 * var(--ui));top:50%;transform:translateY(-50%);width:calc(271 * var(--ui));
+  max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain;
+  /* teto + rolagem interna: a tela de conclusão (check de 52px + QR) deixou
+     o card mais alto que a janela em 1280×800 — sem isto, o topo (texto,
+     artesã, técnica) e o fim (código do pedido) ficavam fora da tela sem
+     como rolar, e a pílula Fechar cobria o valor de Categoria (achado v4.3).
+     O celular e a paisagem curta já tinham max-height + rolagem; aqui o
+     desktop ganha o mesmo. */
+  padding:calc(26 * var(--ui)) calc(25 * var(--ui)) calc(25 * var(--ui));border-radius:calc(20 * var(--ui));
+  /* o card fica por cima da foto da peça (clara, no celular): vidro
+     CLARO mais opaco que os outros painéis, para o texto escuro não
+     lavar sobre a foto — blur, borda em degradê e brilho seguem de vidro */
+  background:linear-gradient(180deg, rgba(250,244,235,.82), rgba(250,244,235,.66)) padding-box,
+    linear-gradient(180deg, rgba(255,255,255,.8), rgba(255,255,255,.3) 45%, rgba(93,64,36,.14)) border-box;
+  border:1px solid transparent;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:0 18px 44px rgba(93,64,36,.25), inset 0 1px 0 rgba(255,255,255,.75), inset 0 -1px 0 rgba(93,64,36,.06);
+  opacity:0;pointer-events:none}
+#card .copy{font-size:calc(13.4 * var(--ui));line-height:1.63;color:var(--ink-75);margin:0 0 calc(6 * var(--ui))}
+#card .rows{margin-top:calc(14 * var(--ui))}
+#card .r{display:flex;justify-content:space-between;gap:12px;padding:calc(7 * var(--ui)) 0;
+  border-bottom:1px solid var(--line);font-size:calc(13 * var(--ui))}
+#card .r .k{color:var(--ink-60)}
+#card .r .v{text-align:right;font-weight:500}
+#card .r .v.warn{color:var(--amber)}
+#card .price{font-family:Gloock,serif;font-size:calc(46 * var(--ui));margin-top:calc(26 * var(--ui));line-height:1}
+#card .price small{font-family:Inter,sans-serif;font-size:calc(12 * var(--ui));color:var(--ink-60);display:block;margin-top:4px}
+#want{display:block;width:100%;height:calc(37 * var(--ui));min-height:44px;margin-top:calc(22 * var(--ui));border-radius:999px;
+  /* ação principal em destaque (Von Restorff + Lei de Fitts): o único
+     botão preenchido do card, grande e perto do polegar — 60-30-10: o
+     terracota é o 10% de destaque sobre o creme */
+  background:var(--orange-btn);color:#fff;font-size:calc(13.4 * var(--ui));font-weight:600;
+  border:1px solid var(--orange-btn);box-shadow:0 4px 14px rgba(93,64,36,.22);
+  transition:transform .45s var(--ease-ios)}
+@media (hover:hover){#want:hover:not(:disabled){background:var(--orange-btn-hover);border-color:var(--orange-btn-hover);transform:scale(1.04)}}
+/* feedback de toque: o botão afunda um pouco ao ser pressionado, com a
+   mesma curva suave do resto; touch-action tira o atraso do toque */
+#want,#close,#order-form .of-send,#order-form #of-cancel,#order-form .of-qty button,#order-form .of-next,#order-form .of-back,#nav ul a{
+  touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+  transition:transform .35s var(--ease-ios),opacity .35s var(--ease-ios)}
+#want:active:not(:disabled),#close:active,#order-form .of-send:active:not(:disabled),#order-form #of-cancel:active,
+#order-form .of-qty button:active,#order-form .of-next:active,#order-form .of-back:active,#nav ul a:active{transform:scale(.96)}
+#want:disabled{background:rgba(46,32,22,.10);color:var(--ink-60);border-color:transparent;box-shadow:none;cursor:default;transform:none}
+#avail{display:none;margin-top:calc(14 * var(--ui));font-size:calc(12.5 * var(--ui));line-height:1.55;color:#7a4d12}
+#avail.show{display:block}
+/* ---------- tela de conclusão do pedido (Regra do Pico-Fim) ----------
+   O pedido confirmado ganha a sua própria celebração dentro do card, em
+   vez de um retorno seco: check que entra com um pulo, número do pedido
+   em Gloock grande e o resumo do que foi feito — é o "fim" que a pessoa
+   vai lembrar. O QR abaixo entra em sequência (fadeUp). Tudo só CSS: o
+   JS continua escrevendo o mesmo texto em #avail (data-state="order"). */
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes confirmPop{0%{transform:scale(.4);opacity:0}60%{transform:scale(1.12);opacity:1}100%{transform:scale(1);opacity:1}}
+#avail[data-state="order"]{text-align:center;background:rgba(255,253,248,.72);
+  border:1px solid rgba(198,90,30,.35);border-radius:16px;padding:18px 14px 14px;
+  animation:fadeUp .4s var(--ease-ios) both}
+#avail[data-state="order"]::before{content:'✓';display:block;width:52px;height:52px;margin:0 auto 10px;
+  border-radius:50%;background:var(--orange);color:#fff;font-size:28px;font-weight:700;line-height:52px;
+  text-align:center;box-shadow:0 8px 20px rgba(198,90,30,.35);animation:confirmPop .5s var(--ease-ios) both}
+#avail[data-state="order"] b{display:block;font-family:Gloock,serif;font-size:20px;font-weight:400;color:var(--ink);margin-bottom:4px}
+#avail b{color:var(--ink)}
+/* ---------- código do pedido (QR para ler na loja) ---------- */
+#order-qr{display:none;margin-top:calc(12 * var(--ui));text-align:center}
+#order-qr.show{display:block;animation:fadeUp .45s var(--ease-ios) both}
+#order-qr .of-qr-title{font-size:calc(12.5 * var(--ui));line-height:1.5;color:var(--ink-60);margin:0 0 8px}
+#order-qr canvas{background:#fff;border-radius:12px;padding:8px;box-shadow:0 4px 14px rgba(93,64,36,.18)}
+#order-qr .of-qr-code{font-size:calc(12.5 * var(--ui));color:var(--ink);margin:8px 0}
+#order-qr .of-qr-copy{height:44px;padding:0 16px;border-radius:999px;border:1px solid rgba(46,32,22,.3);
+  font-size:14px;font-weight:500;color:var(--ink);background:rgba(255,255,255,.65)}
+/* ---------- formulário do pedido (dentro do card) ---------- */
+#order-form{grid-column:1 / -1;margin-top:calc(16 * var(--ui));padding-top:calc(14 * var(--ui));
+  border-top:1px solid var(--line)}
+#order-form .of-title{font-family:Gloock,serif;font-size:calc(20 * var(--ui));margin:0 0 calc(10 * var(--ui));color:var(--ink)}
+#order-form label{display:block;font-size:calc(12 * var(--ui));font-weight:500;color:var(--ink-60);margin:calc(10 * var(--ui)) 0 4px}
+#order-form input[type=text],#order-form input[type=tel]{width:100%;height:44px;padding:0 12px;border-radius:10px;
+  border:1px solid rgba(46,32,22,.25);background:rgba(255,255,255,.65);color:var(--ink);
+  font-family:Inter,sans-serif;font-size:15px;outline:0}
+#order-form input:focus{border-color:var(--orange)}
+#order-form .of-qty-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#order-form .of-qty-row label{margin:0}
+#order-form .of-qty{display:flex;align-items:center;gap:2px}
+#order-form .of-qty button{width:44px;height:44px;border-radius:10px;border:1px solid rgba(46,32,22,.25);
+  background:rgba(255,255,255,.65);font-size:20px;line-height:1;color:var(--ink)}
+#order-form .of-qty input{width:64px;height:44px;text-align:center;border-radius:10px;
+  border:1px solid rgba(46,32,22,.25);background:rgba(255,255,255,.65);color:var(--ink);
+  font-family:Inter,sans-serif;font-size:16px;outline:0;-moz-appearance:textfield}
+#order-form .of-qty input::-webkit-outer-spin-button,#order-form .of-qty input::-webkit-inner-spin-button{-webkit-appearance:none}
+#order-form .of-total{font-family:Gloock,serif;font-size:calc(28 * var(--ui));margin:calc(12 * var(--ui)) 0 0}
+#order-form .of-total small{font-family:Inter,sans-serif;font-size:calc(11 * var(--ui));color:var(--ink-60);display:block;margin-top:2px}
+#order-form .of-note{font-size:calc(12 * var(--ui));line-height:1.5;color:var(--ink-60);margin:calc(8 * var(--ui)) 0 0}
+#order-form .of-actions{display:flex;gap:10px;margin-top:calc(14 * var(--ui))}
+#order-form .of-send{flex:1;height:44px;border-radius:999px;background:var(--orange-btn);color:#fff;font-size:14px;font-weight:600;border:1px solid var(--orange-btn);box-shadow:0 4px 14px rgba(93,64,36,.18)}
+@media (hover:hover){#order-form .of-send:hover:not(:disabled){background:var(--orange-btn-hover);border-color:var(--orange-btn-hover)}}
+#order-form .of-error{display:none;margin:calc(10 * var(--ui)) 0 0;font-size:calc(12.5 * var(--ui));line-height:1.5;color:var(--terra)}
+#order-form .of-error.show{display:block}
+/* ---------- fluxo por etapas (v4.3) ----------
+   Uma pergunta por vez, sem empilhar campos (jorgedaweb-conversao). As
+   etapas são três rádios + rótulos: só CSS, nenhum JS mudou. O rádio
+   fica invisível mas focável pelo teclado (nunca display:none); o foco
+   aparece como contorno no ponto correspondente da navegação. A navegação
+   por pontos também serve para voltar de etapa — a validação do nome só
+   acontece ao enviar, e o erro fica sempre visível abaixo das etapas. */
+#order-form .of-steps{border:0;margin:0;padding:0;min-width:0}
+#order-form .of-step-radio{position:absolute;width:1px;height:1px;opacity:0}
+#order-form .of-steps-nav{display:flex;gap:4px;justify-content:space-between;margin-top:calc(12 * var(--ui))}
+#order-form .of-steps-nav label{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:4px 6px;margin:0;font-size:11.5px;font-weight:500;color:var(--ink-60);cursor:pointer;border-radius:999px;white-space:nowrap}
+#order-form .of-steps-nav .of-dot{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;border-radius:50%;border:1px solid rgba(46,32,22,.3);background:rgba(255,255,255,.5);font-size:12px;font-weight:700;color:var(--ink-60)}
+#order-form #of-step-1:checked ~ .of-steps-nav label[for="of-step-1"] .of-dot,
+#order-form #of-step-2:checked ~ .of-steps-nav label[for="of-step-2"] .of-dot,
+#order-form #of-step-3:checked ~ .of-steps-nav label[for="of-step-3"] .of-dot{background:var(--orange);border-color:var(--orange);color:#fff}
+#order-form #of-step-1:checked ~ .of-steps-nav label[for="of-step-1"],
+#order-form #of-step-2:checked ~ .of-steps-nav label[for="of-step-2"],
+#order-form #of-step-3:checked ~ .of-steps-nav label[for="of-step-3"]{color:var(--ink);font-weight:600}
+#order-form #of-step-2:checked ~ .of-steps-nav label[for="of-step-1"] .of-dot,
+#order-form #of-step-3:checked ~ .of-steps-nav label[for="of-step-1"] .of-dot,
+#order-form #of-step-3:checked ~ .of-steps-nav label[for="of-step-2"] .of-dot{background:rgba(198,90,30,.14);border-color:var(--orange);color:var(--orange)}
+#order-form #of-step-1:focus-visible ~ .of-steps-nav label[for="of-step-1"],
+#order-form #of-step-2:focus-visible ~ .of-steps-nav label[for="of-step-2"],
+#order-form #of-step-3:focus-visible ~ .of-steps-nav label[for="of-step-3"]{outline:3px solid var(--orange);outline-offset:2px}
+#order-form .of-step-count{margin:calc(8 * var(--ui)) 0 0;font-size:12px;font-weight:600;color:var(--ink-60)}
+#order-form .of-step-count span{display:none}
+#order-form #of-step-1:checked ~ .of-step-count [data-step-count="1"]{display:inline}
+#order-form #of-step-2:checked ~ .of-step-count [data-step-count="2"]{display:inline}
+#order-form #of-step-3:checked ~ .of-step-count [data-step-count="3"]{display:inline}
+#order-form .of-step{display:none}
+#order-form #of-step-1:checked ~ .of-step[data-step="1"]{display:block;animation:fadeUp .25s var(--ease-ios)}
+#order-form #of-step-2:checked ~ .of-step[data-step="2"]{display:block;animation:fadeUp .25s var(--ease-ios)}
+#order-form #of-step-3:checked ~ .of-step[data-step="3"]{display:block;animation:fadeUp .25s var(--ease-ios)}
+#order-form .of-step-nav{display:flex;gap:10px;margin-top:calc(14 * var(--ui))}
+#order-form .of-step-nav .of-next{flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0;border-radius:999px;background:var(--orange-btn);color:#fff;font-size:14px;font-weight:600;border:1px solid var(--orange-btn);box-shadow:0 4px 14px rgba(93,64,36,.18);cursor:pointer}
+#order-form .of-step-nav .of-back{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin:0;padding:0 18px;border-radius:999px;border:1px solid rgba(46,32,22,.3);font-size:14px;font-weight:500;color:var(--ink);background:transparent;cursor:pointer}
+#order-form .of-foot{margin-top:calc(10 * var(--ui));text-align:center}
+#order-form #of-cancel{min-height:44px;padding:0 16px;background:none;border:0;font-size:13px;font-weight:500;color:var(--ink-60);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#close{position:absolute;top:calc(18 * var(--ui));right:calc(15 * var(--ui));height:calc(38 * var(--ui));min-height:44px;
+  padding:0 calc(14 * var(--ui));border-radius:999px;
+  background:linear-gradient(180deg, rgba(255,253,248,.78), rgba(255,253,248,.58)) padding-box,
+    linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,.25) 45%, rgba(93,64,36,.12)) border-box;
+  border:1px solid transparent;
+  backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+  box-shadow:0 8px 24px rgba(93,64,36,.18), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -1px 0 rgba(93,64,36,.06);
+  font-size:calc(13.4 * var(--ui));font-weight:500;opacity:0;pointer-events:none;z-index:8}
+#stage.open #card,#stage.open #close{pointer-events:auto}
+#stage.opening #card,#stage.opening #close{pointer-events:auto}
+/* ---------- sr only ---------- */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.sr-only button{display:block}
+/* ---------- phones / portrait ---------- */
+@media (max-width:820px),(orientation:portrait){
+  #brand{left:calc(16px + env(safe-area-inset-left,0px));top:14px;transform:none;
+    font-size:clamp(40px,11vw,54px)}
+  #brand .sq{transform-origin:0 50%}
+  /* resumo vivo discreto, no canto inferior direito, sem competir com o título */
+  #summary{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:auto;right:12px;
+    transform:none;padding:6px 10px;font-size:11px;white-space:nowrap}
+  /* navegação vira botão de menu compacto; o painel só abre como folha,
+     com mola suave (escala ~0,96 + fade + leve deslocamento), nunca seco */
+  #nav{top:66px;right:12px;width:min(248px,calc(100vw - 24px));
+    max-height:calc(100dvh - 90px);overflow-y:auto;border-radius:20px;padding:8px 8px 14px;touch-action:pan-y;
+    opacity:0;transform:translateY(-8px) scale(.96);transform-origin:top right;pointer-events:none;visibility:hidden;
+    transition:opacity .45s var(--ease-ios), transform .45s var(--ease-ios), visibility 0s linear .45s}
+  #stage.menu-open #nav{opacity:1;transform:translateY(0) scale(1);pointer-events:auto;visibility:visible;
+    transition:opacity .45s var(--ease-ios), transform .45s var(--ease-ios), visibility 0s}
+  #menu-btn{display:flex;position:absolute;top:14px;right:12px;width:44px;height:44px;border-radius:16px;
+    background:linear-gradient(180deg, rgba(255,253,248,.82), rgba(255,253,248,.62)) padding-box,
+      linear-gradient(180deg, rgba(255,255,255,.75), rgba(255,255,255,.25) 45%, rgba(93,64,36,.12)) border-box;
+    border:1px solid transparent;
+    backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);
+    box-shadow:0 8px 24px rgba(93,64,36,.20), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -1px 0 rgba(93,64,36,.06);
+    z-index:7;align-items:center;justify-content:center;flex-direction:column;gap:5px;
+    transition:transform .45s var(--ease-ios)}
+  #menu-btn:active{transform:scale(.93)}
+  #menu-btn span{display:block;width:18px;height:2px;background:var(--ink);border-radius:2px;transition:transform .5s var(--ease-ios),opacity .35s ease}
+  #stage.menu-open #menu-btn span:nth-child(1){transform:translateY(7px) rotate(45deg)}
+  #stage.menu-open #menu-btn span:nth-child(2){opacity:0;transform:scaleX(.2)}
+  #stage.menu-open #menu-btn span:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
+  #nav .search{height:44px;padding:0 10px}
+  #nav .search input{font-size:13px}
+  #nav ul{margin-top:12px;padding:0 8px}
+  #nav ul a{font-size:21px;line-height:22px;padding:11px 0;min-height:44px;display:flex;align-items:center}
+  .nav-admin{display:block;margin-top:14px;padding:12px 8px 0;border-top:1px solid var(--line)}
+  .nav-admin a{display:flex;align-items:center;min-height:44px;padding:8px 0;font-size:12px;font-weight:500;color:var(--ink-60)}
+  #admin-link{left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:10px 8px;min-height:44px;display:inline-flex;align-items:center}
+  #pdp .title{left:16px;top:var(--m-title-top,clamp(70px,13vh,120px));bottom:auto;
+    /* título contido no celular: antes clamp(66px,19vw,120px) deixava
+       nomes curtos com 74px (19% da largura) e o título cortava na
+       borda direita — agora na mesma escala da marca (40–54px) */
+    font-size:clamp(42px,11vw,56px)}
+  #card{left:12px;right:12px;top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:none;width:auto;
+    padding:16px 18px;display:grid;grid-template-columns:1fr auto;column-gap:16px;align-items:center;
+    max-height:calc(45vh - 12px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
+  #card .copy{grid-column:1 / -1}
+  #card .rows{grid-column:1 / -1;margin-top:6px}
+  /* na vista aberta do celular o card mostra TODOS os dados (artesã,
+     técnica, categoria, setor, estoque), como no desktop */
+  #card .r{font-size:12px;padding:5px 0}
+  #card .price{margin-top:6px;font-size:36px}
+  #card .price small{font-size:11px}
+  #want{margin-top:6px;height:44px;font-size:13px;width:auto;padding:0 18px;justify-self:end}
+  #avail{grid-column:1 / -1}
+  #close{top:14px;right:12px;height:44px;padding:0 16px;font-size:13px}
+  #bench{display:none}
+}
+@media (max-width:380px){
+  /* telas bem estreitas: preço e botão cabem lado a lado sem quebrar linha */
+  #card .price{font-size:32px}
+  #want{padding:0 14px;font-size:12px;white-space:nowrap}
+  /* na navegação por etapas só ficam os números — os nomes não cabem */
+  #order-form .of-steps-nav label{padding:4px 2px}
+  #order-form .of-steps-nav .of-step-name{display:none}
+  /* em 320px a pílula de resumo (canto inferior direito) cobre o link
+     "Área do lojista" (canto inferior esquerdo): sobe o link para cima
+     da pílula (29px de altura + 12px da borda + respiro) */
+  #admin-link{bottom:calc(54px + env(safe-area-inset-bottom,0px))}
+}
+/* ---------- paisagem curta (celular deitado, altura <= 560px) ----------
+   Nem a geometria de retrato nem a de desktop cabem aqui: o título
+   chegava a 96–120px, a peça ficava minúscula ou com o topo cortado, o
+   card tinha 195px de largura com botão de 27px e o "Quero esta peça"
+   caía fora da tela. Layout próprio: título pequeno em cima, peça
+   grande na área livre à esquerda e card como painel lateral à direita,
+   com rolagem interna e botões de 44px. Vem depois das regras de
+   retrato para prevalecer nos dois casos (740 e 844 de largura). */
+@media (max-height:560px) and (orientation:landscape){
+  #pdp .title{left:16px;top:14px;bottom:auto;font-size:clamp(30px,8vh,44px)}
+  #card{left:auto;right:12px;top:64px;bottom:12px;transform:none;width:min(320px,42vw);
+    max-height:none;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;
+    display:block;padding:14px 16px}
+  #card .copy{grid-column:auto}
+  #card .rows{grid-column:auto;margin-top:8px}
+  #card .r{font-size:12px;padding:4px 0}
+  #card .price{margin-top:8px;font-size:30px}
+  #card .price small{font-size:11px}
+  #want{margin-top:10px;height:44px;width:100%;font-size:13px;justify-self:stretch}
+  #avail{grid-column:auto}
+  #close{top:12px;right:12px;height:44px;padding:0 16px;font-size:13px}
+  #bench{display:none}
+  #order-form .of-total{font-size:24px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important;animation:none !important}
+}
+
+/* ---------- sem JavaScript ----------
+   O bloco <noscript> da landing usa só classes (nada de style="..."):
+   a CSP style-src 'self' bloqueia atributos style embutidos. As
+   margens abaixo reproduzem as que estavam nos atributos style. */
+.noscript-fallback{position:fixed;inset:0;overflow:auto;background:#f6efe4;color:#2e2016;padding:24px 20px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.6;z-index:50}
+.noscript-fallback h1{font-size:26px;margin:0 0 8px}
+.noscript-fallback p:nth-of-type(1){margin:0 0 12px}
+.noscript-fallback p:nth-of-type(2){margin:0 0 16px}

@@ -1,5 +1,5 @@
-/* Espaço Aracati — Sincronização entre aparelhos pelo próprio repositório GitHub (v4.0)
-   Nada de Firebase nem Supabase, nenhuma conta nova paga, nenhum servidor.
+/* Espaço Aracati — Sincronização entre aparelhos pelo próprio repositório GitHub (v4.3)
+   Nada de servidor, nenhuma conta nova paga.
    O repositório público do coletivo no GitHub Pages vira o banco compartilhado.
    Sem senha: o arquivo compartilhado é público e leva só os dados que a
    vitrine já mostra — peças, artesãs, rodízios e dados da loja.
@@ -82,15 +82,12 @@ var catalogUpdatedAt = 0;
 var idbPromise = null;
 var idbRef = null;
 
-var unsubscribers = [];
 var syncOpQueue = Promise.resolve();
 var pushTimer = null;
 var pendingPush = false;
 var pendingSyncOnOnline = false;
 var remoteNotifyTimer = null;
 var pendingRemoteInfo = { stores: {}, hasOrderChanges: false };
-var lastSyncedFp = {}; /* store -> { id -> canonical JSON string } */
-var initialized = false;
 var onlineBound = false;
 var pullTimer = null;
 
@@ -106,9 +103,6 @@ function isDataUrl(val) {
 }
 function b64encodeUtf8(str) {
   return btoa(unescape(encodeURIComponent(str)));
-}
-function b64decodeUtf8(b64) {
-  return decodeURIComponent(escape(atob(String(b64 || '').replace(/\s/g, ''))));
 }
 function hashString(str) {
   /* FNV-1a 32-bit + comprimento: rápido para detectar troca de foto */
@@ -165,7 +159,6 @@ function getStatusSnapshot() {
   return {
     state: state,
     label: statusLabel(state),
-    email: '',
     lastSyncAt: lastSyncAt,
     configured: enabled,
     active: enabled && isOnline(),
@@ -268,10 +261,20 @@ function clearTombstone(store, id) {
   }
 }
 
-/* ---------------- acesso ao IndexedDB local ---------------- */
+/* ---------------- acesso ao IndexedDB local ----------------
+   Quando o app (app.js) já abriu o banco, reutiliza a conexão dele em
+   vez de abrir uma segunda: o esquema (stores e índices) passa a ter
+   uma só fonte em execução. Na vitrine (sem app.js) abre a própria
+   conexão, com o mesmo esquema. */
 function openIDB() {
   if (idbRef) return Promise.resolve(idbRef);
   if (idbPromise) return idbPromise;
+  try {
+    var appHandle = (window.__espacoAracati && typeof window.__espacoAracati.idbHandle === 'function')
+      ? window.__espacoAracati.idbHandle()
+      : null;
+    if (appHandle) { idbRef = appHandle; return Promise.resolve(idbRef); }
+  } catch (e) {}
   idbPromise = new Promise(function (resolve, reject) {
     if (!('indexedDB' in window)) { reject(new Error('IndexedDB indisponível')); return; }
     var req = indexedDB.open(IDB_NAME, IDB_VERSION);
@@ -556,12 +559,137 @@ function isValidCatalog(cat) {
 function emptyCatalog() {
   return { version: 1, updatedAt: 0, pieces: [], artisans: [], cycles: [], settings: {} };
 }
+/* ---------------- validação do catálogo remoto ----------------
+   O catálogo vem de um arquivo público na internet: nada dele é
+   confiável até passar por aqui. Cada registro é reconstruído só com
+   os campos conhecidos, com o tipo certo e dentro dos limites — igual
+   à validação de backup do app. Sem isso, um registro malformado (ou
+   malicioso, com updatedAt no futuro, foto javascript:, id "__proto__"
+   ou campo desconhecido) entraria no IndexedDB pelo merge e de lá para
+   todas as telas. Registros sem id válido ou com SKU inválido são
+   descartados; ids duplicados ficam com o de maior updatedAt. */
+var REMOTE_CATEGORIES = ['Palha', 'Renda', 'Cerâmica', 'Couro', 'Madeira', 'Tecido', 'Fibras', 'Outros'];
+var REMOTE_NATURES = ['Artesanato Tradicional Manual', 'Semi-industrial', 'Alimentício', 'Outros'];
+var REMOTE_LOCATIONS = ['Vitrine Principal', 'Vitrine', 'Salão 1', 'Salão 2', 'Estoque / Reserva'];
+var REMOTE_PHOTO_ASSET_RE = /^assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i;
+var REMOTE_PHOTO_URL_RE = /^https:\/\/multiseada2\.github\.io\/espaco-aracati\/assets\/img\/[A-Za-z0-9._-]+\.(jpe?g|png|webp)$/i;
+var MAX_CLOCK_SKEW_MS = 5 * 60 * 1000; /* relógio remoto até 5 min no futuro */
+function isSafeId(v) {
+  return typeof v === 'string' && v.length >= 1 && v.length <= 60 &&
+    v !== '__proto__' && v !== 'constructor' && v !== 'prototype';
+}
+function cleanRemoteStr(v, max) {
+  return (typeof v === 'string') ? v.slice(0, max || 200) : '';
+}
+function cleanRemoteNum(v, min, max, def) {
+  var n = Number(v);
+  if (!isFinite(n)) return def;
+  return Math.min(max, Math.max(min, n));
+}
+function cleanRemoteDate(v) {
+  return (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : '';
+}
+/* updatedAt do futuro (relógio errado ou registro forjado) venceria o
+   merge para sempre: nenhuma edição local passaria dele. Trava no
+   presente (com 5 min de folga para relógio adiantado). */
+function clampRemoteTs(v) {
+  var t = tsOf({ updatedAt: v });
+  var now = Date.now();
+  if (t > now + MAX_CLOCK_SKEW_MS) return now;
+  return t;
+}
+function sanitizeRemoteRecord(store, rec) {
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec)) return null;
+  if (!isSafeId(rec.id)) return null;
+  var out = { id: String(rec.id), updatedAt: clampRemoteTs(rec.updatedAt) };
+  if (rec.deleted === true) { out.deleted = true; return out; }
+  if (store === 'pieces') {
+    if (typeof rec.sku !== 'string') return null;
+    var sku = rec.sku.trim().toUpperCase();
+    if (!/^[A-Z0-9-]{1,30}$/.test(sku)) return null;
+    out.sku = sku;
+    out.name = cleanRemoteStr(rec.name, 120);
+    out.artisanId = cleanRemoteStr(rec.artisanId, 60);
+    out.category = REMOTE_CATEGORIES.indexOf(rec.category) !== -1 ? rec.category : 'Outros';
+    out.technique = cleanRemoteStr(rec.technique, 80);
+    out.nature = REMOTE_NATURES.indexOf(rec.nature) !== -1 ? rec.nature : REMOTE_NATURES[0];
+    out.price = cleanRemoteNum(rec.price, 0, 1000000, 0);
+    out.qty = cleanRemoteNum(rec.qty, 0, 100000, 0);
+    out.minQty = cleanRemoteNum(rec.minQty, 0, 100000, 0);
+    out.location = REMOTE_LOCATIONS.indexOf(rec.location) !== -1 ? rec.location : 'Estoque / Reserva';
+    out.abc = (rec.abc === 'A' || rec.abc === 'B' || rec.abc === 'C') ? rec.abc : 'B';
+    out.labelStatus = ['Pendente', 'Impressa', 'Colada'].indexOf(rec.labelStatus) !== -1 ? rec.labelStatus : 'Pendente';
+    out.description = cleanRemoteStr(rec.description, 500);
+    out.photo = (typeof rec.photo === 'string' && REMOTE_PHOTO_ASSET_RE.test(rec.photo.trim())) ? rec.photo.trim() : '';
+    out.photoUrl = (typeof rec.photoUrl === 'string' && REMOTE_PHOTO_URL_RE.test(rec.photoUrl.trim())) ? rec.photoUrl.trim() : '';
+    out.photoHash = cleanRemoteStr(rec.photoHash, 100);
+    out.createdAt = cleanRemoteDate(rec.createdAt);
+    out.sold = cleanRemoteNum(rec.sold, 0, 100000, 0);
+  } else if (store === 'artisans') {
+    if (typeof rec.name !== 'string' || !rec.name.trim()) return null;
+    out.name = cleanRemoteStr(rec.name.trim(), 120);
+    out.craft = cleanRemoteStr(rec.craft, 80);
+    out.phone = cleanRemoteStr(rec.phone, 40);
+    out.since = /^\d{4}$/.test(rec.since || '') ? rec.since : '';
+  } else if (store === 'cycles') {
+    out.start = cleanRemoteDate(rec.start);
+    out.end = cleanRemoteDate(rec.end);
+    out.slots = cleanRemoteNum(rec.slots, 1, 10, 2);
+    out.status = rec.status === 'encerrado' ? 'encerrado' : 'ativo';
+    out.allocations = [];
+    if (Array.isArray(rec.allocations)) {
+      rec.allocations.forEach(function (a) {
+        if (!a || typeof a !== 'object') return;
+        out.allocations.push({
+          artisanId: cleanRemoteStr(a.artisanId, 60),
+          skus: Array.isArray(a.skus) ? a.skus.filter(function (s) { return typeof s === 'string'; }).map(function (s) { return s.slice(0, 30); }) : []
+        });
+      });
+    }
+  } else {
+    return null;
+  }
+  return out;
+}
+function sanitizeRemoteList(store, list) {
+  var byId = {};
+  var order = [];
+  (Array.isArray(list) ? list : []).forEach(function (rec) {
+    var clean = sanitizeRemoteRecord(store, rec);
+    if (!clean) return;
+    if (!(clean.id in byId)) order.push(clean.id);
+    else if (clean.updatedAt <= byId[clean.id].updatedAt) return;
+    byId[clean.id] = clean;
+  });
+  return order.map(function (id) { return byId[id]; });
+}
+function sanitizeRemoteCatalog(cat) {
+  if (!isValidCatalog(cat)) return null;
+  var rs = (cat.settings && typeof cat.settings === 'object' && !Array.isArray(cat.settings)) ? cat.settings : {};
+  return {
+    version: 1,
+    updatedAt: clampRemoteTs(cat.updatedAt),
+    pieces: sanitizeRemoteList('pieces', cat.pieces),
+    artisans: sanitizeRemoteList('artisans', cat.artisans),
+    cycles: sanitizeRemoteList('cycles', cat.cycles),
+    settings: {
+      spaceName: cleanRemoteStr(rs.spaceName, 120),
+      city: cleanRemoteStr(rs.city, 60),
+      address: cleanRemoteStr(rs.address, 200)
+    }
+  };
+}
 function sanitizeCatalogRecord(store, rec) {
   var out = clonePlain(rec);
-  out.updatedAt = tsOf(out);
+  out.updatedAt = clampRemoteTs(out.updatedAt);
   if (store === 'pieces') {
     /* o catálogo NUNCA guarda data URL: foto enviada vira URL pública antes */
     if (isDataUrl(out.photo)) out.photo = '';
+    if (typeof out.photo === 'string' && out.photo && !REMOTE_PHOTO_ASSET_RE.test(out.photo.trim())) out.photo = '';
+    /* só a URL pública do próprio site vale como foto: qualquer outro
+       endereço (outro domínio, javascript:) é descartado aqui, antes
+       mesmo da conferência na hora de mostrar a foto */
+    if (typeof out.photoUrl === 'string' && out.photoUrl && !REMOTE_PHOTO_URL_RE.test(out.photoUrl.trim())) out.photoUrl = '';
     if (out.photoUrl && typeof out.photoUrl !== 'string') out.photoUrl = '';
   }
   return out;
@@ -611,9 +739,11 @@ function fetchCatalog() {
     if (raw === null) return { catalog: null, notFound: true };
     var parsed = null;
     try { parsed = JSON.parse(raw); } catch (e) { throw new Error('Catálogo inválido'); }
-    if (!isValidCatalog(parsed)) throw new Error('Catálogo inválido');
-    catalogUpdatedAt = tsOf(parsed);
-    return { catalog: parsed, notFound: false };
+    /* o arquivo é público: valida cada registro antes do merge */
+    var clean = sanitizeRemoteCatalog(parsed);
+    if (!clean) throw new Error('Catálogo inválido');
+    catalogUpdatedAt = tsOf(clean);
+    return { catalog: clean, notFound: false };
   });
 }
 function applyCatalogSettings(dbHandle, cat) {
@@ -648,12 +778,10 @@ function ghContentsUrl(path) {
 }
 function ghGetFileSha(path) {
   return fetchWithTimeout(ghContentsUrl(path), { headers: ghHeaders(false) }, 15000).then(function (res) {
-    if (res.status === 404) return { sha: null, content: null };
+    if (res.status === 404) return { sha: null };
     if (!res.ok) throw new Error('GitHub respondeu ' + res.status);
     return res.json().then(function (j) {
-      var content = null;
-      try { content = (j && j.content) ? b64decodeUtf8(j.content) : null; } catch (e) {}
-      return { sha: (j && j.sha) || null, content: content };
+      return { sha: (j && j.sha) || null };
     });
   });
 }
@@ -689,6 +817,7 @@ function parseDataUrlMeta(dataUrl) {
   else if (mime.indexOf('webp') !== -1) ext = 'webp';
   return { mime: mime, ext: ext };
 }
+var MAX_PHOTO_UPLOAD_BYTES = 2 * 1024 * 1024; /* foto maior que isso fica só local */
 function uploadPiecePhotoIfNeeded(dbHandle, piece) {
   if (!piece || !isDataUrl(piece.photo)) return Promise.resolve(piece);
   var photoHash = hashString(piece.photo);
@@ -698,10 +827,17 @@ function uploadPiecePhotoIfNeeded(dbHandle, piece) {
   if (!token || !isOnline()) {
     return Promise.resolve(piece);
   }
+  /* foto grande demais (ex.: restaurada de backup sem compressão):
+     não entope o repositório — fica só neste aparelho */
+  var b64part = String(piece.photo).split('base64,')[1] || '';
+  if (b64part.length * 3 / 4 > MAX_PHOTO_UPLOAD_BYTES) {
+    try { console.warn('[Espaço Aracati] Foto grande demais para enviar; fica só neste aparelho.'); } catch (e) {}
+    return Promise.resolve(piece);
+  }
   var meta = parseDataUrlMeta(piece.photo);
-  var pieceSeg = String(piece.id || piece.sku || 'peca').replace(/\//g, '_');
-  var uniqueName = pieceSeg.toLowerCase() + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8) + '.' + meta.ext;
-  var b64 = String(piece.photo).split('base64,')[1] || '';
+  var pieceSeg = String(piece.id || piece.sku || 'peca').toLowerCase().replace(/[^a-z0-9_-]/g, '_').slice(0, 40) || 'peca';
+  var uniqueName = pieceSeg + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8) + '.' + meta.ext;
+  var b64 = b64part;
   var body = {
     message: 'foto: ' + pieceSeg + ' (' + uniqueName + ')',
     content: b64,
@@ -897,11 +1033,19 @@ function withRetry(taskFn) {
   return run();
 }
 
-/* ---------------- token do GitHub (só neste aparelho) ---------------- */
+/* ---------------- token do GitHub (só neste aparelho) ----------------
+   A mesma validação vale para o token colado nas Configurações e para o
+   token que chega pelo link de um toque: só aceita token do GitHub
+   (github_pat_... ou ghp_...). Qualquer outro valor é recusado antes
+   de ser guardado — antes, o campo aceitava qualquer texto com 20+
+   caracteres e o erro só aparecia na hora de sincronizar. */
+function isValidGhToken(v) {
+  return /^(github_pat_|ghp_)[A-Za-z0-9_]{20,200}$/.test(String(v || '').trim());
+}
 function saveToken(t) {
   var v = String(t || '').trim();
-  if (!v || v.length < 20 || /\s/.test(v)) {
-    return Promise.reject(new Error('Esse token não parece válido. Cole o token inteiro, sem espaços.'));
+  if (!isValidGhToken(v)) {
+    return Promise.reject(new Error('Esse token não parece um token do GitHub (começa com ghp_ ou github_pat_). Cole o token inteiro, sem espaços.'));
   }
   token = v;
   try { localStorage.setItem(TOKEN_KEY, v); } catch (e) {}
@@ -913,6 +1057,16 @@ function clearToken() {
   try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
   try { localStorage.removeItem(LAST_PUSHED_KEY); } catch (e) {}
   emitStatus();
+  return Promise.resolve({ ok: true });
+}
+/* Apaga todo o estado local da sincronização (LGPD: apagar meus dados).
+   A lista de chaves vive aqui, num só lugar — o app chama este método
+   em vez de repetir os nomes das chaves. */
+function eraseLocalState() {
+  [TOKEN_KEY, ENABLED_KEY, TOMBSTONES_KEY, LAST_SYNC_KEY, LAST_PUSHED_KEY, CATALOG_APPLIED_KEY].forEach(function (k) {
+    try { localStorage.removeItem(k); } catch (e) {}
+  });
+  token = '';
   return Promise.resolve({ ok: true });
 }
 
@@ -934,7 +1088,7 @@ function parseTokenFromHash(hash) {
   var v = raw;
   try { v = decodeURIComponent(raw); } catch (e) { v = raw; }
   v = String(v || '').trim();
-  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,200}$/.test(v)) return '';
+  if (!isValidGhToken(v)) return '';
   return v;
 }
 function importTokenFromFragment() {
@@ -966,7 +1120,7 @@ function setSyncEnabled(on) {
   } else {
     setState(isOnline() ? 'connected' : 'offline', '');
     startPolling();
-    withRetry(function () { return runFullSync(null, {}); });
+    withRetry(function () { return runFullSync({}); });
   }
   emitStatus();
 }
@@ -984,7 +1138,7 @@ function bindNetworkEvents() {
   window.addEventListener('online', function () {
     if (!enabled) return;
     if (pendingPush || pendingSyncOnOnline || state === 'offline' || state === 'error') {
-      withRetry(function () { return runFullSync(null, {}); });
+      withRetry(function () { return runFullSync({}); });
     }
   });
 }
@@ -993,7 +1147,7 @@ function startPolling() {
   if (!enabled) return;
   pullTimer = setInterval(function () {
     if (!isOnline()) return;
-    withRetry(function () { return runFullSync(null, {}); });
+    withRetry(function () { return runFullSync({}); });
   }, PULL_INTERVAL_MS);
 }
 function stopPolling() {
@@ -1020,7 +1174,6 @@ function init(opts) {
     if (typeof opts.onStatusChange === 'function') callbacks.onStatusChange = opts.onStatusChange;
     if (typeof opts.onToast === 'function') callbacks.onToast = opts.onToast;
   }
-  initialized = true;
   /* o boot automático roda com o papel padrão (admin); aqui o papel real
      já é conhecido, então reinicia os intervalos com o papel certo */
   stopPolling();
@@ -1036,7 +1189,7 @@ function mergeBeforeLoad(dbHandle) {
     return Promise.resolve({ ok: false, offline: true });
   }
   return withRetry(function () {
-    return runFullSync(null, { silentRemote: true });
+    return runFullSync({ silentRemote: true });
   }).catch(function () {
     return { ok: false };
   });
@@ -1062,7 +1215,7 @@ function onLocalChange(reason) {
 }
 function syncNow() {
   if (!enabled) return Promise.resolve({ ok: false, skipped: true });
-  return withRetry(function () { return runFullSync(null, {}); });
+  return withRetry(function () { return runFullSync({}); });
 }
 function subscribe(fn) {
   if (typeof fn === 'function' && statusListeners.indexOf(fn) === -1) {
@@ -1086,6 +1239,7 @@ window.CloudSync = {
   getStatus: getStatusSnapshot,
   saveToken: saveToken,
   clearToken: clearToken,
+  eraseLocalState: eraseLocalState,
   setSyncEnabled: setSyncEnabled,
   recordDeletion: recordDeletion,
   clearTombstone: clearTombstone,
