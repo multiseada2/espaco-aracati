@@ -1,9 +1,10 @@
 {
   "version": 1,
-  "updatedAt": 1797082543531,
+  "updatedAt": 1797082579318,
   "pieces": [
     {
       "id": "pc-ea-cer-300",
+      "updatedAt": 0,
       "sku": "EA-CER-300",
       "name": "Vaso de cerâmica",
       "artisanId": "art-jose",
@@ -18,12 +19,14 @@
       "labelStatus": "Colada",
       "description": "Vaso decorativo esmaltado.",
       "photo": "assets/img/ea-cer-300.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-cer-301",
+      "updatedAt": 0,
       "sku": "EA-CER-301",
       "name": "Panela de barro",
       "artisanId": "art-jose",
@@ -38,12 +41,14 @@
       "labelStatus": "Impressa",
       "description": "Panela de barro para fogão a lenha.",
       "photo": "assets/img/ea-cer-301.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-cou-400",
+      "updatedAt": 0,
       "sku": "EA-COU-400",
       "name": "Carteira de couro",
       "artisanId": "art-ana",
@@ -58,12 +63,14 @@
       "labelStatus": "Colada",
       "description": "Carteira em couro curtido.",
       "photo": "assets/img/ea-cou-400.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-cou-401",
+      "updatedAt": 0,
       "sku": "EA-COU-401",
       "name": "Bolsa de couro",
       "artisanId": "art-ana",
@@ -78,12 +85,14 @@
       "labelStatus": "Impressa",
       "description": "Bolsa transversal de couro.",
       "photo": "assets/img/ea-cou-401.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-fib-700",
+      "updatedAt": 0,
       "sku": "EA-FIB-700",
       "name": "Chapéu de fibra",
       "artisanId": "art-maria",
@@ -98,12 +107,14 @@
       "labelStatus": "Colada",
       "description": "Chapéu de fibra de carnaúba.",
       "photo": "assets/img/ea-fib-700.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-mad-500",
+      "updatedAt": 0,
       "sku": "EA-MAD-500",
       "name": "Escultura em madeira",
       "artisanId": "art-raimunda",
@@ -118,12 +129,14 @@
       "labelStatus": "Impressa",
       "description": "Escultura de jangada em madeira.",
       "photo": "assets/img/ea-mad-500.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-out-800",
+      "updatedAt": 0,
       "sku": "EA-OUT-800",
       "name": "Boneca artesanal",
       "artisanId": "art-francisca",
@@ -138,12 +151,14 @@
       "labelStatus": "Impressa",
       "description": "Boneca de pano com traje regional.",
       "photo": "assets/img/ea-out-800.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-pal-100",
+      "updatedAt": 0,
       "sku": "EA-PAL-100",
       "name": "Cesto de palha trançada",
       "artisanId": "art-maria",
@@ -158,12 +173,14 @@
       "labelStatus": "Colada",
       "description": "Cesto médio de palha de carnaúba, trançado à mão.",
       "photo": "assets/img/ea-pal-100.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-pal-101",
+      "updatedAt": 0,
       "sku": "EA-PAL-101",
       "name": "Bolsa de palha",
       "artisanId": "art-maria",
@@ -178,12 +195,14 @@
       "labelStatus": "Impressa",
       "description": "Bolsa com alça de couro e forro de tecido.",
       "photo": "assets/img/ea-pal-101.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-ren-200",
+      "updatedAt": 0,
       "sku": "EA-REN-200",
       "name": "Toalha de renda",
       "artisanId": "art-francisca",
@@ -198,12 +217,14 @@
       "labelStatus": "Colada",
       "description": "Toalha de mesa em renda de bilro.",
       "photo": "assets/img/ea-ren-200.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-ren-201",
+      "updatedAt": 0,
       "sku": "EA-REN-201",
       "name": "Vestido de renda",
       "artisanId": "art-francisca",
@@ -218,12 +239,14 @@
       "labelStatus": "Impressa",
       "description": "Vestido infantil em renda.",
       "photo": "assets/img/ea-ren-201.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-ea-tec-600",
+      "updatedAt": 0,
       "sku": "EA-TEC-600",
       "name": "Rede de tecido",
       "artisanId": "art-lucia",
@@ -238,12 +261,14 @@
       "labelStatus": "Pendente",
       "description": "Rede de descanso em algodão.",
       "photo": "assets/img/ea-tec-600.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 0
+      "sold": 0
     },
     {
       "id": "pc-mxduoucxkvhm4",
+      "updatedAt": 1796683035081,
       "sku": "EA-CER-302",
       "name": "Vaso de cerâmica (cópia)",
       "artisanId": "art-jose",
@@ -258,59 +283,60 @@
       "labelStatus": "Colada",
       "description": "Vaso decorativo esmaltado.",
       "photo": "assets/img/ea-cer-300.jpg",
+      "photoUrl": "",
+      "photoHash": "",
       "createdAt": "2026-11-20",
-      "sold": 0,
-      "updatedAt": 1796683035081
+      "sold": 0
     }
   ],
   "artisans": [
     {
       "id": "art-ana",
+      "updatedAt": 0,
       "name": "Ana Beatriz",
       "craft": "Couro",
       "phone": "",
-      "since": "2022",
-      "updatedAt": 0
+      "since": "2022"
     },
     {
       "id": "art-francisca",
+      "updatedAt": 0,
       "name": "Francisca Ribeiro",
       "craft": "Renda",
       "phone": "",
-      "since": "2019",
-      "updatedAt": 0
+      "since": "2019"
     },
     {
       "id": "art-jose",
+      "updatedAt": 0,
       "name": "José Alves",
       "craft": "Cerâmica",
       "phone": "",
-      "since": "2020",
-      "updatedAt": 0
+      "since": "2020"
     },
     {
       "id": "art-lucia",
+      "updatedAt": 0,
       "name": "Lúcia Ferreira",
       "craft": "Tecido",
       "phone": "",
-      "since": "2023",
-      "updatedAt": 0
+      "since": "2023"
     },
     {
       "id": "art-maria",
+      "updatedAt": 0,
       "name": "Maria do Carmo",
       "craft": "Palha",
       "phone": "",
-      "since": "2021",
-      "updatedAt": 0
+      "since": "2021"
     },
     {
       "id": "art-raimunda",
+      "updatedAt": 0,
       "name": "Raimunda Sousa",
       "craft": "Madeira",
       "phone": "",
-      "since": "2018",
-      "updatedAt": 0
+      "since": "2018"
     }
   ],
   "cycles": [],
