@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": 1797190988259,
+  "updatedAt": 1797191011707,
   "pieces": [
     {
       "id": "pc-ea-cer-300",
@@ -92,7 +92,7 @@
     },
     {
       "id": "pc-ea-fib-700",
-      "updatedAt": 0,
+      "updatedAt": 1797190999707,
       "sku": "EA-FIB-700",
       "name": "Chapéu de fibra",
       "artisanId": "art-maria",
@@ -100,7 +100,7 @@
       "technique": "Trançado de fibra",
       "nature": "Artesanato Tradicional Manual",
       "price": 68,
-      "qty": 25,
+      "qty": 22,
       "minQty": 6,
       "location": "Salão 1",
       "abc": "B",
