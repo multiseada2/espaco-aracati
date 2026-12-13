@@ -1,6 +1,10 @@
-/* Espaço Aracati — vitrine pública (landing.js, v5.0)
+/* Espaço Aracati — vitrine pública (landing.js, v5.1)
    Reescrita total na v4.5: a vitrine agora é uma GRADE (sem carrossel).
    v5.0: sistema Glein (Refero) — categoria sobre a foto, resumo sem ponto.
+   v5.1: animações suaves (reveal dos cards ao rolar, PDP, menu) + regra
+   nova de estoque: o pedido JÁ baixa o estoque na criação (reserva),
+   com a marca stockDeducted ligada; cancelar devolve, entregar e voltar
+   para pendente não mexem mais no estoque (ver saveOrderWithStock).
    O motor da fileira saiu por inteiro (layoutRow, nós com spin/img/cap,
    geometria da sala, voo da peça, parallax, física de deslize) — não
    resta código morto da estrutura velha. O que FICA, igual à v4.4:
@@ -9,13 +13,17 @@
      (github-sync.js), com fallback de seed;
    - pedido por etapas (Quantidade → Nome → Telefone opcional) com QR e
      código, gravado no store `orders`; o pedido nasce com
-     stockDeducted:false (o estoque só baixa na entrega, no admin);
-   - selo de resumo ("12 peças · 172 em estoque · 6 artesãs");
+     stockDeducted:true (o estoque baixa na criação do pedido, v5.1);
+   - selo de resumo ("12 peças, 172 em estoque, 6 artesãs");
    - deep-link #/peca/SKU; link "Área do lojista" (index.html).
    A vista da peça (PDP) agora é um painel modal simples, sem animação
    de voo: abre e fecha com classe, sem linha do tempo. */
 (function () {
 'use strict';
+
+/* Hallmark 62: o estado escondido do reveal dos cards só vale sob
+   html.js — sem JS, os cards já nascem visíveis (ver landing.css). */
+document.documentElement.classList.add('js');
 
 /* ---------------- dados (seed exato do app) ---------------- */
 var SEED_ARTISANS = [
@@ -131,8 +139,9 @@ function notifyLandingChange(reason) {
   try { if (syncChannel) syncChannel.postMessage(payload); } catch (e) {}
   try { localStorage.setItem(SYNC_LS_KEY, JSON.stringify(payload)); } catch (e) {}
 }
-/* Grava um pedido no store `orders` (só esse store é escrito pela
-   landing; peças, artesãs e configurações continuam só de leitura). */
+/* Grava um pedido no store `orders` (só esse store era escrito pela
+   landing até a v5.0; desde a v5.1 a landing também atualiza a peça, para
+   baixar o estoque na criação do pedido — ver saveOrderWithStock). */
 function saveOrder(order) {
   return new Promise(function (resolve, reject) {
     if (!idbDb) { reject(new Error('Banco de dados indisponível')); return; }
@@ -154,7 +163,56 @@ function saveOrder(order) {
     tx.onabort = function () { reject(tx.error || new Error('Não consegui gravar o pedido')); };
   });
 }
-/* Lê peças, artesãs e configurações da conexão JÁ aberta (idbDb). */
+/* Escreve um registro num store (put: cria ou substitui pela chave).
+   Uso da v5.1: atualizar a peça quando o pedido baixa o estoque. */
+function idbPutOne(store, value) {
+  return new Promise(function (resolve, reject) {
+    if (!idbDb) { reject(new Error('Banco de dados indisponível')); return; }
+    var tx;
+    try {
+      tx = idbDb.transaction(store, 'readwrite');
+      tx.objectStore(store).put(value);
+    } catch (e) { reject(e); return; }
+    tx.oncomplete = function () { resolve(value); };
+    tx.onerror = function () { reject(tx.error || new Error('Não consegui gravar')); };
+    tx.onabort = function () { reject(tx.error || new Error('Não consegui gravar')); };
+  });
+}
+/* ---------------- pedido com baixa de estoque na criação (v5.1) --------
+   O pedido JÁ reserva as peças: baixa o estoque na hora, pela quantidade
+   pedida, e liga a marca stockDeducted. A peça é relida do banco (a
+   quantidade em tela pode estar velha: outra aba vendeu, outro pedido
+   entrou) e a criação é bloqueada quando a quantidade pedida passa do
+   estoque disponível. Se o pedido não gravar depois da baixa, a baixa é
+   devolvida para não deixar estoque e pedido divergentes. Resolve o
+   pedido gravado ou rejeita {reason:'missing'|'insufficient'|'save',
+   available}. */
+function saveOrderWithStock(order) {
+  return idbGetAll('pieces').then(function (list) {
+    var piece = null;
+    for (var i = 0; i < list.length; i++) { if (list[i].sku === order.sku) { piece = list[i]; break; } }
+    if (!piece) throw { reason: 'missing' };
+    var avail = piece.qty || 0;
+    if (avail < order.qty) throw { reason: 'insufficient', available: avail };
+    var before = piece.qty;
+    piece.qty = before - order.qty;
+    piece.updatedAt = Date.now();
+    return idbPutOne('pieces', piece).then(function () {
+      order.stockDeducted = true;
+      return saveOrder(order).then(function (saved) {
+        /* a peça baixada passa a valer em memória sem recarregar: a grade,
+           o resumo e a PDP aberta mostram o estoque novo na hora */
+        var up = findPieceBySku(order.sku);
+        if (up) { up.qty = piece.qty; up.updatedAt = piece.updatedAt; }
+        updateSummary();
+        return saved;
+      }, function (err) {
+        piece.qty = before;
+        return idbPutOne('pieces', piece).then(function () { throw err; });
+      });
+    });
+  });
+}
 function readLive() {
   return new Promise(function (resolve, reject) {
     try {
@@ -369,6 +427,7 @@ function cardHTML(p) {
 }
 function renderGrid() {
   gridEl.innerHTML = viewPieces.map(cardHTML).join('');
+  observeCards();
   var empty = $('grid-empty');
   empty.hidden = viewPieces.length > 0;
   empty.textContent = query.trim() ? 'Nenhuma peça encontrada para essa busca.' : 'Nenhuma peça nesta categoria.';
@@ -377,6 +436,30 @@ function renderGrid() {
     rc.textContent = viewPieces.length + (viewPieces.length === 1 ? ' peça encontrada' : ' peças encontradas');
   } else {
     rc.textContent = '';
+  }
+}
+/* Surgimento suave dos cards ao rolar (v5.1): o card nasce invisível
+   (CSS: opacity 0 + 10px abaixo) e ganha .in quando entra na tela, com
+   transição de 350ms. Sem IntersectionObserver, todos aparecem de uma
+   vez. Com prefers-reduced-motion o CSS desliga a transição e o .in
+   aplica o estado final na hora — o card nunca fica invisível. */
+var cardObserver = null;
+function observeCards() {
+  var cards = gridEl.querySelectorAll('.card');
+  if (!cards.length) return;
+  if (!('IntersectionObserver' in window)) {
+    for (var i = 0; i < cards.length; i++) cards[i].classList.add('in');
+    return;
+  }
+  if (!cardObserver) {
+    cardObserver = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) { en.target.classList.add('in'); cardObserver.unobserve(en.target); }
+      });
+    }, { rootMargin: '0px 0px 40px 0px', threshold: 0.01 });
+  }
+  for (var j = 0; j < cards.length; j++) {
+    if (!cards[j].classList.contains('in')) cardObserver.observe(cards[j]);
   }
 }
 /* fallback da foto (um só ouvinte, em captura, na grade): se o JPG
@@ -484,8 +567,13 @@ function refreshOpenCard(p) {
   $('pdp-badge-new').hidden = !isNew(p);
   $('pdp-badge-out').hidden = st.key !== 'out';
   var want = $('want'), avail = $('avail'), errEl = $('of-error'), sendBtn = $('of-send');
+  /* confirmação de pedido recém-enviado (state 'order'): atualiza os
+     números da peça, mas nunca apaga a confirmação nem o QR — nem quando
+     o pedido zerou o estoque (v5.1: a baixa na criação pode esgotar). */
   if ($('order-form').hidden) {
-    if (st.key === 'out') {
+    if (avail.dataset.state === 'order') {
+      /* nada a fazer: a confirmação fica como está */
+    } else if (st.key === 'out') {
       want.disabled = true;
       want.textContent = 'Esgotado no momento';
       avail.innerHTML = outOfStockHTML();
@@ -729,8 +817,10 @@ window.addEventListener('hashchange', function () {
    O cliente informa o nome (e o telefone, se quiser) e a quantidade.
    O pedido cai no store `orders` do mesmo IndexedDB do admin, com status
    `pendente`. É uma reserva para retirar e pagar na loja — não há
-   pagamento aqui. O pedido em si não mexe no estoque: o estoque só baixa
-   quando a loja marca o pedido como entregue no admin (v4.4). */
+   pagamento aqui. Desde a v5.1 o pedido JÁ baixa o estoque na criação
+   (reserva as peças) e nasce com stockDeducted:true; cancelar devolve,
+   entregar e voltar para pendente não mexem no estoque. A criação é
+   bloqueada quando a quantidade pedida passa do estoque disponível. */
 function orderQtyMax() { return Math.max(1, openPiece ? (openPiece.qty || 0) : 1); }
 function orderQty() {
   var q = parseInt($('of-qty').value, 10);
@@ -771,9 +861,21 @@ $('want').addEventListener('click', function () {
   showOrderForm(true);
 });
 $('of-cancel').addEventListener('click', function () { showOrderForm(false); });
-$('of-minus').addEventListener('click', function () { $('of-qty').value = orderQty() - 1; updateOrderTotal(); });
-$('of-plus').addEventListener('click', function () { $('of-qty').value = orderQty() + 1; updateOrderTotal(); });
-$('of-qty').addEventListener('input', updateOrderTotal);
+/* Stepper (ABC of UI): o número dá um pulinho a cada toque no + ou -. */
+function bumpQty() { var q = $('of-qty'); if (!q) return; q.classList.remove('bump'); void q.offsetWidth; q.classList.add('bump'); }
+$('of-minus').addEventListener('click', function () { $('of-qty').value = orderQty() - 1; updateOrderTotal(); bumpQty(); });
+$('of-plus').addEventListener('click', function () { $('of-qty').value = orderQty() + 1; updateOrderTotal(); bumpQty(); });
+$('of-qty').addEventListener('input', function () { updateOrderTotal(); bumpQty(); });
+/* Progress Bar (ABC of UI): a barra das etapas enche com scaleX. */
+function updateStepsFill() {
+  var fill = $('of-steps-fill');
+  if (!fill) return;
+  var n = 1;
+  if ($('of-step-3').checked) n = 3; else if ($('of-step-2').checked) n = 2;
+  fill.style.transform = 'scaleX(' + (n / 3) + ')';
+}
+['of-step-1', 'of-step-2', 'of-step-3'].forEach(function (id) { $(id).addEventListener('change', updateStepsFill); });
+updateStepsFill();
 /* Dados do pedido em formato curto para o QR (lido na loja pelo admin).
    Só vão nome, peça e quantidade — o telefone fica só neste aparelho e
    não entra no código. Preço, artesã e total o admin completa pela peça. */
@@ -816,7 +918,11 @@ function showOrderQR(order) {
   var copyBtn = $('order-qr-copy');
   copyBtn.onclick = function () {
     var text = orderPayloadJSON(order);
-    function done() { copyBtn.textContent = 'Copiado!'; setTimeout(function () { copyBtn.textContent = 'Copiar dados do pedido'; }, 2000); }
+    function done() {
+      copyBtn.textContent = 'Copiado!';
+      copyBtn.classList.add('copied');
+      setTimeout(function () { copyBtn.textContent = 'Copiar dados do pedido'; copyBtn.classList.remove('copied'); }, 2000);
+    }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done, function () { copyBtn.textContent = 'Não consegui copiar'; });
     } else {
@@ -846,7 +952,10 @@ $('order-form').addEventListener('submit', function (ev) {
   }
   var qty = orderQty();
   var st = stockOf(openPiece);
-  if (st.key === 'out' || qty > (openPiece.qty || 0)) { fail('Essa peça não tem essa quantidade em estoque no momento.'); return; }
+  /* a quantidade em tela pode estar velha (outra aba vendeu no meio do
+     pedido): a checagem que vale é a da criação, que relê o banco
+     (saveOrderWithStock). Aqui só barra o caso óbvio, sem esperar. */
+  if (st.key === 'out') { fail('Essa peça esgotou no estoque. Fale com a loja para encomendar uma igual.'); return; }
   var a = artisanOf(openPiece);
   var order = {
     id: 'ord-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
@@ -863,31 +972,40 @@ $('order-form').addEventListener('submit', function (ev) {
     status: 'pendente',
     deliveredAt: null,
     cancelledAt: null,
-    /* v4.4: a marca de estoque começa desligada — o pedido ainda não
-       baixou nada (só a entrega, no admin, baixa; ver adjustOrderStock). */
+    /* v5.1: a marca começa desligada e é ligada pela baixa na criação
+       (saveOrderWithStock, que só grava o pedido depois de baixar). */
     stockDeducted: false,
     source: 'landing'
   };
   var sendBtn = $('of-send');
   sendBtn.disabled = true;
   sendBtn.textContent = 'Enviando…';
-  saveOrder(order).then(function () {
+  /* Send Button (ABC of UI): spinner durante o envio. */
+  sendBtn.classList.add('sending');
+  saveOrderWithStock(order).then(function () {
     sendBtn.disabled = false;
+    sendBtn.classList.remove('sending');
     sendBtn.textContent = 'Enviar pedido';
     $('of-name').value = '';
     $('of-phone').value = '';
     showOrderForm(false);
     var num = '#' + String(order.id).slice(-6).toUpperCase();
     var avail = $('avail');
-    avail.innerHTML = '<b>Pedido enviado! Nº ' + esc(num) + '</b><br>' + qty + ' un. de ' + esc(openPiece.name) + ', total ' + esc(fmtBRL(order.total)) + '.<br>Retire na loja e pague lá. Centro de Artesanato, Aracati/CE, ' + esc(settings.address || '') + '.';
+    avail.innerHTML = '<b>Pedido enviado! Nº ' + esc(num) + '</b><br>' + qty + ' un. de ' + esc(openPiece.name) + ', total ' + esc(fmtBRL(order.total)) + '.<br>Seu pedido já separou as peças no estoque. Retire na loja e pague lá. Centro de Artesanato, Aracati/CE, ' + esc(settings.address || '') + '.';
     avail.className = 'show';
     avail.dataset.state = 'order';
     showOrderQR(order);
-  }).catch(function () {
+    /* a grade e a PDP aberta passam a mostrar o estoque novo */
+    if (openPiece) refreshOpenCard(openPiece);
+    updateCardsInPlace(); /* selo de esgotado/últimas unidades na grade */
+  }).catch(function (err) {
     sendBtn.disabled = false;
+    sendBtn.classList.remove('sending');
     sendBtn.textContent = 'Enviar pedido';
     /* os dados digitados ficam no formulário: nada se perde */
-    fail('Não consegui registrar o pedido agora (banco de dados indisponível). Anote o nome da peça e fale com a loja. Seus dados continuam aqui.');
+    if (err && err.reason === 'missing') fail('Essa peça não está mais no estoque. Fale com a loja para encomendar uma igual.');
+    else if (err && err.reason === 'insufficient') fail('Só restam ' + (err.available || 0) + ' un. desta peça em estoque. Diminua a quantidade e tente de novo.');
+    else fail('Não consegui registrar o pedido agora (banco de dados indisponível). Anote o nome da peça e fale com a loja. Seus dados continuam aqui.');
   });
 });
 $('search').addEventListener('input', function () { query = this.value; applyFilter(); });

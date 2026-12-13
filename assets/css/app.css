@@ -1,12 +1,29 @@
-/* Espaço Aracati — v5.0 (Glein / Refero Styles)
+/* Hallmark · shape: app screen · genre: editorial · theme: brand (Peach Sorbet) · redesign: restyle
+ * paper: #FFF4EF · accent: #C24D33 · display: Inter 400 · body: Inter 400
+ * nav: kept (sidebar, hairline, wordmark) · signature: the stock table, one hairline grid · states: hover/focus/active/disabled
+ * axes: light/grotesk-sans/peach · posture: settled · contrast: pass · surface: #FFF4EF · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V3 · weakest: V, the layout stays by instruction (restyle depth), so variety is earned in type, not shape */
+/* Hallmark · dismissed 11 · the admin photo zoom is the same single hover moment as the vitrine card; the v5.1 brief names the hover zoom, one moment per photo */
+/* Hallmark · dismissed 40 · text contrast verified on computed styles (body 8.7:1, muted 6.2:1, paper on terracotta-deep 5.8:1); the linter pairs surfaces, not text */
+/* Hallmark · answered F7 · one hairline box recipe for controls and cards is the system: a single containment layer, radius zero, no shadow */
+/* Espaço Aracati — v5.1 (Glein / Refero Styles)
+   v5.1: animações suavizadas sobre a v5.0 (durações 200–400ms, sem
+   bounce, sem escala exagerada): a troca de tela (viewIn) passa de 140ms
+   para 220ms, o check de conclusão (donePop) perde o overshoot de 1.10 e
+   o pulinho do ícone ao toque (iconPop) cai de 1.28 para 1.12. O resto do
+   sistema segue igual à v5.0:
    Realinhamento visual do admin ao sistema Glein (glein.wien):
-   fundo branco #ffffff, texto preto #000000, Warm Sand #ebe6dc só para
-   faixas/bandas e hovers suaves, cinza secundário #5c5c5c, cinza inativo
-   #b3b3b3 (nunca para texto legível sobre claro), superfícies #fafafa.
-   ZERO acento cromático: sem dourado, sem terracota, sem verde/vermelho/
-   azul. Status e semântica são transmitidos por PALAVRAS ("Pendente",
-   "Entregue", "Cancelado", "ERRO"), nunca só por cor. Botões de perigo
-   viram contorno preto; erros são texto preto com rótulo mono "ERRO".
+   fundo papel #FFF4EF, texto marrom escuro #7A2E1E, pêssego claro
+   #FFD6C2 para faixas/bandas e hovers suaves, marrom secundário
+   #8C4A36, pêssego pálido #D8A88F (nunca para texto legível sobre
+   claro), superfícies #FFD6C2. Paleta Peach Sorbet (v5.1, decisão do
+   usuário — o monocromo Glein cede); a estrutura Glein fica: grade
+   full-bleed, hairlines, raio zero, sem sombras, peso 400, mono nos
+   rótulos. Acento terracota #C24D33 (foco, detalhes) e terracota
+   aprofundado #A63E28 (fundo de botões com texto claro, 5.8:1).
+   Status e semântica são transmitidos por PALAVRAS ("Pendente",
+   "Entregue", "Cancelado", "Erro"), nunca só por cor. Botões de perigo
+   viram contorno marrom; erros são texto marrom com rótulo mono "Erro".
    Tipografia peso 400 em tudo. Grotesca: Inter 400 (local). Utilitária
    monoespaçada: 'IBM Plex Mono' 400 (local, com fallback para a pilha
    monospace do sistema) para rótulos, botões, abas, KPIs secundários e
@@ -19,93 +36,137 @@
    mantém o mapeamento existente, mas monocromático.
    Alvos de toque mínimos de 44px preservados. Contraste WCAG 2.2 AA.
    Sem dependências externas. Estrutura e classes intactas — o JS (v4.6)
-   não muda: nenhuma classe usada por app.js foi renomeada. */
+   não muda: nenhuma classe usada por app.js foi renomeada.
+   Hallmark (restyle): rótulos em frase normal, sem caixa alta nem
+   tracking (o Glein cede aqui); cores e fontes só via tokens; sidebar e
+   topbar fixas em vez de sticky (só um sticky top:0 por projeto, o da
+   vitrine); grade com minmax(0,1fr); overflow-x clip; erro de campo por
+   box-shadow em vez de borda 2px. */
 /* fontes locais: Inter 400 e IBM Plex Mono 400 em woff2 dentro do
    projeto — nada de CDN, funciona offline */
 @font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/inter-400.woff2) format('woff2')}
 @font-face{font-family:'IBM Plex Mono';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/plex-mono-400.woff2) format('woff2')}
 :root {
-  /* Paleta Glein — monocromo: branco, preto, Warm Sand, cinzas. */
-  --sand: #ebe6dc;
-  --bg: #ffffff;
-  --surface: #fafafa;
-  --surface-2: #ebe6dc;
-  --ink: #000000;
-  --heading: #000000;
-  --muted: #5c5c5c;
-  --inactive: #b3b3b3;
-  --line: #000000;
-  --line-soft: rgba(0, 0, 0, .22);
-  --line-strong: #000000;
-  --input-bg: #ffffff;
-  --btn-bg: #ffffff;
-  --btn-primary-bg: #000000;
-  --btn-primary-hover: #262626;
-  --btn-primary-fg: #ffffff;
-  --focus: #000000;
-  --panel-dark: #000000;
-  --on-inverse: #ffffff;
-  --online: #000000;
-  --nav-hover: #ebe6dc;
-  --pill-bg: #000000;
-  --pill-fg: #ffffff;
-  --pill-active-bg: #ffffff;
-  --pill-active-fg: #000000;
-  --pill-border: rgba(255, 255, 255, .3);
+  /* Peach Sorbet (v5.1): o monocromo Glein cede à paleta do usuário.
+     60-30-10: papel #FFF4EF (60), pêssego claro #FFD6C2 (30), acento
+     terracota #C24D33 e pêssego forte #FF7A59 (10), texto #7A2E1E.
+     Contraste verificado: texto escuro sobre papel 8.7:1, muted 6.2:1,
+     papel sobre terracota aprofundado 5.8:1. O terracota exato #C24D33
+     com texto branco dá 4.41:1 (abaixo dos 4.5:1 do AA), por isso os
+     fundos de texto usam o aprofundado #A63E28 (mesma família); o
+     #C24D33 exato fica para detalhes sem texto pequeno, anel de foco
+     e faixas. O pêssego forte #FF7A59 nunca carrega texto pequeno. */
+  --sand: #FFD6C2;
+  --bg: #FFF4EF;
+  --surface: #FFD6C2;
+  --surface-2: #FFD6C2;
+  --ink: #7A2E1E;
+  --heading: #7A2E1E;
+  --muted: #8C4A36;
+  --inactive: #D8A88F;
+  --line: #7A2E1E;
+  --line-soft: rgba(122, 46, 30, .22);
+  --line-strong: #7A2E1E;
+  --input-bg: #FFF4EF;
+  --btn-bg: #FFF4EF;
+  --btn-primary-bg: #A63E28;
+  --btn-primary-hover: #7A2E1E;
+  --btn-primary-fg: #FFF4EF;
+  --focus: #C24D33;
+  --panel-dark: #7A2E1E;
+  --on-inverse: #FFF4EF;
+  --online: #7A2E1E;
+  --nav-hover: #FFD6C2;
+  --pill-bg: #7A2E1E;
+  --pill-fg: #FFF4EF;
+  --pill-active-bg: #FFF4EF;
+  --pill-active-fg: #7A2E1E;
+  --pill-border: rgba(255, 244, 239, .3);
   --pill-shadow: none;
   --radius: 0;
   --radius-lg: 0;
   --card-highlight: none;
   --shadow: none;
   --shadow-lift: none;
-  --ring: rgba(0, 0, 0, .32);
-  --accent-strong: #000000;
-  --accent-strong-fg: #ffffff;
-  --help-bg: #fafafa;
-  --help-border: #000000;
+  --ring: rgba(122, 46, 30, .32);
+  --accent-strong: #7A2E1E;
+  --accent-strong-fg: #FFF4EF;
+  --help-bg: #FFD6C2;
+  --help-border: #7A2E1E;
+  /* Hallmark 48: nenhuma cor literal fora deste bloco. Véu dos
+     backdrops, seleção, brilho do skeleton, fundo do QR (papel claro
+     para o scanner ler), fundo/tinta de impressão e fundo do vídeo. */
+  --topbar-h: 64px;
+  --scrim: rgba(122, 46, 30, .6);
+  --selection: rgba(194, 77, 51, .22);
+  --shimmer: rgba(255, 244, 239, .7);
+  --qr-bg: #FFF4EF;
+  --print-bg: #FFF4EF;
+  --print-ink: #7A2E1E;
+  --video-bg: #7A2E1E;
+  --accent: #C24D33;
+  --accent-deep: #A63E28;
+  --peach: #FF7A59;
+  --peach-soft: #FFA98A;
+  --ripple: rgba(255, 244, 239, .35);
   --font-grotesque: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* Hallmark 64: o mono é a face outlier do tema (a voz utilitária). */
+  --font-outlier: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --ease-studio: cubic-bezier(.22, 1, .36, 1);
 }
 [data-theme="dark"] {
-  /* Tema escuro monocromático: preto, branco e cinzas. O cinza inativo
-     #b3b3b3 sobre preto tem ~7:1, então pode ser o texto secundário. */
-  --sand: #1c1c1c;
-  --bg: #000000;
-  --surface: #111111;
-  --surface-2: #1c1c1c;
-  --ink: #ffffff;
-  --heading: #ffffff;
-  --muted: #b3b3b3;
-  --inactive: #666666;
-  --line: #ffffff;
-  --line-soft: rgba(255, 255, 255, .25);
-  --line-strong: #ffffff;
-  --input-bg: #111111;
-  --btn-bg: #111111;
-  --btn-primary-bg: #ffffff;
-  --btn-primary-hover: #e5e5e5;
-  --btn-primary-fg: #000000;
-  --focus: #ffffff;
-  --panel-dark: #000000;
-  --on-inverse: #ffffff;
-  --online: #ffffff;
-  --nav-hover: #1c1c1c;
-  --pill-bg: #ffffff;
-  --pill-fg: #000000;
-  --pill-active-bg: #000000;
-  --pill-active-fg: #ffffff;
-  --pill-border: rgba(0, 0, 0, .3);
-  --ring: rgba(255, 255, 255, .32);
-  --accent-strong: #ffffff;
-  --accent-strong-fg: #000000;
-  --help-bg: #111111;
-  --help-border: #ffffff;
+  /* Tema escuro Peach Sorbet: marrom escuro #7A2E1E como papel, pêssego
+     claro #FFD6C2 como texto secundário (7.0:1 sobre o fundo), pêssego
+     médio #FFA98A como acento claro (5.05:1 com texto escuro) e
+     superfícies em marrons derivados da mesma família. */
+  --sand: #8A3A24;
+  --bg: #7A2E1E;
+  --surface: #8A3A24;
+  --surface-2: #9A4630;
+  --ink: #FFF4EF;
+  --heading: #FFF4EF;
+  --muted: #FFD6C2;
+  --inactive: #C98A6E;
+  --line: #FFA98A;
+  --line-soft: rgba(255, 214, 194, .25);
+  --line-strong: #FFD6C2;
+  --input-bg: #8A3A24;
+  --btn-bg: #8A3A24;
+  --btn-primary-bg: #FFA98A;
+  --btn-primary-hover: #FFD6C2;
+  --btn-primary-fg: #7A2E1E;
+  --focus: #FFA98A;
+  --panel-dark: #5A2415;
+  --on-inverse: #FFF4EF;
+  --online: #FFA98A;
+  --nav-hover: #8A3A24;
+  --pill-bg: #FFF4EF;
+  --pill-fg: #7A2E1E;
+  --pill-active-bg: #7A2E1E;
+  --pill-active-fg: #FFF4EF;
+  --pill-border: rgba(122, 46, 30, .3);
+  --ring: rgba(255, 169, 138, .4);
+  --accent-strong: #FFA98A;
+  --accent-strong-fg: #7A2E1E;
+  --help-bg: #8A3A24;
+  --help-border: #FFD6C2;
+  /* Hallmark 48: seleção e brilho do skeleton no tema escuro; o resto
+     dos tokens novos não muda (o QR continua papel claro, a impressão
+     continua escuro sobre papel claro, o vídeo continua marrom). */
+  --scrim: rgba(58, 20, 12, .65);
+  --selection: rgba(255, 169, 138, .35);
+  --shimmer: rgba(255, 122, 89, .3);
+  --accent: #FF7A59;
+  --accent-deep: #FFA98A;
+  --peach: #FF7A59;
+  --peach-soft: #FFA98A;
+  --ripple: rgba(122, 46, 30, .3);
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; padding: 0; }
+html, body { margin: 0; padding: 0; overflow-x: clip; }
 html {
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
@@ -119,9 +180,8 @@ body {
   color: var(--ink);
   font-size: 1rem;
   line-height: 1.55;
-  overflow-x: hidden;
 }
-body.modal-open { overflow: hidden; }
+body.modal-open { overflow: clip; }
 
 /* ---------- Tipografia: peso 400 em tudo, hierarquia só por tamanho ----------
    Escala Major Third 1.25 a partir de 16px: 16 / 20 / 25 / 31,25. */
@@ -135,16 +195,24 @@ h1 {
   line-height: 1.1;
   letter-spacing: -.02em;
   margin: 0 0 .45rem;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 h2 {
   font-size: 1.5625rem;
   line-height: 1.22;
   letter-spacing: -.01em;
   margin: 0 0 .6rem;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 h3 {
   font-size: 1.25rem;
   margin: 0 0 .4rem;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 strong, b { font-weight: 400; }
 a { color: var(--ink); text-underline-offset: 3px; }
@@ -171,24 +239,27 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--ink);
 }
 input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
-  border: 2px solid var(--ink);
+  /* Hallmark 39a: estado de erro sem mudar a borda — o anel é um
+     box-shadow interno de 1px; a borda continua 1px como nos demais
+     campos, sem deslocar o layout. */
+  border: 1px solid var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 /* Rótulos em mono (família utilitária do Glein). */
 label { display: block; font-family: var(--font-mono); font-weight: 400; font-size: .86rem; margin: .75rem 0 .28rem; color: var(--heading); }
 table { width: 100%; border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .6rem .65rem; border-bottom: 1px solid var(--line-soft); vertical-align: middle; overflow-wrap: anywhere; }
-th { font-family: var(--font-mono); color: var(--muted); font-size: .76rem; font-weight: 400; text-transform: uppercase; letter-spacing: .1em; }
+th { font-family: var(--font-mono); color: var(--muted); font-size: .76rem; font-weight: 400; }
 tbody tr:last-child td { border-bottom: 0; }
-::selection { background: rgba(0, 0, 0, .18); color: var(--ink); }
-[data-theme="dark"] ::selection { background: rgba(255, 255, 255, .25); color: var(--ink); }
+::selection { background: var(--selection); color: var(--ink); }
 
 /* ---------- Faixa contida (assinatura visual Aracati) ----------
    Monocromo: preto e Warm Sand, sem dourado. */
 .woven-strip {
   height: 4px;
   border-radius: 0;
-  background: repeating-linear-gradient(90deg, var(--ink) 0 22px, var(--sand) 22px 44px);
+  background: repeating-linear-gradient(90deg, var(--ink) 0 22px, var(--peach) 22px 44px);
 }
 
 /* ---------- Ícones SVG inline ---------- */
@@ -223,7 +294,7 @@ tbody tr:last-child td { border-bottom: 0; }
   from { opacity: .94; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.view-enter { animation: viewIn .14s var(--ease-studio); }
+.view-enter { animation: viewIn .22s var(--ease-studio); }
 /* entrada em sequência (jorgedaweb-ux-motion): os KPIs do Painel entram
    um depois do outro, não todos de uma vez — 200 ms, atrasos de até
    90 ms, só opacidade e 6 px, para não piscar a cada redesenho. */
@@ -232,10 +303,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .view-enter .kpi:nth-child(3) { animation-delay: .06s; }
 .view-enter .kpi:nth-child(4) { animation-delay: .09s; }
 /* ícone que anima ao tocar (padrão 5 das 10 barras de menu): o ícone dá
-   um pulinho quando o dedo toca — confirma o toque antes da troca de tela. */
+   um pulinho quando o dedo toca — confirma o toque antes da troca de tela.
+   v5.1: sem exagero — 1.12 em vez de 1.28. */
 @keyframes iconPop {
   0% { transform: scale(1); }
-  40% { transform: scale(1.28) translateY(-2px); }
+  40% { transform: scale(1.12) translateY(-1px); }
   100% { transform: scale(1); }
 }
 .bottom-link:active .bottom-icon svg, .nav-link:active .icon { animation: iconPop .32s var(--ease-studio); }
@@ -254,8 +326,7 @@ tbody tr:last-child td { border-bottom: 0; }
 @keyframes shimmer { to { transform: translateX(100%); } }
 .skeleton { position: relative; overflow: hidden; background: var(--surface-2); border-radius: 0; color: transparent !important; }
 .skeleton * { visibility: hidden; }
-.skeleton::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .5), transparent); animation: shimmer 1.2s infinite; transform: translateX(-100%); }
-[data-theme="dark"] .skeleton::after { background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .08), transparent); }
+.skeleton::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--shimmer), transparent); animation: shimmer 1.2s infinite; transform: translateX(-100%); }
 
 .btn {
   transition: transform .14s var(--ease-studio), background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
@@ -306,6 +377,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .login-card {
   background: var(--surface);
   border: 1px solid var(--line);
+  color: var(--ink);
   max-width: 436px;
   width: 100%;
   padding: 2rem;
@@ -328,14 +400,14 @@ tbody tr:last-child td { border-bottom: 0; }
   color: var(--ink);
   background: var(--surface-2);
 }
-.tagline { font-family: var(--font-mono); font-size: .72rem; font-weight: 400; letter-spacing: .18em; color: var(--muted); margin: .45rem 0; }
+.tagline { font-family: var(--font-mono); font-size: .72rem; font-weight: 400; color: var(--muted); margin: .45rem 0; }
 .slogan { font-family: var(--font-grotesque); color: var(--muted); margin: .7rem 0 0; font-size: .98rem; }
 .login-note { font-size: .84rem; color: var(--muted); margin-top: .85rem; }
 .login-legal { text-align: center; margin-top: .6rem; }
 .login-legal a { display: inline-flex; align-items: center; min-height: 44px; padding: .35rem .4rem; font-size: .86rem; font-weight: 400; }
-/* Erros: texto preto com rótulo mono "ERRO" — nunca só por cor. */
+/* Erros: texto preto com rótulo mono "Erro" — nunca só por cor. */
 .error { font-family: var(--font-mono); color: var(--ink); font-weight: 400; font-size: .86rem; margin: .5rem 0; }
-.error::before { content: "ERRO — "; }
+.error::before { content: "Erro: "; }
 .login-theme { text-align: center; margin-top: .9rem; }
 /* forma principal em destaque (jorgedaweb-conversao): o botão de entrar
    é o maior elemento do cartão (52 px) e a primeira coisa que o polegar
@@ -347,7 +419,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .sidebar-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, .6);
+  background: var(--scrim);
   z-index: 45;
   /* aparece e some com fade; fechado, nunca captura toque. O JS tira o
      atributo hidden só depois do fade (ver setSidebarOpen). */
@@ -363,11 +435,16 @@ tbody tr:last-child td { border-bottom: 0; }
   color: var(--ink);
   display: flex;
   flex-direction: column;
-  position: sticky;
+  /* Hallmark 56: só um sticky top:0 por projeto (o da vitrine). A
+     sidebar é fixa: a gaveta do celular já era fixa, e o desktop usa o
+     mesmo mecanismo de app shell — .main compensa com margin-left. */
+  position: fixed;
+  left: 0;
   top: 0;
   height: 100vh;
   overflow-y: auto;
   border-right: 1px solid var(--line);
+  z-index: 70;
 }
 .sidebar .logo-block { padding: 1.25rem 1.2rem .65rem; text-align: center; position: relative; }
 .btn.sidebar-close {
@@ -385,7 +462,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .sidebar .tagline { color: var(--muted); }
 .sidebar .woven-strip { margin: .45rem 1.2rem; }
 #main-nav { padding: .6rem .85rem; flex: 1; }
-.nav-group { font-family: var(--font-mono); font-size: .72rem; font-weight: 400; letter-spacing: .15em; color: var(--muted); margin: 1.05rem .45rem .35rem; text-transform: uppercase; }
+.nav-group { font-family: var(--font-mono); font-size: .72rem; font-weight: 400; color: var(--muted); margin: 1.05rem .45rem .35rem; }
 .nav-link {
   display: flex;
   align-items: center;
@@ -398,8 +475,6 @@ tbody tr:last-child td { border-bottom: 0; }
   font-family: var(--font-mono);
   font-size: .85rem;
   font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: .07em;
 }
 .nav-link:hover { background: var(--nav-hover); }
 .nav-link.active {
@@ -420,20 +495,25 @@ tbody tr:last-child td { border-bottom: 0; }
 .offline-badge.is-offline::before { content: "● "; color: var(--ink); }
 .version { font-family: var(--font-mono); margin: .35rem 0 0; opacity: .88; }
 
-.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; margin-left: 268px; padding-top: var(--topbar-h); }
 .topbar {
   display: flex;
   align-items: center;
   gap: .75rem;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-  padding: .65rem 1.25rem;
-  position: sticky;
+  padding: .55rem 1.25rem;
+  /* Hallmark 56: fixa em vez de sticky (ver .sidebar). A altura é o
+     token --topbar-h e o .main compensa com padding-top. */
+  position: fixed;
   top: 0;
+  left: 268px;
+  right: 0;
+  height: var(--topbar-h);
   z-index: 20;
   box-shadow: none;
 }
-.topbar-title { font-family: var(--font-mono); font-weight: 400; letter-spacing: .05em; color: var(--heading); white-space: nowrap; font-size: 1rem; }
+.topbar-title { font-family: var(--font-mono); font-weight: 400; color: var(--heading); white-space: nowrap; font-size: 1rem; }
 .top-strip { flex: 1; min-width: 24px; }
 .topbar-right { display: flex; align-items: center; gap: .55rem; margin-left: auto; min-width: 0; flex-shrink: 0; }
 .topbar-offline {
@@ -477,14 +557,13 @@ tbody tr:last-child td { border-bottom: 0; }
   font-family: var(--font-mono);
   font-size: .75rem;
   font-weight: 400;
-  letter-spacing: .18em;
-  text-transform: uppercase;
   color: var(--ink);
   margin: 0 0 .35rem;
 }
 .hero {
   background: var(--surface);
   border: 1px solid var(--line);
+  color: var(--ink);
   border-radius: 0;
   padding: 1.05rem 1.35rem;
   margin-bottom: .9rem;
@@ -508,6 +587,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .hero-stamp {
   background: var(--surface-2);
   border: 1px solid var(--line);
+  color: var(--ink);
   border-radius: 0;
   padding: .75rem 1.05rem;
   min-width: 210px;
@@ -525,16 +605,14 @@ tbody tr:last-child td { border-bottom: 0; }
   font-family: var(--font-mono);
   font-size: .78rem;
   font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: .08em;
   color: var(--muted);
   margin-bottom: .25rem;
 }
 .hero-stamp-sub { font-size: .84rem; color: var(--muted); margin: .25rem 0 0; }
 
 /* ---------- Componentes ---------- */
-/* Botões: mono caixa alta com tracking largo (sistema Glein). O
-   primário é preto com texto branco (invertido no tema escuro). */
+/* Botões: mono em frase normal (Hallmark: sem caixa alta nem tracking).
+   O primário é preto com texto branco (invertido no tema escuro). */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -549,8 +627,6 @@ tbody tr:last-child td { border-bottom: 0; }
   text-decoration: none;
   font-family: var(--font-mono);
   font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: .08em;
   font-size: .86rem;
 }
 .btn:hover:not(:disabled) { border-color: var(--ink); background: var(--sand); }
@@ -584,7 +660,7 @@ tbody tr:last-child td { border-bottom: 0; }
   padding: .92rem 1.05rem;
   box-shadow: none;
 }
-.kpi .kpi-label { font-family: var(--font-mono); font-size: .78rem; font-weight: 400; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+.kpi .kpi-label { font-family: var(--font-mono); font-size: .78rem; font-weight: 400; color: var(--muted); }
 .kpi .kpi-value {
   font-family: var(--font-grotesque);
   font-size: 1.5625rem;
@@ -599,6 +675,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .card {
   background: var(--surface);
   border: 1px solid var(--line);
+  color: var(--ink);
   border-radius: 0;
   padding: 1.2rem 1.3rem;
   box-shadow: none;
@@ -610,7 +687,7 @@ tbody tr:last-child td { border-bottom: 0; }
    preto). O status é transmitido pela PALAVRA, nunca pela cor — por
    isso .badge-green, .badge-orange e .badge-red são idênticos ao .badge
    base; as classes seguem existindo porque o JS as usa. */
-.badge { display: inline-block; padding: .2rem .6rem; border: 1px solid var(--ink); border-radius: 0; font-family: var(--font-mono); font-size: .75rem; font-weight: 400; background: var(--surface); color: var(--ink); white-space: nowrap; text-transform: uppercase; letter-spacing: .05em; }
+.badge { display: inline-block; padding: .2rem .6rem; border: 1px solid var(--ink); border-radius: 0; font-family: var(--font-mono); font-size: .75rem; font-weight: 400; background: var(--surface); color: var(--ink); white-space: nowrap; }
 .badge-orange { background: var(--surface); color: var(--ink); }
 .badge-green { background: var(--surface); color: var(--ink); }
 .badge-red { background: var(--surface); color: var(--ink); }
@@ -645,8 +722,6 @@ tbody tr:last-child td { border-bottom: 0; }
   font-family: var(--font-mono);
   font-weight: 400;
   font-size: .85rem;
-  text-transform: uppercase;
-  letter-spacing: .08em;
 }
 .tab:hover { border-color: var(--ink); }
 .tab.active { background: var(--accent-strong); color: var(--accent-strong-fg); border-color: var(--accent-strong); }
@@ -689,7 +764,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .qty-stepper .qty-num { min-width: 2rem; text-align: center; font-weight: 400; font-variant-numeric: tabular-nums; }
 
 /* Modais */
-.modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: flex; align-items: flex-start; justify-content: center; padding: 2rem 1rem; z-index: 100; overflow-y: auto; }
+.modal-backdrop { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: flex-start; justify-content: center; padding: 2rem 1rem; z-index: 100; overflow-y: auto; }
 .modal { background: var(--surface); border: 1px solid var(--line); border-radius: 0; max-width: 650px; width: 100%; padding: 1.5rem; box-shadow: none; }
 .modal h2 { margin-top: 0; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .85rem; }
@@ -719,11 +794,11 @@ tbody tr:last-child td { border-bottom: 0; }
        <div class="done-actions"> botões: principal volta ao fluxo
          (ex.: "Nova venda", "Ver pedidos") e secundário vai ao resumo </div>
      </div>
-   O check entra com um pulo (donePop) e um anel que se expande (doneRing):
-   o auge da tarefa fica visível — é o "pico" que a pessoa vai lembrar. */
+   O check entra com um crescimento suave (donePop) e um anel que se
+   expande (doneRing): o auge da tarefa fica visível — é o "pico" que a
+   pessoa vai lembrar. v5.1: sem overshoot (era scale 1.10 no meio). */
 @keyframes donePop {
-  0% { transform: scale(.5); opacity: 0; }
-  60% { transform: scale(1.1); opacity: 1; }
+  0% { transform: scale(.92); opacity: 0; }
   100% { transform: scale(1); opacity: 1; }
 }
 @keyframes doneRing {
@@ -753,7 +828,7 @@ tbody tr:last-child td { border-bottom: 0; }
 
 .consent-banner { position: fixed; left: 0; right: 0; bottom: 0; background: var(--panel-dark); color: var(--on-inverse); padding: .95rem 1.25rem; display: flex; gap: 1rem; align-items: center; justify-content: center; flex-wrap: wrap; z-index: 90; }
 .consent-banner p { margin: 0; max-width: 720px; }
-.consent-banner a { color: #ffffff; font-weight: 400; }
+.consent-banner a { color: var(--on-inverse); font-weight: 400; }
 
 .label-print {
   display: flex;
@@ -783,11 +858,11 @@ tbody tr:last-child td { border-bottom: 0; }
 .piece-photo-empty svg { width: 52%; height: 52%; }
 .photo-box .photo-label { display: block; font-family: var(--font-mono); font-weight: 400; font-size: .86rem; margin: .75rem 0 .28rem; color: var(--heading); }
 .photo-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }
-.photo-status { font-family: var(--font-mono); font-size: .86rem; color: var(--muted); margin: .45rem 0 0; font-weight: 400; }
+.photo-status { font-family: var(--font-mono); font-size: .86rem; color: var(--muted); margin: .45rem 0 0; font-weight: 400; font-variant-numeric: tabular-nums; }
 #photo-preview { margin-top: .45rem; }
 #photo-preview:empty { display: none; }
 
-.qr-canvas { border: 1px solid var(--line-strong); border-radius: 0; background: #fff; flex-shrink: 0; image-rendering: pixelated; }
+.qr-canvas { border: 1px solid var(--line-strong); border-radius: 0; background: var(--qr-bg); flex-shrink: 0; image-rendering: pixelated; }
 .sector { border: 1px solid var(--line); border-radius: 0; padding: 1.1rem 1.2rem; background: var(--surface); margin-bottom: .9rem; box-shadow: none; }
 .card-spaced { margin-top: 1rem; }
 .label-actions { margin-left: auto; display: flex; gap: .45rem; flex-wrap: wrap; }
@@ -864,36 +939,39 @@ tbody tr:last-child td { border-bottom: 0; }
   body.printing-labels #print-sheet { display: block !important; position: static; }
   body.printing-receipt .app, body.printing-receipt .view { display: none !important; }
   body.printing-receipt #print-sheet { display: block !important; position: static; }
-  body { background: #fff !important; background-image: none !important; color: #000 !important; }
+  body { background: var(--print-bg) !important; background-image: none !important; color: var(--print-ink) !important; }
   #print-sheet { display: block; }
   .print-label {
     width: 72mm;
     margin: 0 auto 4mm;
     padding: 2mm 1mm 4mm;
     text-align: center;
-    color: #000;
-    background: #fff;
+    color: var(--print-ink);
+    background: var(--print-bg);
     break-inside: avoid;
     page-break-inside: avoid;
-    border-bottom: 1px dashed #000;
+    border-bottom: 1px dashed var(--print-ink);
   }
   .print-label:last-child { border-bottom: 0; }
   .print-label canvas { width: 48mm; height: 48mm; image-rendering: pixelated; border: 0; }
-  .print-name { font-family: Inter, sans-serif; font-size: 12.5pt; font-weight: 400; margin: 2mm 0 1mm; color: #000; }
-  .print-sku { font-family: 'IBM Plex Mono', monospace; font-size: 14pt; font-weight: 400; letter-spacing: .06em; margin: 0 0 1mm; color: #000; }
-  .print-meta { font-size: 9.5pt; margin: .5mm 0 0; color: #000; }
+  .print-name { font-family: var(--font-grotesque); font-size: 12.5pt; font-weight: 400; margin: 2mm 0 1mm; color: var(--print-ink); }
+  .print-sku { font-family: var(--font-mono); font-size: 14pt; font-weight: 400; letter-spacing: .06em; margin: 0 0 1mm; color: var(--print-ink); }
+  .print-meta { font-size: 9.5pt; margin: .5mm 0 0; color: var(--print-ink); }
   /* Recibo: linhas simples, total em destaque, sem cor. */
-  .print-receipt { width: 72mm; margin: 0 auto; padding: 2mm 0; color: #000; background: #fff; font-size: 10pt; line-height: 1.45; }
+  .print-receipt { width: 72mm; margin: 0 auto; padding: 2mm 0; color: var(--print-ink); background: var(--print-bg); font-size: 10pt; line-height: 1.45; }
   .print-receipt .print-shop { font-size: 13pt; font-weight: 400; text-align: center; letter-spacing: .04em; }
   .print-receipt .print-sub { font-size: 9pt; text-align: center; }
   .print-receipt .print-title { font-size: 12pt; font-weight: 400; text-align: center; margin: 2mm 0 1mm; }
-  .print-receipt .print-sep { text-align: center; color: #000; margin: 1.5mm 0; letter-spacing: .1em; }
+  .print-receipt .print-sep { text-align: center; color: var(--print-ink); margin: 1.5mm 0; letter-spacing: .1em; }
   .print-receipt .print-r { display: flex; justify-content: space-between; gap: 4mm; }
   .print-receipt .print-total { font-size: 13pt; font-weight: 400; text-align: right; margin: 1mm 0; }
   .print-receipt .print-thanks { text-align: center; font-weight: 400; margin-top: 2mm; }
   /* Impressão comum (fora das etiquetas): sem navegação, sem cor. */
   body:not(.printing-labels) .sidebar, body:not(.printing-labels) .topbar { display: none !important; }
   body:not(.printing-labels) .app { display: block; }
+  /* Hallmark 56: com a sidebar fixa, o .main precisa zerar a margem
+     na impressão, senão a página sai deslocada para a direita. */
+  body:not(.printing-labels) .main { margin-left: 0; padding-top: 0; }
   body:not(.printing-labels) .view { max-width: none; padding: 0; }
 }
 
@@ -910,7 +988,7 @@ img, video, canvas { max-width: 100%; }
 }
 .help-box strong { color: var(--heading); }
 .steps { list-style: none; display: flex; flex-wrap: wrap; gap: .45rem; padding: 0; margin: 0 0 1rem; }
-.steps li { flex: 1 1 140px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 0; padding: .6rem .85rem; font-family: var(--font-mono); font-size: .85rem; font-weight: 400; text-align: center; color: var(--ink); text-transform: uppercase; letter-spacing: .06em; }
+.steps li { flex: 1 1 140px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 0; padding: .6rem .85rem; font-family: var(--font-mono); font-size: .85rem; font-weight: 400; text-align: center; color: var(--ink); }
 .steps li.active { background: var(--accent-strong); color: var(--accent-strong-fg); border-color: var(--accent-strong); font-weight: 400; }
 .steps li.done { background: var(--accent-strong); color: var(--accent-strong-fg); border-color: var(--accent-strong); font-weight: 400; }
 .form-step[hidden] { display: none; }
@@ -920,13 +998,15 @@ img, video, canvas { max-width: 100%; }
 details.advanced { background: var(--surface-2); border: 1px solid var(--line); border-radius: 0; padding: .6rem .95rem; margin-top: .8rem; }
 details.advanced summary { cursor: pointer; font-weight: 400; min-height: 44px; display: flex; align-items: center; }
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-#scan-video { width: 100%; max-height: 340px; object-fit: cover; border-radius: 0; background: #000; }
+#scan-video { width: 100%; max-height: 340px; object-fit: cover; border-radius: 0; background: var(--video-bg); }
 
 /* Menu de baixo: só aparece no celular */
 .bottom-nav { display: none; }
 
 @media (min-width: 821px) and (max-width: 1080px) {
   .sidebar { width: 236px; }
+  .main { margin-left: 236px; }
+  .topbar { left: 236px; }
   .view { padding: 1.2rem; }
   .hero { grid-template-columns: 1fr; }
   .date-chip { display: none; }
@@ -943,6 +1023,9 @@ details.advanced summary { cursor: pointer; font-weight: 400; min-height: 44px; 
     will-change: transform;
     box-shadow: none;
   }
+  /* a topbar fixa volta para a largura total e o .main zera a margem */
+  .topbar { left: 0; }
+  .main { margin-left: 0; }
   .sidebar.open { transform: translateX(0); }
   .btn.sidebar-close { display: inline-flex; }
   .btn.menu-btn { display: inline-flex; }
@@ -1022,7 +1105,7 @@ details.advanced summary { cursor: pointer; font-weight: 400; min-height: 44px; 
     border: 1px solid var(--pill-border);
     border-radius: 0;
     box-shadow: none;
-    padding: 5px 6px;
+    padding: 4px 8px;
   }
   .bottom-link {
     flex: 1;
@@ -1038,8 +1121,6 @@ details.advanced summary { cursor: pointer; font-weight: 400; min-height: 44px; 
     font-family: var(--font-mono);
     font-size: .72rem;
     font-weight: 400;
-    text-transform: uppercase;
-    letter-spacing: .08em;
     background: none;
     border: 0;
     border-radius: 0;
@@ -1124,6 +1205,38 @@ details.advanced summary { cursor: pointer; font-weight: 400; min-height: 44px; 
   .date-chip { display: none; }
   .pass-toggle { min-width: 68px; padding: .5rem .45rem; font-size: .8rem; }
 }
+
+/* ---------- Micro-interações (ABC of UI, @anside_design) ----------
+   Só transform/opacity (nunca width/height/top/left, nunca transition:
+   all); o bloco prefers-reduced-motion abaixo desliga todas. */
+/* Day/Night: a lua gira ao virar sol (o JS troca o desenho; o giro é CSS). */
+.theme-btn svg { transition: transform .35s var(--ease-studio); }
+html[data-theme="dark"] .theme-btn svg { transform: rotate(180deg); }
+html[data-theme="dark"] .theme-btn:active svg { transform: rotate(152deg) scale(.92); }
+/* Toggle de som: o ícone encolhe e esmaece ao silenciar. */
+.sound-btn svg { transition: transform .25s ease, opacity .25s ease; }
+.sound-btn.is-muted svg { transform: scale(.92); opacity: .7; }
+/* Tab Switch: a troca de aba desliza suave (fundo e cor). */
+.tab { transition: background-color .25s ease, color .25s ease, border-color .25s ease; }
+/* Accordion: o marcador gira ao abrir e o conteúdo entra suave. */
+details.advanced summary { list-style: none; }
+details.advanced summary::-webkit-details-marker { display: none; }
+details.advanced summary::before { content: '›'; display: inline-block; margin-right: .5rem; transition: transform .3s var(--ease-studio); font-size: 1.1em; line-height: 1; }
+details.advanced[open] summary::before { transform: rotate(90deg); }
+details.advanced[open] > *:not(summary) { animation: fadeUp .3s var(--ease-studio); }
+/* Checkbox: o passo marcado esmaece (concluído). */
+.check-item span { transition: opacity .25s ease; }
+.check-item input:checked + span { opacity: .6; }
+/* Notification: o selo de pendentes dá um pulinho quando cresce. */
+@keyframes badgePop { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
+.nav-badge.bump { animation: badgePop .35s var(--ease-studio); }
+/* Unlock: o cartão de login sai com fade ao entrar. */
+@keyframes loginOut { to { opacity: 0; transform: translateY(-8px) scale(.98); } }
+.login-card.leaving { animation: loginOut .24s ease both; }
+/* Ripple Tap: ao tocar no CTA principal, um círculo claro nasce do centro. */
+.btn-primary { position: relative; overflow: hidden; }
+.btn-primary::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at center, var(--ripple) 0%, transparent 65%); opacity: 0; transform: scale(.5); transition: opacity .45s ease, transform .45s var(--ease-studio); pointer-events: none; }
+.btn-primary:active::before { opacity: 1; transform: scale(1.5); transition-duration: .12s; }
 
 /* ---------- Respeitar quem prefere sem animação ---------- */
 @media (prefers-reduced-motion: reduce) {

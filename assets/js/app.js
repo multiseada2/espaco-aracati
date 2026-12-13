@@ -1279,7 +1279,7 @@ var HELP = {
   '/verificar': 'Passo 1: digite o código que está na etiqueta da peça (exemplo: EA-PAL-100) ou toque em “Ler com a câmera” e aponte para o quadradinho da etiqueta. Passo 2: toque em “Verificar peça”.',
   '/repasses-do-dia': 'Aqui você confere tudo que foi vendido no dia e quanto cada artesã vai receber.',
   '/sales': 'Passo 1: escolha as peças. Passo 2: confira o carrinho. Passo 3: escolha como o cliente vai pagar e toque em “Finalizar venda”.',
-  '/pedidos': 'Aqui chegam os pedidos feitos na vitrine (landing). Toque em “Marcar entregue” quando o cliente retirar a peça: o estoque baixa na hora. Se voltar para pendente ou cancelar um pedido entregue, o estoque volta. Toque em “Recibo” para imprimir o comprovante.',
+  '/pedidos': 'Aqui chegam os pedidos feitos na vitrine (landing). O pedido já baixa o estoque quando é feito, então a peça fica reservada. Toque em “Marcar entregue” quando o cliente retirar a peça: entregar só confirma a retirada e não mexe no estoque. Cancelar devolve o estoque. Voltar para pendente não mexe no estoque. Toque em “Recibo” para imprimir o comprovante.',
   '/inventory': 'Aqui ficam todas as peças. Toque em “+ Cadastrar peça” para colocar uma peça nova, ou em “Editar” para mudar preço e quantidade.',
   '/artesaos': 'Aqui ficam as pessoas que fazem as peças. Toque em “Cadastrar artesã(o)” para incluir alguém novo. Para apagar uma pessoa, primeiro ela não pode ter nenhuma peça cadastrada.',
   '/labels': 'Aqui ficam as etiquetas com o código de cada peça. O quadradinho da etiqueta é um QR de verdade: qualquer leitor de QR lê o código. Toque em “Imprimir” para imprimir em etiqueta térmica e depois em “Já imprimi” ou “Já colei”.',
@@ -1340,6 +1340,15 @@ function setSidebarOpen(open) {
   });
 }
 
+/* Notification (ABC of UI): última contagem de pendentes vista pelo
+   selo do menu — o pulinho só dispara quando a contagem cresce.
+   O selo é recriado a cada renderNav() e quase todo caminho chama
+   renderNav() duas vezes seguidas (direto + via render()); sem o
+   "armado", o segundo redesenho apagaria o .bump no mesmo instante e o
+   pulinho nunca seria visto. Por isso o armado sobrevive ~2 s e cada
+   redesenho nesse intervalo recoloca a classe no selo novo. */
+var lastPendingBadgeCount = 0;
+var badgeBumpArmed = false, badgeBumpTimer = null;
 function renderNav() {
   var nav = $('#main-nav');
   var route = currentRoute();
@@ -1352,6 +1361,17 @@ function renderNav() {
       return '<a class="nav-link' + active + '" href="' + it.hash + '"' + (active ? ' aria-current="page"' : '') + '>' + icon(it.icon) + esc(it.label) + badge + '</a>';
     }).join('');
   }).join('');
+  /* Notification (ABC of UI): o selo de pendentes dá um pulinho quando
+     a contagem cresce (chegou pedido novo). */
+  var badgeEl = nav.querySelector('.nav-badge');
+  if (badgeEl && pendingOrders > lastPendingBadgeCount) badgeBumpArmed = true;
+  if (badgeEl && badgeBumpArmed) {
+    badgeEl.classList.add('bump');
+    if (!badgeBumpTimer) {
+      badgeBumpTimer = setTimeout(function () { badgeBumpArmed = false; badgeBumpTimer = null; }, 2000);
+    }
+  }
+  lastPendingBadgeCount = pendingOrders;
   document.querySelectorAll('#bottom-nav .bottom-link[data-route]').forEach(function (a) {
     var isActive = a.dataset.route === route;
     a.classList.toggle('active', isActive);
@@ -1363,8 +1383,18 @@ function renderNav() {
 function showApp() {
   var user = currentUser();
   if (!user) { showLogin(); return; }
-  $('#login-view').hidden = true;
-  $('#app-view').hidden = false;
+  /* Unlock (ABC of UI): o cartão de login sai com fade antes de o
+     painel aparecer; se o login já estava escondido, troca na hora. */
+  var loginView = $('#login-view');
+  var appView = $('#app-view');
+  if (!loginView.hidden) {
+    var card = loginView.querySelector('.login-card');
+    if (card) card.classList.add('leaving');
+    setTimeout(function () { loginView.hidden = true; appView.hidden = false; }, 240);
+  } else {
+    loginView.hidden = true;
+    appView.hidden = false;
+  }
   $('#user-chip').innerHTML = '<span class="user-name">' + esc(user.username) + '</span><span class="user-role"> · ' + esc(user.role) + '</span>';
   $('#user-chip').title = user.username + ' · ' + user.role;
   snapshotPendingOrders();
@@ -1381,6 +1411,8 @@ function showLogin(msg) {
   setSidebarOpen(false);
   $('#app-view').hidden = true;
   $('#login-view').hidden = false;
+  var card = document.querySelector('#login-view .login-card');
+  if (card) card.classList.remove('leaving');
   var errEl = $('#login-error');
   if (msg) { errEl.textContent = msg; errEl.hidden = false; } else { errEl.hidden = true; }
 }
@@ -2079,12 +2111,15 @@ function renderSales(view) {
 /* ---------------- 4b. Pedidos da vitrine ----------------
    Pedidos feitos pelos clientes na landing (landing.html) caem no store
    `orders` do mesmo IndexedDB. A landing grava direto no store; o admin
-   lê aqui. Desde a v4.4 o estoque é dinâmico no fluxo do pedido: "Marcar
-   entregue" baixa o estoque da peça, "Voltar para pendente" e "Cancelar
-   pedido" devolvem o que baixou (ver adjustOrderStock, com a marca
-   `stockDeducted` para nunca baixar nem devolver duas vezes). O pedido
-   em si não mexe no estoque: só a entrega. Não há registro de venda
-   automático na entrega — só o estoque. */
+   lê aqui. Desde a v5.1 o estoque é baixado NA CRIAÇÃO do pedido (o
+   pedido já reserva as peças, com a marca `stockDeducted` ligada):
+   "Cancelar pedido" devolve o que baixou; "Marcar entregue" só confirma
+   a retirada e "Voltar para pendente" não mexem no estoque (ver
+   adjustOrderStock, com a marca para nunca baixar nem devolver duas
+   vezes). Pedidos antigos PENDENTES, feitos antes da v5.1, nunca baixaram:
+   cancelar não devolve nada; entregar baixa na hora (só nesse caso, e
+   só se a marca estiver desligada). Não há registro de venda automático
+   na entrega — só o estoque. */
 function refreshOrders() {
   if (!idbAvailable || !idbDb) return Promise.resolve(db.orders || []);
   return idbGetAll('orders').then(function (rows) {
@@ -2129,13 +2164,27 @@ function importOrderPayload(text) {
     status: 'pendente',
     deliveredAt: null,
     cancelledAt: null,
-    /* v4.4: a marca de estoque começa desligada — o pedido ainda não
-       baixou nada (só a entrega baixa, ver adjustOrderStock). */
+    /* v5.1: a marca de estoque começa desligada e é ligada pela baixa na
+       importação (ver abaixo): o pedido por QR segue a regra nova e já
+       reserva as peças neste aparelho. */
     stockDeducted: false,
     source: 'qr',
     updatedAt: Date.now()
   };
-  return idbPutOne('orders', order).then(function () {
+  /* v5.1: a baixa acontece AQUI, na importação. A landing baixou o
+     estoque no aparelho do cliente, mas este aparelho tem a sua própria
+     cópia do estoque, que ainda não baixou — importar sem baixar deixaria
+     este aparelho vendendo peça já reservada. Se não der para baixar
+     aqui (peça sumiu ou o estoque não alcança), o pedido entra mesmo
+     assim, sem a marca, e o cancelamento não devolve nada neste aparelho
+     (nunca devolve o que nunca baixou). */
+  return adjustOrderStock(order, 'deduct').then(function (res) {
+    var stockRow;
+    if (res.changed) stockRow = 'Reservado: baixou de ' + res.before + ' para ' + res.after + ' un.';
+    else if (res.reason === 'missing') stockRow = 'Peça não encontrada neste aparelho: sem reserva de estoque.';
+    else if (res.reason === 'insufficient') stockRow = 'Sem reserva neste aparelho: só há ' + (res.before || 0) + ' un. em estoque.';
+    else stockRow = 'Sem mudança no estoque';
+    return idbPutOne('orders', order).then(function () {
     db.orders = (db.orders || []).concat([order]);
     lastKnownSyncState.orders[order.id] = recordSyncFingerprint(order);
     notifyDBChange('orders');
@@ -2148,7 +2197,8 @@ function importOrderPayload(text) {
         ['Pedido', '#' + orderNum(order)],
         ['Cliente', order.customerName || '—'],
         ['Peça', (order.pieceName || '—') + ' (' + (order.qty || 0) + ' un.)'],
-        ['Total', brl(order.total || 0)]
+        ['Total', brl(order.total || 0)],
+        ['Estoque', stockRow]
       ],
       actions: [
         { label: 'Ver pedidos', primary: true, onClick: function () { render(); } },
@@ -2156,11 +2206,15 @@ function importOrderPayload(text) {
       ]
     });
     toast('Pedido #' + orderNum(order) + ' lido e adicionado à lista.');
+    if (!res.ok) toast('Atenção: não consegui reservar o estoque deste pedido neste aparelho.');
     try { playOrderAlertSound(); } catch (e) {}
     return true;
   }).catch(function () {
+    /* o estoque baixou e o pedido não gravou: devolve a baixa */
+    if (res.changed) adjustOrderStock(order, 'return').catch(function () {});
     toast('Não consegui salvar o pedido. Tente de novo.');
     return false;
+  });
   });
 }
 function openOrderScanModal() {
@@ -2205,14 +2259,19 @@ var ordersFilterState = 'pendente', ordersQueryState = '';
    a trava, então não há como ela ficar presa. */
 var orderStockBusy = {};
 function orderStockDeducted(o) { return !!(o && o.stockDeducted); }
-/* ---------------- estoque dinâmico no fluxo do pedido (v4.4) ----------------
+/* ---------------- estoque dinâmico no fluxo do pedido (v5.1) ----------------
    Baixa ou devolve o estoque de UM pedido, de forma idempotente, pela
-   marca `stockDeducted` no pedido:
+   marca `stockDeducted` no pedido (a marca significa "o estoque deste
+   pedido já foi baixado"):
    - 'deduct': só baixa se a marca estiver desligada; se já estiver ligada
      (duplo clique, recarga no meio, reabertura repetida), não faz nada.
+     Quem baixa: a CRIAÇÃO do pedido na landing (saveOrderWithStock), a
+     importação por QR e a entrega de pedido ANTIGO pendente (feito antes
+     da v5.1, que nunca baixou — ver o botão de entrega).
    - 'return': só devolve se a marca estiver ligada; se estiver desligada
-     (pedido pendente, ou entregue ANTES da v4.4, quando a entrega não
-     baixava estoque), não faz nada — nunca devolve o que nunca baixou.
+     (pedido antigo pendente, ou entregue ANTES da v4.4, quando a entrega
+     não baixava estoque), não faz nada — nunca devolve o que nunca baixou.
+     Quem devolve: o CANCELAMENTO (pendente ou entregue).
    Resolve {ok:true, changed, piece, before, after} ou {ok:false,
    reason:'missing'|'insufficient', piece, before}. A peça é gravada no
    IndexedDB com updatedAt novo e a impressão digital do sync é atualizada,
@@ -2303,19 +2362,32 @@ function renderOrders(view) {
       b.addEventListener('click', function () {
         var o = (db.orders || []).find(function (x) { return x.id === b.dataset.deliver; });
         if (!o || o.status !== 'pendente') return;
-        /* v4.4: entregar baixa o estoque — valida ANTES de abrir a
-           confirmação, para a pessoa já saber que não vai dar certo */
+        /* v5.1: entregar NÃO mexe no estoque quando o pedido já baixou na
+           criação (marca stockDeducted ligada — o caso normal). Só o
+           pedido ANTIGO pendente, feito antes da v5.1 e sem a marca, baixa
+           na entrega — e só ele é validado ANTES da confirmação. */
+        var deducted = orderStockDeducted(o);
         var piece = o.sku ? pieceBySKU(o.sku) : null;
-        if (!piece) { toast('A peça "' + (o.pieceName || o.sku) + '" não existe mais no estoque. O pedido continua pendente.'); return; }
-        if ((piece.qty || 0) < (o.qty || 0)) { toast('Não há estoque suficiente: "' + (o.pieceName || o.sku) + '" tem ' + (piece.qty || 0) + ' un. e o pedido precisa de ' + (o.qty || 0) + '. O pedido continua pendente.'); return; }
-        confirmModal('Marcar como entregue?', 'Pedido #' + orderNum(o) + ': ' + o.customerName + ', ' + o.pieceName + ' (' + o.qty + ' un., ' + brl(o.total) + '). Confirme só depois que o cliente retirar a peça. O estoque da peça vai baixar de ' + (piece.qty || 0) + ' para ' + Math.max(0, (piece.qty || 0) - (o.qty || 0)) + ' un.', function () {
+        var stockMsg;
+        if (deducted) {
+          stockMsg = ' O estoque já baixou quando o pedido foi feito, então entregar não muda o estoque.';
+        } else {
+          if (!piece) { toast('A peça "' + (o.pieceName || o.sku) + '" não existe mais no estoque. O pedido continua pendente.'); return; }
+          if ((piece.qty || 0) < (o.qty || 0)) { toast('Não há estoque suficiente: "' + (o.pieceName || o.sku) + '" tem ' + (piece.qty || 0) + ' un. e o pedido precisa de ' + (o.qty || 0) + '. O pedido continua pendente.'); return; }
+          stockMsg = ' O estoque da peça vai baixar de ' + (piece.qty || 0) + ' para ' + Math.max(0, (piece.qty || 0) - (o.qty || 0)) + ' un.';
+        }
+        confirmModal('Marcar como entregue?', 'Pedido #' + orderNum(o) + ': ' + o.customerName + ', ' + o.pieceName + ' (' + o.qty + ' un., ' + brl(o.total) + '). Confirme só depois que o cliente retirar a peça.' + stockMsg, function () {
           if (orderStockBusy[o.id]) { toast('Esse pedido já está sendo atualizado.'); return; }
           orderStockBusy[o.id] = true;
           /* revalida no momento do confirmar: o estoque pode ter mudado
              (venda no PDV, outra aba) entre abrir a confirmação e confirmar */
           var fresh = (db.orders || []).find(function (x) { return x.id === o.id; }) || o;
           if (fresh.status !== 'pendente') { orderStockBusy[o.id] = false; toast('Esse pedido já foi atualizado.'); return; }
-          adjustOrderStock(fresh, 'deduct').then(function (res) {
+          var wasDeducted = orderStockDeducted(fresh);
+          var deductPromise = wasDeducted
+            ? Promise.resolve({ ok: true, changed: false })
+            : adjustOrderStock(fresh, 'deduct');
+          deductPromise.then(function (res) {
             if (!res.ok) {
               orderStockBusy[o.id] = false;
               if (res.reason === 'missing') toast('A peça "' + (fresh.pieceName || fresh.sku) + '" não existe mais no estoque. O pedido continua pendente.');
@@ -2345,7 +2417,7 @@ function renderOrders(view) {
                   ['Peça', (fresh.pieceName || '—') + ' (' + (fresh.qty || 0) + ' un.)'],
                   ['Total', brl(fresh.total || 0)],
                   ['Entregue em', fmtDateTime(fresh.deliveredAt)],
-                  ['Estoque', res.changed ? ('Baixou de ' + res.before + ' para ' + res.after + ' un.') : 'Sem mudança no estoque']
+                  ['Estoque', res.changed ? ('Baixou de ' + res.before + ' para ' + res.after + ' un.') : (wasDeducted ? 'Já baixado na criação do pedido' : 'Sem mudança no estoque')]
                 ],
                 actions: [
                   { label: 'Ver pedidos', primary: true, onClick: function () { render(); } },
@@ -2372,42 +2444,34 @@ function renderOrders(view) {
       b.addEventListener('click', function () {
         var o = (db.orders || []).find(function (x) { return x.id === b.dataset.reopen; });
         if (!o || o.status !== 'entregue') return;
-        /* v4.4: voltar para pendente devolve o estoque que a entrega
-           baixou — exceto o pedido entregue antes da v4.4, que nunca
-           baixou nada (marca stockDeducted desligada). */
-        var piece = o.sku ? pieceBySKU(o.sku) : null;
-        var stockMsg = orderStockDeducted(o) && piece
-          ? ' O estoque volta de ' + (piece.qty || 0) + ' para ' + ((piece.qty || 0) + (o.qty || 0)) + ' un.'
-          : orderStockDeducted(o)
-            ? ' A peça não existe mais no estoque, então não há o que devolver.'
-            : ' Este pedido foi entregue antes da v4.4, quando a entrega ainda não baixava o estoque. Voltar para pendente não devolve estoque.';
+        /* v5.1: voltar para pendente NÃO mexe no estoque — o pedido novo
+           continua baixado (a reserva vale até cancelar ou entregar).
+           O pedido entregue ANTES da v4.4 nunca baixou nada (marca
+           desligada) e voltar também não devolve nada. */
+        var stockMsg = orderStockDeducted(o)
+          ? ' O estoque continua baixado: a reserva vale até cancelar ou entregar.'
+          : ' Este pedido não baixou estoque quando foi feito, então voltar para pendente não devolve nada.';
         confirmModal('Voltar para pendente?', 'Pedido #' + orderNum(o) + ': ' + o.customerName + ', ' + o.pieceName + '. Ele volta para a lista de pendentes.' + stockMsg, function () {
           if (orderStockBusy[o.id]) { toast('Esse pedido já está sendo atualizado.'); return; }
           orderStockBusy[o.id] = true;
           var fresh = (db.orders || []).find(function (x) { return x.id === o.id; }) || o;
           if (fresh.status !== 'entregue') { orderStockBusy[o.id] = false; toast('Esse pedido já foi atualizado.'); return; }
-          adjustOrderStock(fresh, 'return').then(function (res) {
-            var prevDeliveredAt = fresh.deliveredAt;
-            fresh.status = 'pendente';
-            fresh.deliveredAt = null;
-            fresh.updatedAt = Date.now();
-            idbPutOne('orders', fresh).then(function () {
-              orderStockBusy[o.id] = false;
-              lastKnownSyncState.orders[fresh.id] = recordSyncFingerprint(fresh);
-              notifyDBChange('orders');
-              if (window.CloudSync) window.CloudSync.onLocalChange('orders');
-              ordersFilterState = 'todos';
-              render(); renderNav();
-              toast(res.changed ? 'Pedido voltou para pendente e o estoque voltou para ' + res.after + ' un.' : 'Pedido voltou para pendente.');
-            }).catch(function () {
-              /* o estoque já voltou e o pedido não gravou: desfaz a
-                 devolução para não deixar os dois divergentes */
-              fresh.status = 'entregue'; fresh.deliveredAt = prevDeliveredAt;
-              if (res.changed) adjustOrderStock(fresh, 'deduct').catch(function () {});
-              orderStockBusy[o.id] = false;
-              toast('Não consegui salvar. Tente de novo.');
-            });
+          /* v5.1: voltar para pendente NÃO mexe no estoque (a reserva
+             continua baixada) — não há baixa nem devolução para desfazer. */
+          var prevDeliveredAt = fresh.deliveredAt;
+          fresh.status = 'pendente';
+          fresh.deliveredAt = null;
+          fresh.updatedAt = Date.now();
+          idbPutOne('orders', fresh).then(function () {
+            orderStockBusy[o.id] = false;
+            lastKnownSyncState.orders[fresh.id] = recordSyncFingerprint(fresh);
+            notifyDBChange('orders');
+            if (window.CloudSync) window.CloudSync.onLocalChange('orders');
+            ordersFilterState = 'todos';
+            render(); renderNav();
+            toast('Pedido voltou para pendente. O estoque continua baixado.');
           }).catch(function () {
+            fresh.status = 'entregue'; fresh.deliveredAt = prevDeliveredAt;
             orderStockBusy[o.id] = false;
             toast('Não consegui salvar. Tente de novo.');
           });
@@ -2418,15 +2482,16 @@ function renderOrders(view) {
       b.addEventListener('click', function () {
         var o = (db.orders || []).find(function (x) { return x.id === b.dataset.cancel; });
         if (!o || o.status === 'cancelado') return;
-        /* v4.4: cancelar devolve o estoque se a entrega já tinha baixado;
-           pedido pendente nunca baixou, então não muda nada; pedido
-           entregue antes da v4.4 também não (nunca baixou). */
+        /* v5.1: cancelar devolve o estoque se o pedido baixou (marca
+           ligada — pedido novo, ou antigo entregue, que baixou na
+           entrega pela regra velha). Pedido antigo PENDENTE nunca
+           baixou, então cancelar não devolve nada. */
         var piece = o.sku ? pieceBySKU(o.sku) : null;
         var stockMsg;
         if (orderStockDeducted(o) && piece) stockMsg = ' O estoque volta de ' + (piece.qty || 0) + ' para ' + ((piece.qty || 0) + (o.qty || 0)) + ' un.';
         else if (orderStockDeducted(o)) stockMsg = ' A peça não existe mais no estoque, então não há o que devolver.';
-        else if (o.status === 'entregue') stockMsg = ' Este pedido foi entregue antes da v4.4, quando a entrega ainda não baixava o estoque. Cancelar não devolve estoque.';
-        else stockMsg = ' O estoque não muda: este pedido ainda não baixou estoque.';
+        else if (o.status === 'entregue') stockMsg = ' Este pedido não baixou estoque quando foi feito, então cancelar não devolve nada.';
+        else stockMsg = ' O estoque não muda: este pedido não baixou estoque quando foi feito.';
         confirmModal('Cancelar pedido?', 'Pedido #' + orderNum(o) + ': ' + o.customerName + ', ' + o.pieceName + ' (' + o.qty + ' un., ' + brl(o.total) + ').' + stockMsg + ' O pedido continua na lista, como cancelado.', function () {
           if (orderStockBusy[o.id]) { toast('Esse pedido já está sendo atualizado.'); return; }
           orderStockBusy[o.id] = true;
@@ -3402,7 +3467,7 @@ function sanitizeBackup(data) {
   /* Pedidos da vitrine (landing): sem eles, restaurar uma cópia apagaria todos
      os pedidos. Validação no mesmo estilo dos outros dados: só campos conhecidos,
      id único, artesã existente, status 'pendente', 'entregue' ou 'cancelado'
-     (v4.4). A marca stockDeducted é preservada: sem ela, restaurar uma cópia
+     (v5.1: o pedido novo já baixa o estoque na criação). A marca stockDeducted é preservada: sem ela, restaurar uma cópia
      faria um pedido entregue voltar a baixar (ou devolver) o estoque. */
   var orders = [];
   if (Array.isArray(data.orders)) {

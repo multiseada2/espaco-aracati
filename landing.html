@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFF4EF">
+<link rel="manifest" href="manifest.webmanifest">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Espaço Aracati — Peças artesanais feitas à mão em Aracati/CE</title>
+<title>Espaço Aracati, peças artesanais feitas à mão em Aracati/CE</title>
 <meta name="description" content="Vitrine do Centro de Artesanato de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido, com repasse de 100% para a artesã. Reserve e retire na loja.">
 <link rel="canonical" href="https://multiseada2.github.io/espaco-aracati/landing.html">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Espaço Aracati">
 <meta property="og:locale" content="pt_BR">
-<meta property="og:title" content="Espaço Aracati — Peças artesanais feitas à mão em Aracati/CE">
+<meta property="og:title" content="Espaço Aracati, peças artesanais feitas à mão em Aracati/CE">
 <meta property="og:description" content="Vitrine do Centro de Artesanato de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido, com repasse de 100% para a artesã. Reserve e retire na loja.">
 <meta property="og:url" content="https://multiseada2.github.io/espaco-aracati/landing.html">
 <meta property="og:image" content="https://multiseada2.github.io/espaco-aracati/assets/img/ea-cer-300.jpg">
@@ -18,7 +20,7 @@
 <meta property="og:image:height" content="1200">
 <meta property="og:image:alt" content="Vaso de cerâmica do Espaço Aracati">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Espaço Aracati — Peças artesanais feitas à mão em Aracati/CE">
+<meta name="twitter:title" content="Espaço Aracati, peças artesanais feitas à mão em Aracati/CE">
 <meta name="twitter:description" content="Vitrine do Centro de Artesanato de Aracati/CE: palha, renda, cerâmica, couro, madeira e tecido, com repasse de 100% para a artesã. Reserve e retire na loja.">
 <meta name="twitter:image" content="https://multiseada2.github.io/espaco-aracati/assets/img/ea-cer-300.jpg">
 <link rel="icon" href="assets/icons/icon.svg" type="image/svg+xml">
@@ -340,11 +342,13 @@
   </div>
 </noscript>
 
-<!-- v5.0: vitrine no sistema Glein (Refero Styles, glein.wien) —
-     monocromático editorial: branco/preto/areia, Inter 400 + mono,
-     hairlines, raio zero, grade full-bleed com rótulo branco sobre a
-     foto. A grade ATELIER da v4.5 é a base estrutural; o sistema visual
-     muda por inteiro (Gloock, dourado e terracota saem). -->
+<!-- v5.1: animações suaves sobre o Glein (reveal dos cards, PDP, menu) +
+     regra nova de estoque: o pedido já baixa o estoque na criação.
+     Vitrine no sistema Glein (Refero Styles, glein.wien): monocromático
+     editorial, branco/preto/areia, Inter 400 + mono, hairlines, raio
+     zero, grade full-bleed com rótulo branco sobre a foto. A grade
+     ATELIER da v4.5 é a base estrutural; o sistema visual muda por
+     inteiro (Gloock, dourado e terracota saem). -->
 <div class="announce" role="note">Retire na loja: o valor vai todo para a artesã</div>
 
 <header class="site-header" id="site-header">
@@ -372,7 +376,6 @@
 
 <main id="colecao">
   <section class="hero" aria-labelledby="hero-title">
-    <p class="hero-eyebrow">Collection</p>
     <h1 class="hero-title" id="hero-title">Todas as peças</h1>
     <p class="hero-sub" id="hero-sub">Feitas à mão com intenção</p>
     <p id="summary" class="summary" role="status"><span id="summary-text">Carregando peças…</span></p>
@@ -390,7 +393,12 @@
   </section>
 
   <section class="catalog" aria-label="Peças à venda">
-    <div id="grid" class="grid"></div>
+    <div id="grid" class="grid">
+      <div class="skel-card" aria-hidden="true"></div>
+      <div class="skel-card" aria-hidden="true"></div>
+      <div class="skel-card" aria-hidden="true"></div>
+      <div class="skel-card" aria-hidden="true"></div>
+    </div>
     <p id="grid-empty" class="grid-empty" role="status" hidden>Nenhuma peça encontrada para essa busca.</p>
   </section>
 </main>
@@ -431,7 +439,7 @@
   </div>
   <div class="footer-bottom">
     <p>© 2026 Espaço Aracati, Centro de Artesanato, Aracati/CE. Todos os direitos reservados.</p>
-    <p class="version">v5.0 · funciona sem internet</p>
+    <p class="version">v5.1 · funciona sem internet</p>
   </div>
 </footer>
 
@@ -442,7 +450,7 @@
   <div id="card" class="pdp-panel" role="dialog" aria-modal="true" aria-labelledby="pdp-name">
     <button id="close" type="button" aria-label="Fechar vista da peça">×</button>
     <div class="pdp-media">
-      <img id="pdp-photo" src="" alt="">
+      <img id="pdp-photo" src="assets/img/ea-pal-100.jpg" loading="lazy" alt="">
       <span id="pdp-badge-new" class="badge-new" hidden>New</span>
       <span id="pdp-badge-out" class="badge-out" hidden>Esgotado</span>
     </div>
@@ -472,6 +480,7 @@
             <label for="of-step-2"><span class="of-dot">2</span><span class="of-step-name">Seu nome</span></label>
             <label for="of-step-3"><span class="of-dot">3</span><span class="of-step-name">Telefone</span></label>
           </div>
+          <div class="of-steps-progress" aria-hidden="true"><div class="of-steps-fill" id="of-steps-fill"></div></div>
           <p class="of-step-count"><span data-step-count="1">Passo 1 de 3</span><span data-step-count="2">Passo 2 de 3</span><span data-step-count="3">Passo 3 de 3</span></p>
           <div class="of-step" data-step="1">
             <div class="of-qty-row">
@@ -483,7 +492,7 @@
               </div>
             </div>
             <p class="of-total" id="of-total"></p>
-            <p class="of-note">Reserva para retirar e pagar na loja. Não pedimos pagamento aqui.</p>
+            <p class="of-note">Reserva para retirar e pagar na loja. O pedido já separa as peças no estoque. Não pedimos pagamento aqui.</p>
             <div class="of-step-nav"><label class="of-next" for="of-step-2">Continuar</label></div>
           </div>
           <div class="of-step" data-step="2">

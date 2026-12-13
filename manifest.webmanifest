@@ -1,1 +1,47 @@
-{"background_color":"#f6efe4","categories":["business","productivity"],"description":"Gestão coletiva do Centro de Artesanato de Aracati/CE — estoque, vendas, etiquetas, vitrine, repasses e qualidade. Funciona totalmente offline.","display":"standalone","display_override":["standalone","browser"],"icons":[{"purpose":"any","sizes":"any","src":"assets/icons/icon.svg","type":"image/svg+xml"},{"purpose":"any","sizes":"192x192","src":"assets/icons/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"assets/icons/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"assets/icons/icon-512.png","type":"image/png"}],"id":"./","lang":"pt-BR","name":"Espaço Aracati","orientation":"portrait-primary","scope":"./","short_name":"Aracati","start_url":"./landing.html","theme_color":"#f6efe4"}
+{
+  "background_color": "#FFF4EF",
+  "categories": [
+    "business",
+    "productivity"
+  ],
+  "description": "Gestão coletiva do Centro de Artesanato de Aracati/CE — estoque, vendas, etiquetas, vitrine, repasses e qualidade. Funciona totalmente offline.",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "browser"
+  ],
+  "icons": [
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "assets/icons/icon.svg",
+      "type": "image/svg+xml"
+    },
+    {
+      "purpose": "any",
+      "sizes": "192x192",
+      "src": "assets/icons/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "512x512",
+      "src": "assets/icons/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "maskable",
+      "sizes": "512x512",
+      "src": "assets/icons/icon-512.png",
+      "type": "image/png"
+    }
+  ],
+  "id": "./",
+  "lang": "pt-BR",
+  "name": "Espaço Aracati",
+  "orientation": "portrait-primary",
+  "scope": "./",
+  "short_name": "Aracati",
+  "start_url": "./landing.html",
+  "theme_color": "#FFF4EF"
+}
