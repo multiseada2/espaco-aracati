@@ -1,5 +1,6 @@
-/* Espaço Aracati — vitrine pública (landing.js, v4.6)
+/* Espaço Aracati — vitrine pública (landing.js, v5.0)
    Reescrita total na v4.5: a vitrine agora é uma GRADE (sem carrossel).
+   v5.0: sistema Glein (Refero) — categoria sobre a foto, resumo sem ponto.
    O motor da fileira saiu por inteiro (layoutRow, nós com spin/img/cap,
    geometria da sala, voo da peça, parallax, física de deslize) — não
    resta código morto da estrutura velha. O que FICA, igual à v4.4:
@@ -274,12 +275,11 @@ function applyData(data) {
 function updateSummary() {
   var total = 0, n = allPieces.length, arts = {};
   allPieces.forEach(function (p) { total += (p.qty || 0); arts[p.artisanId] = true; });
-  /* a origem dos dados vai em palavras, não só na cor do ponto: quem vê
-     a vitrine precisa saber se está olhando os dados da loja ou a
-     demonstração (v4.6). O ponto continua, agora só como decoração. */
+  /* a origem dos dados vai em palavras, não só na cor de um ponto: quem
+     vê a vitrine precisa saber se está olhando os dados da loja ou a
+     demonstração (v4.6). Na v5.0 o ponto saiu por inteiro (Glein: a
+     informação vai só em palavras) e o resumo é só texto. */
   $('summary-text').textContent = n + ' peças, ' + total + ' em estoque, ' + Object.keys(arts).length + ' artesãs, ' + (liveData ? 'dados da loja' : 'dados de demonstração');
-  var dot = document.querySelector('#summary .dot');
-  dot.className = 'dot' + (liveData ? '' : ' demo');
 }
 function updateHeroSub() {
   /* o número de peças já está na linha de resumo logo abaixo; o subtítulo
@@ -346,15 +346,21 @@ function cardHTML(p) {
     '<div class="card-media">' + media +
     (isNew(p) ? '<span class="badge-new">New</span>' : '') +
     (st.key === 'out' ? '<span class="badge-out">Esgotado</span>' : '') +
+    /* categoria branca centralizada sobre a foto (Glein, v5.0): o rótulo
+       sai de baixo da foto e vira a voz da imagem. pointer-events:none
+       no CSS deixa o clique cair no cartão. */
+    '<p class="card-cat">' + esc(p.category || '') + '</p>' +
     /* a barra é um span, não um botão: o cartão já é o controle (role
        button, tabindex 0, Enter/Espaço) e um botão dentro dele seria
        interativo aninhado — dois tab stops para a mesma ação e anúncio
        confuso no leitor de tela (v4.6). O clique continua caindo aqui
        pela delegação na grade; o esgotado é barrado pela classe soldout
-       do cartão, não mais por disabled. */
+       do cartão, não mais por disabled. Na v5.0 o CTA é só texto branco
+       em mono com sublinhado sobre a foto (o "mehr anzeigen" do Glein),
+       sem barra de fundo. */
     '<span class="card-cta" aria-hidden="true">' + (st.key === 'out' ? 'Esgotado' : 'Quero esta peça') + '</span>' +
     '</div>' +
-    '<div class="card-info"><p class="card-cat">' + esc(p.category || '') + '</p>' +
+    '<div class="card-info">' +
     '<div class="card-row"><h3 class="card-name">' + esc(p.name) + '</h3>' +
     '<p class="card-price">' + esc(fmtBRL(p.price)) + '</p></div>' +
     '<p class="card-artisan">' + esc(a.name) + '</p>' +

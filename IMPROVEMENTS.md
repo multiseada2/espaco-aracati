@@ -1,3 +1,45 @@
+# Melhorias — v5.0: front refeito no sistema Glein (Refero Styles) (2026-12-13)
+
+Trabalho local e NÃO publicado (o site ao vivo continua na v4.6). O usuário mandou reformular de novo, desta vez com a referência https://styles.refero.design/style/2e4ce685-9f49-47a3-9577-bc4f196bd8f7 — o sistema **Glein** (original em https://glein.wien, estudado visualmente e medido por Playwright antes de implementar: tokens verificados por getComputedStyle no site original). Mudança ESTRUTURAL de novo, não só de cara: a grade ATELIER da v4.5 continua como base estrutural (4 colunas, filtros, cards 3:4, PDP, pedido por etapas), mas o sistema visual muda por inteiro. Nada muda na arquitetura: sincronização continua pelo GitHub sem senha, só produtos e estoque; pedidos ficam em cada aparelho; nada de Firebase, Supabase, senha ou criptografia. Skill primária: refero-design (research-first); detector unslop-anything no final; TDD com a suíte E2E adaptada antes de qualquer mudança de código.
+
+## O que mudou de sistema visual
+
+- **Paleta monocromática editorial:** Bone White `#ffffff`, Midnight Black `#000000`, Warm Sand `#ebe6dc`, cinza `#5c5c5c`. ZERO acento cromático — Gloock, dourado `#C9A961` e terracota `#B4551F` saem por inteiro. A fotografia vira a história de cor.
+- **Tipografia peso 400 em tudo:** Inter 400 (grotesca) + IBM Plex Mono 400 (voz utilitária: navegação, rótulos, botões, tags, meta do rodapé), ambas locais em woff2 (a Plex Mono foi baixada do Google Fonts e guardada em `assets/fonts/plex-mono-400.woff2`, 14.648 bytes; nada de CDN). Hierarquia só por tamanho, escala Major Third (1.25) a partir de 16px, display até 111px. Sem bold, sem semibold, sem itálico serifado.
+- **Componentes finíssimos:** bordas hairline pretas de 1px, raio zero em tudo, sem sombras, sem elevação. Seções separadas por faixas Warm Sand ou hairlines.
+- **Faixa superior:** de preta para Warm Sand com texto preto ("Retire na loja: o valor vai todo para a artesã", frase verdadeira, mantida).
+- **Cabeçalho:** branco, 84px (64px no celular), logo Inter 30px central, links em mono caixa alta.
+- **Hero:** só de texto, branco, display Inter 400 até 111px ("Todas as peças"), subtítulo "Feitas à mão com intenção".
+- **Grade full-bleed:** fotos encostam umas nas outras (gap 10px, como no Glein original; sem margem lateral no catálogo), sem moldura, sem sombra. **Rótulo de categoria branco centralizado sobre a foto** (30px no desktop, 20px no celular) — antes ficava abaixo da foto, em caixa alta. Nome e preço em Inter 20px abaixo da foto, artesã em cinza.
+- **CTA no hover:** de barra branca para texto branco em mono com sublinhado, direto sobre a foto (o "mehr anzeigen" do Glein), sem barra de fundo.
+- **Filtros:** pílulas quadradas em mono, ativa preta com texto branco; busca com borda preta 1px e raio zero.
+- **Rodapé:** de preto para branco, com wordmark gigante "Espaço Aracati" em Inter 111px e 5 colunas ("Visite a loja" com o endereço real, Terminal Rodoviário / Aracati · Ceará, sem telefone nem horário inventados). Versão `v5.0 · funciona sem internet` agora também no rodapé da vitrine.
+- **Admin realinhado ao mesmo sistema** (`index.html`, `assets/css/app.css`, por subagente, sem tocar em `app.js`): fundo branco, sidebar Warm Sand, mono em rótulos e botões, hairlines pretas, raio zero, pílula flutuante preta com ativo branco, tema escuro monocromático (fundo `#000000`, texto branco). **Status por palavras, nunca por cor:** os selos `.badge-green/.badge-orange/.badge-red` viraram visualmente idênticos ao selo base (as classes continuam, o JS as usa); o status vem do texto ("Pendente", "Entregue", "Cancelado", "Esgotado"). Botão de perigo virou contorno preto; erros, texto preto com rótulo mono "ERRO —".
+
+## Decisões onde o Glein conflitou com a identidade anterior (e como resolveu)
+
+- **Hero mantido, sem hero no Glein:** a home do Glein é só a grade, sem título. O briefing pedia display grande em grotesca 400, então o hero de texto ficou, em branco, Inter 400, sem itálico serifado.
+- **Gap 10px, não "sem gutters":** o briefing dizia grade sem gutters; a medição no Glein original mostrou gap de 10px entre as fotos. Ficou 10px.
+- **Cards uniformes 3:4, não mosaico:** o Glein usa mosaico de tamanhos variados; a vitrine precisa de cards comparáveis, então a grade ATELIER uniforme ficou.
+- **Celular 1 coluna (≤520px), não 2:** o Glein usa 2 colunas no celular; nome + preço precisam da largura, então 1 coluna no celular e 2 no tablet.
+- **Rótulo com text-shadow (desvio documentado):** o Glein não usa véu sobre a foto, mas as fotos das peças têm fundo claro e o rótulo branco precisa continuar legível — sombra suave preta só no texto (`0 1px 12px rgba(0,0,0,.45)`), sem véu na foto.
+- **Gloock saiu:** a serifada display da v4.5 não existe no sistema Glein (grotesca + mono). Inter 400 virou a única grotesca.
+- **Resumo sem ponto:** o ponto colorido da v4.6 saiu por inteiro; a origem dos dados vai só em palavras ("dados da loja" / "dados de demonstração"). O JS não toca mais no elemento `.dot`.
+- **Toque mínimo 44px mantido:** o micro-padding 2px/6px do Glein não encolheu nenhum botão — acessibilidade acima do token.
+- **Detector `default-font`:** o detector não conta mono como par de Inter (trata mono como fonte de código), então a regra nunca passaria num build fiel ao Glein (grotesca + mono por definição). Registrado em `.unslop-anything/chart.md` e silenciado em `config.json`, como as duas regras silenciadas na v4.6.
+- **Mono local e publicação:** o push por snapshot do GitHub é só texto, então o `plex-mono-400.woff2` (binário) NÃO vai pelo caminho de publicação — o CSS carrega a pilha monospace do sistema como fallback e o arquivo precisa ser enviado por outro caminho quando publicar, senão o site ao vivo usa a mono do sistema.
+
+## O que não mudou
+
+Correção de estoque da v4.4/v4.6 (entregar baixa, voltar devolve, cancelar devolve, trava `stockDeducted`), pedido por etapas com QR, sync GitHub sem senha só produtos/estoque, pedidos só no aparelho, CSP, SEO/JSON-LD, fontes locais, mobile 44px, sem overflow, offline PWA. `assets/js/app.js` não foi alterado.
+
+## Testes (`tests-v50/run-e2e-v50.js`, Playwright + Chromium headless, localhost, API do GitHub simulada)
+
+- **15/15 passando, 0 falhando, zero erros de console e zero violações de CSP** (rodada final após corrigir um comentário do CSS que citava a fonte antiga e barrava o cenário 1; antes dela, 14/15). TDD: a suíte foi adaptada para v5.0 ANTES da implementação e rodada contra a v4.6 intacta — 11/15 (só o cenário visual e os 3 em cascata dele falharam, como esperado). Cobertura: vitrine Glein medida no navegador (cores, fontes, hairlines, raio 0, gap 10px, rótulo branco sobre a foto, CTA no hover, cabeçalho que some ao rolar), grade, filtros, busca, PDP, pedido por etapas com QR, entregar/reabrir/cancelar com estoque dinâmico, PDV, sync, offline, celular 390/320 sem overflow, admin completo, zero erros de console, zero violações de CSP. Prints em `prints/v50-*.png` (vitrine 1280/390, detalhe do card, PDP, pedido por etapas, admin 1280/390, 320, offline, pedidos, estoque antes/depois, confirmação de entrega).
+- **Detector unslop-anything:** baseline v4.6 = 0 achados; v5.0 final = **0 achados** (2× `default-font` silenciados com justificativa registrada, ver acima).
+- **Versão:** rodapés `v4.6 → v5.0` (admin e vitrine); cache do service worker v26 → v27 (`sw.js`); precache trocou `gloock-400.woff2` e `inter-500.woff2` por `plex-mono-400.woff2`. `node --check` OK nos JS alterados.
+- **Pontos menores conhecidos:** cabeçalhos da tabela de Estoque no admin quebram em duas linhas em 1280px (mono é mais larga que Inter — "ESTOQUE" vira "ESTO / QUE"); o QR da confirmação do pedido continua abaixo da dobra em 1280×800 (herdado da v4.3); a entrega de pedido continua sem criar venda, então o valor não entra em "Vendas e Repasses do Dia" (pendência herdada da v4.4).
+
 # Melhorias — v4.6: tratamento unslop-anything no front (vitrine + admin) (2026-12-12)
 
 Trabalho local e NÃO publicado (o site ao vivo continua na v4.3). Tratamento com a skill unslop-anything (Dr. Unslopovich), a pedido do usuário ("refaça o front denovo com essa skills"). Diagnóstico: 21/24, caso leve — o front já era desenhado (ATELIER v4.5), com 52 achados do detector, todos minor. Nada muda na arquitetura nem na lógica: grade ATELIER, pedido por etapas com QR, correção de estoque da v4.4, sync GitHub sem senha só produtos/estoque, pedidos só no aparelho, CSP, SEO, fontes locais. Relatório completo da visita em `.unslop-anything/visits/2026-12-12-1251-vitrine-admin.md`.

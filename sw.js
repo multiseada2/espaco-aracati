@@ -1,7 +1,9 @@
-/* Espaço Aracati — service worker v26 (v4.6, cache-first, offline total)
+/* Espaço Aracati — service worker v27 (v5.0, cache-first, offline total)
    v4.4: rede primeiro para todo /data/* (o catálogo compartilhado e
-   qualquer arquivo de dados futuro nunca servem cópia velha do cache) */
-var CACHE = 'espaco-aracati-v26';
+   qualquer arquivo de dados futuro nunca servem cópia velha do cache)
+   v5.0: precache troca Gloock/Inter 500 por IBM Plex Mono 400 (sistema
+   Glein: Inter 400 + mono); gloock-400 e inter-500 saem do cache. */
+var CACHE = 'espaco-aracati-v27';
 var ASSETS = [
   './',
   './index.html',
@@ -11,9 +13,8 @@ var ASSETS = [
   './sitemap.xml',
   './assets/css/app.css',
   './assets/css/landing.css',
-  './assets/fonts/gloock-400.woff2',
   './assets/fonts/inter-400.woff2',
-  './assets/fonts/inter-500.woff2',
+  './assets/fonts/plex-mono-400.woff2',
   './assets/js/github-sync.js',
   './assets/js/landing.js',
   './assets/js/app.js',
