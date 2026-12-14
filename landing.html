@@ -376,12 +376,53 @@
 
 <main id="colecao">
   <section class="hero" aria-labelledby="hero-title">
-    <h1 class="hero-title" id="hero-title">Todas as peças</h1>
-    <p class="hero-sub" id="hero-sub">Feitas à mão com intenção</p>
-    <p id="summary" class="summary" role="status"><span id="summary-text">Carregando peças…</span></p>
+    <div class="hero-copy">
+      <p class="hero-place">Centro de Artesanato · Aracati, Ceará</p>
+      <h1 class="hero-title" id="hero-title">Feito à mão, com nome e rosto</h1>
+      <p class="hero-sub" id="hero-sub">Feitas à mão com intenção</p>
+      <p class="hero-lede">Palha, renda, cerâmica, couro, madeira e tecido do coletivo de Aracati. Você reserva aqui, retira na loja e o valor vai todo para a artesã que fez a peça.</p>
+      <p class="hero-actions"><a class="hero-cta" href="#vitrine">Ver as peças</a><a class="hero-cta hero-cta-ghost" href="#como-funciona">Como funciona</a></p>
+      <p id="summary" class="summary" role="status"><span id="summary-text">Carregando peças…</span></p>
+    </div>
+    <div class="hero-collage" aria-hidden="true">
+      <img class="hero-img hero-img-a" src="assets/img/ea-cer-300.jpg" alt="" loading="eager">
+      <img class="hero-img hero-img-b" src="assets/img/ea-pal-100.jpg" alt="" loading="lazy">
+      <img class="hero-img hero-img-c" src="assets/img/ea-ren-200.jpg" alt="" loading="lazy">
+      <span class="hero-stamp">100% para a artesã</span>
+      <svg class="hero-lineart" viewBox="0 0 240 150" fill="none" aria-hidden="true">
+        <g class="hl-part is-hi" data-part="sail">
+          <path class="sil" d="M124 26 Q170 58 180 97 Q152 104 124 101 Z"/>
+          <path class="crease" d="M131 42 Q157 66 165 93"/>
+          <path class="sil" d="M112 36 Q84 64 65 97 Q89 103 112 100 Z"/>
+          <path class="crease" d="M106 50 Q88 71 78 94"/>
+          <path class="hi-edge" d="M124 26 Q170 58 180 97"/>
+          <path class="sil" d="M118 104 L118 20"/>
+          <circle class="dot" cx="118" cy="15" r="3"/>
+        </g>
+        <g class="hl-part" data-part="hull">
+          <path class="sil" d="M26 104 Q120 119 214 99 Q206 116 192 122 Q120 134 48 124 Q32 118 26 104 Z"/>
+          <path class="crease" d="M44 109 Q120 120 196 105"/>
+          <path class="hi-edge" d="M26 104 Q120 119 214 99"/>
+        </g>
+        <g class="hl-part" data-part="waves">
+          <path class="sil" d="M18 133 q15 -9 30 0 q15 9 30 0 q15 -9 30 0 q15 9 30 0 q15 -9 30 0 q15 9 30 0 q15 -9 30 0"/>
+          <path class="crease" d="M48 144 q15 -8 30 0 q15 8 30 0 q15 -8 30 0 q15 8 30 0"/>
+          <path class="hi-edge" d="M78 133 q15 9 30 0 q15 -9 30 0"/>
+        </g>
+      </svg>
+    </div>
   </section>
 
-  <section class="filters" aria-label="Filtros e busca">
+  <section class="steps" id="como-funciona" aria-labelledby="steps-title">
+    <h2 class="steps-title" id="steps-title">Pedir é simples</h2>
+    <ol class="steps-list">
+      <li><span class="steps-num">1</span><div><strong>Escolha a peça</strong><p>Toque na peça que você gostou e veja quem fez.</p></div></li>
+      <li><span class="steps-num">2</span><div><strong>Faça o pedido</strong><p>Quantidade, seu nome e telefone se quiser. Sem pagamento aqui.</p></div></li>
+      <li><span class="steps-num">3</span><div><strong>Retire na loja</strong><p>Mostre o código do pedido, pague na retirada e leve sua peça.</p></div></li>
+    </ol>
+  </section>
+
+  <section class="filters" id="vitrine" aria-label="Filtros e busca">
     <div class="filters-inner">
       <div id="cats" class="pills" role="group" aria-label="Filtrar por categoria"></div>
       <div class="search">
@@ -439,7 +480,7 @@
   </div>
   <div class="footer-bottom">
     <p>© 2026 Espaço Aracati, Centro de Artesanato, Aracati/CE. Todos os direitos reservados.</p>
-    <p class="version">v5.1 · funciona sem internet</p>
+    <p class="version">v6.0 · funciona sem internet</p>
   </div>
 </footer>
 
@@ -497,7 +538,7 @@
           </div>
           <div class="of-step" data-step="2">
             <label for="of-name">Qual é o seu nome?</label>
-            <input id="of-name" type="text" maxlength="80" placeholder="Como devemos chamar você?" autocomplete="name">
+            <input id="of-name" class="t-input" type="text" maxlength="80" placeholder="Como devemos chamar você?" autocomplete="name">
             <div class="of-step-nav"><label class="of-back" for="of-step-1">Voltar</label><label class="of-next" for="of-step-3">Continuar</label></div>
           </div>
           <div class="of-step" data-step="3">

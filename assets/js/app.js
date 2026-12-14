@@ -188,9 +188,15 @@ function toast(msg, durationMs) {
   el.setAttribute('role', 'status');
   el.textContent = msg;
   root.appendChild(el);
+  /* v5.2 (receita 22): entra subindo com fade+blur (.is-open no frame
+     seguinte) e sai mais rápido do que entrou; a remoção espera o
+     --toast-close lido do CSS. */
+  requestAnimationFrame(function () { el.classList.add('is-open'); });
   setTimeout(function () {
+    el.classList.remove('is-open');
     el.classList.add('leaving');
-    setTimeout(function () { el.remove(); }, 220);
+    var closeMs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--toast-close')) || 250;
+    setTimeout(function () { el.remove(); }, closeMs + 20);
   }, durationMs || 4000);
 }
 function download(filename, text, mime) {

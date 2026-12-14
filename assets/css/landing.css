@@ -76,6 +76,31 @@
   /* Hallmark 64: o mono é a face outlier do tema (a voz utilitária). */
   --font-outlier:'IBM Plex Mono',ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;
   --ease:cubic-bezier(.22,1,.36,1);
+  /* v5.2 · tokens de movimento (transitions-dev, _root.css): escala
+     compartilhada; só os usados nesta folha. O --ease acima é o mesmo
+     cubic-bezier do --ease-smooth-out e fica como apelido histórico. */
+  --duration-micro:80ms; --duration-quick:150ms; --duration-fast:250ms;
+  --duration-medium:350ms; --duration-slow:400ms; --duration-very-slow:500ms;
+  --ease-smooth-out:cubic-bezier(.22,1,.36,1);
+  --ease-bounce:cubic-bezier(.34,1.36,.64,1);
+  --distance-small:6px; --distance-base:8px;
+  --scale-large:.96; --scale-medium:.97; --scale-small:.98;
+  --blur-small:2px; --blur-medium:3px;
+  /* receita 06 modal */ --modal-open-dur:var(--duration-fast); --modal-close-dur:var(--duration-quick);
+  --modal-scale:var(--scale-large); --modal-scale-close:var(--scale-large); --modal-ease:var(--ease-smooth-out);
+  /* receita 08 etapas */ --page-slide-dur:var(--duration-fast); --page-slide-distance:var(--distance-base);
+  --page-blur:var(--blur-medium); --page-slide-ease:var(--ease-smooth-out);
+  /* receita 12 shake */ --shake-distance:var(--distance-small); --shake-overshoot:4px;
+  --shake-dur-a:var(--duration-micro); --shake-dur-b:60ms; --shake-ease:var(--ease-smooth-out);
+  --revert-hold:3000ms; --revert-dur:280ms;
+  /* receita 10 check (contido: giro/bob menores que o padrão da receita,
+     para não brigar com o editorial raio-zero) */
+  --check-opacity-dur:var(--duration-very-slow); --check-rotate-dur:var(--duration-very-slow);
+  --check-rotate-from:10deg; --check-bob-dur:var(--duration-very-slow); --check-y-amount:14px;
+  --check-blur-dur:var(--duration-very-slow); --check-blur-from:4px;
+  --check-path-dur:var(--duration-very-slow); --check-path-delay:var(--duration-micro);
+  --check-ease-out:var(--ease-smooth-out); --check-ease-bob:cubic-bezier(.34,1.35,.64,1);
+  /* receita 16 pílulas */ --tabs-dur:var(--duration-fast); --tabs-ease:var(--ease-smooth-out);
 }
 *{box-sizing:border-box}
 html,body{overflow-x:clip}
@@ -111,7 +136,7 @@ a{color:inherit;text-decoration:none}
   display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
   gap:16px;padding:0 max(20px,calc((100% - var(--container))/2));height:84px;
   border-bottom:1px solid var(--line);
-  transition:transform .35s var(--ease)}
+  transition:transform var(--duration-medium) var(--ease-smooth-out)}
 .site-header--hidden{transform:translateY(-100%)}
 .header-nav{display:flex;align-items:center;gap:28px;min-width:0}
 .header-link{font-family:var(--font-mono);font-size:13px;
@@ -152,7 +177,7 @@ body.menu-open .mobile-nav{display:flex;animation:menuIn .3s var(--ease) backwar
 .pill{min-height:44px;padding:4px 12px;
   border:1px solid var(--line);background:transparent;
   font-family:var(--font-mono);font-size:13px;color:var(--ink);
-  transition:background .25s ease,color .25s ease}
+  transition:background var(--duration-fast) ease,color var(--duration-fast) ease,transform var(--duration-quick) var(--ease-smooth-out)}
 .pill:hover{background:var(--sand)}
 .pill.on{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
 .pill:active{transform:scale(.98)}
@@ -178,7 +203,7 @@ body.menu-open .mobile-nav{display:flex;animation:menuIn .3s var(--ease) backwar
    já nasce visível. O .in precisa do mesmo html.js no seletor: sem ele
    (só .card.in) o escondido ganharia na especificidade e o card nunca
    apareceria. */
-.card{cursor:pointer;transition:opacity .35s var(--ease),transform .35s var(--ease)}
+.card{cursor:pointer;transition:opacity var(--duration-medium) var(--ease-smooth-out),transform var(--duration-medium) var(--ease-smooth-out)}
 html.js .card{opacity:0;transform:translateY(10px)}
 html.js .card.in{opacity:1;transform:none}
 .card:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
@@ -211,7 +236,7 @@ html.js .card.in{opacity:1;transform:none}
   font-size:13px;
   text-decoration:underline;text-underline-offset:4px;
   text-shadow:0 1px 12px var(--scrim-soft);
-  opacity:0;transition:opacity .3s var(--ease)}
+  opacity:0;transition:opacity var(--duration-fast) var(--ease-smooth-out)}
 .card.soldout .card-cta{color:var(--on-ink-dim)}
 @media (hover:hover){
   .card:hover .card-media img{transform:scale(1.045)}
@@ -475,3 +500,264 @@ html.js .card.in{opacity:1;transform:none}
 .noscript-fallback h1{font-size:26px;margin:0 0 8px;text-wrap:balance;overflow-wrap:break-word}
 .noscript-fallback p:nth-of-type(1){margin:0 0 12px}
 .noscript-fallback p:nth-of-type(2){margin:0 0 16px}
+
+/* ---------- v5.2 · micro-interações (transitions-dev + princípios beUI) ----------
+   Receitas: 06 modal, 08 etapas lado a lado, 12 shake de erro, 10 check
+   de sucesso, 16 pílulas deslizantes. beUI (sem React): press scale
+   .97–.98 já existente mantido, spring com leve overshoot só na
+   confirmação, hover só em @media (hover:hover), só transform/opacity
+   (blur curto nas receitas 08/10), reduced-motion desliga tudo no bloco
+   acima (transition/animation none !important). */
+/* 16 · indicador deslizante das categorias: a pílula ativa é o fundo que
+   desliza (JS escreve transform/width/height medidos); o botão ativo fica
+   transparente por cima. Quebra de linha no desktop: desliza em x e y. */
+.pills{position:relative}
+.t-tabs-pill{position:absolute;left:0;top:0;width:0;height:0;background:var(--ink);
+  pointer-events:none;z-index:0;will-change:transform,width,height;
+  transition:transform var(--tabs-dur) var(--tabs-ease),width var(--tabs-dur) var(--tabs-ease),height var(--tabs-dur) var(--tabs-ease)}
+.pill{position:relative;z-index:1}
+.pill.on{background:transparent}
+@media (hover:hover){.pill:not(.on):hover{background:var(--sand)}}
+/* 06 · PDP como modal: nasce em escala .96, fecha mais rápido (.is-closing,
+   150ms) em vez de sumir de uma vez. O JS tira o hidden, força reflow e
+   adiciona .is-open; no fechar troca por .is-closing e só esconde depois
+   de --modal-close-dur (lido via getComputedStyle). */
+.pdp-backdrop{animation:none;opacity:0;transition:opacity var(--modal-open-dur) var(--modal-ease)}
+.pdp.is-open .pdp-backdrop{opacity:1}
+.pdp.is-closing .pdp-backdrop{opacity:0;transition-duration:var(--modal-close-dur)}
+.pdp-panel{animation:none;opacity:0;transform:scale(var(--modal-scale));
+  transition:transform var(--modal-open-dur) var(--modal-ease),opacity var(--modal-open-dur) var(--modal-ease);
+  will-change:transform,opacity}
+.pdp.is-open .pdp-panel{opacity:1;transform:scale(1)}
+.pdp.is-closing{pointer-events:none}
+.pdp.is-closing .pdp-panel{opacity:0;transform:scale(var(--modal-scale-close));
+  transition:transform var(--modal-close-dur) var(--modal-ease),opacity var(--modal-close-dur) var(--modal-ease)}
+@media (max-width:820px){
+  /* folha de tela cheia: escala .96 mostraria as bordas da página; entra
+     subindo 14px com escala .99 e sai pelo mesmo caminho, mais rápido. */
+  .pdp-panel{transform:translateY(14px) scale(.99)}
+  .pdp.is-open .pdp-panel{transform:none}
+  .pdp.is-closing .pdp-panel{transform:translateY(10px) scale(.99)}
+}
+/* 08 · etapas do pedido: a etapa nova entra da direita ao avançar e da
+   esquerda ao voltar (o JS marca data-dir no formulário a cada troca de
+   rádio; sem JS vale o padrão forward). Distância curta + blur da receita. */
+@keyframes ofStepInFwd{from{opacity:0;transform:translateX(var(--page-slide-distance));filter:blur(var(--page-blur))}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes ofStepInBack{from{opacity:0;transform:translateX(calc(var(--page-slide-distance) * -1));filter:blur(var(--page-blur))}to{opacity:1;transform:none;filter:blur(0)}}
+#order-form #of-step-1:checked ~ .of-step[data-step="1"],
+#order-form #of-step-2:checked ~ .of-step[data-step="2"],
+#order-form #of-step-3:checked ~ .of-step[data-step="3"]{animation:ofStepInFwd var(--page-slide-dur) var(--page-slide-ease) backwards}
+#order-form[data-dir="back"] #of-step-1:checked ~ .of-step[data-step="1"],
+#order-form[data-dir="back"] #of-step-2:checked ~ .of-step[data-step="2"],
+#order-form[data-dir="back"] #of-step-3:checked ~ .of-step[data-step="3"]{animation-name:ofStepInBack}
+/* 12 · nome vazio: campo treme e a borda de erro reverte sozinha depois
+   de --revert-hold (a mensagem continua). .is-error e .is-shaking são
+   classes separadas para o shake poder repetir sem piscar a borda. */
+#order-form input.t-input{transition:border-color var(--duration-quick) ease-out;will-change:transform}
+#order-form input.t-input.is-error{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);
+  transition:border-color var(--revert-dur) ease-out,box-shadow var(--revert-dur) ease-out}
+#order-form input.t-input.is-shaking{animation:t-input-shake calc(var(--shake-dur-a) * 2 + var(--shake-dur-b) * 2) linear}
+@keyframes t-input-shake{
+  0%{transform:translateX(0);animation-timing-function:var(--shake-ease)}
+  28.57%{transform:translateX(var(--shake-distance));animation-timing-function:var(--shake-ease)}
+  57.14%{transform:translateX(calc(var(--shake-distance) * -1));animation-timing-function:var(--shake-ease)}
+  78.57%{transform:translateX(var(--shake-overshoot));animation-timing-function:var(--shake-ease)}
+  100%{transform:translateX(0)}
+}
+/* 10 · confirmação: check desenhado (stroke-draw) no quadrado terracota,
+   no lugar do ✓ estático do ::before. O JS mede o path com
+   getTotalLength() e escreve dasharray/dashoffset antes de ligar. */
+#avail[data-state="order"]::before{content:none}
+.t-success-check{display:flex;align-items:center;justify-content:center;width:52px;height:52px;
+  margin:0 auto 12px;background:var(--accent-deep);opacity:0;transform-origin:center;
+  will-change:transform,opacity,filter}
+.t-success-check svg{display:block;overflow:visible}
+.t-success-check svg path{stroke:var(--on-ink);stroke-width:4;fill:none;
+  stroke-linecap:square;stroke-linejoin:miter;stroke-dasharray:36;stroke-dashoffset:36}
+.t-success-check[data-state="in"]{animation:
+  t-check-fade var(--check-opacity-dur) var(--check-ease-out) forwards,
+  t-check-rotate var(--check-rotate-dur) var(--check-ease-out) forwards,
+  t-check-blur var(--check-blur-dur) var(--check-ease-out) forwards,
+  t-check-bob var(--check-bob-dur) var(--check-ease-bob) forwards}
+.t-success-check[data-state="in"] svg path{animation:t-check-draw var(--check-path-dur) var(--check-ease-out) var(--check-path-delay) forwards}
+@keyframes t-check-fade{from{opacity:0}to{opacity:1}}
+@keyframes t-check-rotate{from{transform:rotate(var(--check-rotate-from))}to{transform:rotate(0deg)}}
+@keyframes t-check-blur{from{filter:blur(var(--check-blur-from))}to{filter:blur(0)}}
+@keyframes t-check-bob{from{translate:0 var(--check-y-amount)}to{translate:0 0}}
+@keyframes t-check-draw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){
+  .t-success-check{opacity:1}
+  .t-success-check svg path{stroke-dashoffset:0 !important}
+}
+
+/* ============================================================
+   v6.0 · Trama viva (redesign profundo)
+   Skills: hallmark (tokens, frase normal, sem eyebrow em caixa
+   alta), jorgedaweb-cores (60-30-10, família quente),
+   jorgedaweb-ux-motion (pico-fim, press, reveal), jorgedaweb-
+   conversao (fluxo em etapas visível, CTA único), design-taste
+   + frontend-design + ui-ux-pro-max (hierarquia, respiro),
+   impeccable/archify (acabamento), transitions-dev + beUI
+   (movimento da v5.2 mantido), liquid glass só no flutuante.
+   Gloock volta como display (fonte já embutida, offline).
+   ============================================================ */
+@font-face{font-family:'Gloock';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/gloock-400.woff2) format('woff2')}
+:root{
+  --font-display:'Gloock',Georgia,serif;
+  --paper:#FFF8F1; --cream:#FFE9D6; --sand-2:#FFD6C2;
+  --deep:#4A1D10; --deep-2:#5F2716;
+  --radius-s:14px; --radius-m:22px; --radius-l:32px; --radius-pill:999px;
+  --shadow-soft:0 18px 40px rgba(74,29,16,.14);
+  --shadow-lift:0 26px 54px rgba(74,29,16,.20);
+  --glass:rgba(255,248,241,.72); --glass-line:rgba(122,46,30,.14);
+  --weave:repeating-linear-gradient(45deg,var(--accent) 0 10px,var(--peach) 10px 20px,var(--peach-soft) 20px 30px,var(--sand-2) 30px 40px);
+}
+body{background:var(--paper)}
+.announce{background:var(--deep);color:var(--on-ink);font-family:var(--font-grot);font-size:14px;padding:10px 16px}
+/* cabeçalho: pílula de vidro flutuante (só o que flutua tem vidro) */
+.site-header{top:12px;margin:12px auto 0;width:min(calc(100% - 24px),var(--container));
+  height:68px;border:1px solid var(--glass-line);border-radius:var(--radius-pill);
+  background:var(--glass);backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);
+  box-shadow:var(--shadow-soft);padding:0 12px 0 24px}
+.site-header--hidden{transform:translateY(calc(-100% - 16px))}
+.brand{font-family:var(--font-display);font-size:26px;letter-spacing:0}
+.header-link{font-family:var(--font-grot);font-size:15px;padding:12px 4px}
+.header-icons button,.header-icons a{border-radius:var(--radius-pill)}
+.header-icons button:hover,.header-icons a:hover{background:var(--cream)}
+.mobile-nav{margin:8px 12px 0;border:1px solid var(--glass-line);border-radius:var(--radius-m);
+  background:var(--glass);backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8)}
+.mobile-nav a{font-family:var(--font-grot);font-size:16px;padding:14px 4px}
+/* hero dividido: texto à esquerda, colagem à direita */
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:48px;align-items:center;
+  text-align:left;max-width:var(--container);margin-inline:auto;padding:56px 32px 64px}
+.hero-place{margin:0 0 18px;font-size:15px;color:var(--accent-deep);font-weight:500}
+.hero-title{font-family:var(--font-display);font-size:clamp(44px,6.2vw,84px);line-height:1.04;color:var(--deep)}
+.hero-sub{font-size:19px;color:var(--muted);margin-top:18px}
+.hero-lede{font-size:17px;line-height:1.65;color:var(--ink-soft);max-width:34rem;margin:14px 0 0}
+.hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 0}
+.hero-cta{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 28px;
+  border-radius:var(--radius-pill);background:var(--accent-deep);color:var(--on-ink);font-size:16px;
+  box-shadow:var(--shadow-soft);transition:transform var(--duration-quick) var(--ease-smooth-out),background var(--duration-fast) ease}
+.hero-cta-ghost{background:transparent;color:var(--deep);border:1.5px solid var(--deep);box-shadow:none}
+@media (hover:hover){.hero-cta:hover{background:var(--deep)}.hero-cta-ghost:hover{background:var(--cream)}}
+.hero-cta:active{transform:scale(.97)}
+.summary{font-family:var(--font-grot);font-size:14px;margin-top:22px}
+.hero-collage{position:relative;min-height:480px}
+.hero-img{position:absolute;object-fit:cover;border-radius:var(--radius-l);box-shadow:var(--shadow-lift)}
+.hero-img-a{width:62%;height:78%;right:0;top:0}
+.hero-img-b{width:46%;height:52%;left:0;bottom:6%;border:6px solid var(--paper)}
+.hero-img-c{width:34%;height:36%;left:6%;top:2%;border:6px solid var(--paper)}
+.hero-stamp{position:absolute;right:4%;bottom:2%;background:var(--deep);color:var(--on-ink);
+  padding:12px 20px;border-radius:var(--radius-pill);font-size:15px;box-shadow:var(--shadow-soft)}
+.hero::after{content:'';grid-column:1/-1;height:10px;border-radius:var(--radius-pill);background:var(--weave);opacity:.9}
+/* como funciona: três passos claros (conversão sem fricção) */
+.steps{max-width:var(--container);margin-inline:auto;padding:8px 32px 56px}
+.steps-title{font-family:var(--font-display);font-weight:400;font-size:clamp(30px,4vw,44px);color:var(--deep);margin:0 0 24px}
+.steps-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.steps-list li{display:flex;gap:16px;background:var(--cream);border-radius:var(--radius-m);padding:24px}
+.steps-num{flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent-deep);color:var(--on-ink);
+  display:flex;align-items:center;justify-content:center;font-size:18px}
+.steps-list strong{font-size:18px;color:var(--deep)}
+.steps-list p{margin:6px 0 0;font-size:15px;line-height:1.6;color:var(--ink-soft)}
+/* filtros: barra de vidro fixa sob o cabeçalho */
+.filters{position:sticky;top:92px;z-index:20;border:0;padding:12px 20px;
+  background:var(--glass);backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8)}
+.pill{border:1.5px solid var(--glass-line);border-radius:var(--radius-pill);background:var(--paper);
+  font-family:var(--font-grot);font-size:15px;padding:8px 18px;min-height:48px}
+.t-tabs-pill{border-radius:var(--radius-pill);background:var(--deep)}
+.pill.on{color:var(--on-ink)}
+.search{border:1.5px solid var(--glass-line);border-radius:var(--radius-pill);background:var(--paper);height:48px;padding:0 18px}
+.search input{font-size:15px}
+.result-count{font-family:var(--font-grot);font-size:14px}
+/* vitrine: cards arredondados, foto protagonista, preço em selo */
+.catalog{padding:36px 32px 88px}
+.grid{gap:28px 20px}
+.card{background:var(--bg);border-radius:var(--radius-l);padding:10px 10px 18px;
+  box-shadow:0 4px 18px rgba(74,29,16,.07);transition:opacity var(--duration-medium) var(--ease-smooth-out),transform var(--duration-medium) var(--ease-smooth-out),box-shadow var(--duration-medium) ease}
+@media (hover:hover){.card:hover{transform:translateY(-6px);box-shadow:var(--shadow-lift)}}
+.card-media{border-radius:var(--radius-m);aspect-ratio:4/5}
+.card-cat{display:none}
+.card-cta{left:16px;right:16px;bottom:16px;min-height:48px;border-radius:var(--radius-pill);
+  background:var(--glass);backdrop-filter:blur(16px) saturate(1.6);-webkit-backdrop-filter:blur(16px) saturate(1.6);
+  color:var(--deep);font-family:var(--font-grot);font-size:15px;text-decoration:none;text-shadow:none}
+.badge-new,.badge-out{border-radius:var(--radius-pill);font-family:var(--font-grot);font-size:12px;padding:6px 12px;border:0}
+.card-info{padding:16px 8px 0}
+.card-name{font-family:var(--font-display);font-size:22px;color:var(--deep)}
+.card-price{background:var(--cream);color:var(--deep);border-radius:var(--radius-pill);padding:6px 14px;font-size:17px}
+.card-artisan{font-size:14px}
+.card-stock{font-family:var(--font-grot);font-size:13px;color:var(--accent-deep)}
+.skel-card{border-radius:var(--radius-l)}
+/* PDP: folha arredondada, preço grande, CTA pílula */
+.pdp-panel{border:0;border-radius:var(--radius-l);box-shadow:var(--shadow-lift);overflow-y:auto}
+#close{border:0;border-radius:50%;background:var(--glass);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.pdp-name{font-family:var(--font-display);font-size:40px;color:var(--deep)}
+.pdp-kicker{font-family:var(--font-grot);font-size:14px;color:var(--accent-deep)}
+.pdp-info .price{font-family:var(--font-display);color:var(--deep)}
+#want{height:56px;border-radius:var(--radius-pill);font-family:var(--font-grot);font-size:17px;box-shadow:var(--shadow-soft)}
+#order-form input[type=text],#order-form input[type=tel]{height:52px;border-radius:var(--radius-s);border:1.5px solid var(--glass-line);font-size:16px}
+#order-form .of-qty button{border-radius:50%;border:1.5px solid var(--glass-line)}
+#order-form .of-qty input{border-radius:var(--radius-s);border:1.5px solid var(--glass-line)}
+#order-form .of-next,#order-form .of-send{border-radius:var(--radius-pill);font-family:var(--font-grot);font-size:16px;min-height:52px}
+#order-form .of-back{border-radius:var(--radius-pill);font-family:var(--font-grot);font-size:15px}
+#order-form .of-steps-nav .of-dot{border-radius:50%}
+#avail[data-state="order"]{border-radius:var(--radius-m);border-style:solid;border-color:var(--glass-line);background:var(--cream)}
+.t-success-check{border-radius:50%}
+#order-qr canvas{border-radius:var(--radius-s)}
+#order-qr .of-qr-copy{border-radius:var(--radius-pill);font-family:var(--font-grot)}
+/* rodapé marrom profundo */
+.site-footer{background:var(--deep);color:var(--on-ink);border-top:0}
+.site-footer::before{content:'';display:block;height:10px;background:var(--weave)}
+.footer-inner .footer-logo{font-family:var(--font-display);color:var(--on-ink)}
+.footer-col p,.footer-col a,.footer-col span{color:var(--sand-2)}
+.footer-title{font-family:var(--font-grot);font-size:15px !important;color:var(--peach-soft) !important}
+.footer-bottom{border-top:1px solid rgba(255,214,194,.25)}
+.footer-bottom p{font-family:var(--font-grot);color:var(--peach-soft)}
+@media (max-width:1100px){.hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}}
+@media (max-width:820px){
+  .site-header{height:60px;padding:0 8px 0 16px}
+  .brand{font-size:21px}
+  .hero{grid-template-columns:minmax(0,1fr);padding:36px 20px 44px;gap:32px}
+  .hero-collage{min-height:340px}
+  .steps{padding:4px 20px 44px}
+  .steps-list{grid-template-columns:minmax(0,1fr)}
+  .filters{top:84px;padding:10px 12px}
+  .catalog{padding:28px 16px 72px}
+  .grid{gap:20px 14px}
+  .pdp-panel{border-radius:0}
+  .pdp-media{border-radius:0 0 var(--radius-l) var(--radius-l);overflow:hidden}
+}
+@media (max-width:520px){.grid{grid-template-columns:minmax(0,1fr)}}
+/* v6.0 refinada · figura Hairline de verdade (skill hairline):
+   04 traço é o único destaque, um lugar brilha por vez e a marca
+   de repouso entrega o brilho à escolha do cursor; 05 repouso
+   desenhado, inclinação leve e marca acesa na vela; 09 silhueta
+   arredondada com uma crease apagada por dentro; 10 sem palavra
+   dentro da figura. Movimento no JS: 01 áreas de toque paradas,
+   02 atraso por distância, 03 alcance preso, 07 laço dorme fora
+   da tela, 08 mola para onde o cursor está, 700ms para qual parte. */
+:root{--line-sil:var(--accent-deep);--line-hi:var(--peach);--line-crease:var(--peach-soft)}
+.hero-lineart{position:absolute;left:-6px;bottom:-14px;width:260px;max-width:58%;
+  stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
+  transform:rotate(-1.2deg)}
+.hero-lineart .sil{stroke:var(--line-sil)}
+.hero-lineart .crease{stroke:var(--line-crease);stroke-width:2}
+.hero-lineart .dot{fill:var(--line-sil);stroke:none}
+.hero-lineart .hi-edge{stroke:var(--line-sil);
+  transition:stroke .7s cubic-bezier(.32,.72,0,1)}
+.hero-lineart .is-hi .hi-edge{stroke:var(--line-hi)}
+.hero-lineart .hl-part{transform-box:fill-box;transform-origin:50% 85%;will-change:transform}
+@media (prefers-reduced-motion:reduce){.hero-lineart .hi-edge{transition:none}}
+
+/* v6.0 refinada · princípios Astryx sem React (skill astryx):
+   token para tudo, nada de valor solto; estados consistentes de
+   componente (foco, desabilitado, selecionado) entre vitrine e
+   admin; escala de espaçamento de 4px nomeada. */
+:root{--focus:#C24D33;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;
+  --space-5:20px;--space-6:24px;--space-8:32px;--space-12:48px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.card:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+button:disabled,.hero-cta[aria-disabled="true"]{opacity:.52;cursor:not-allowed}
+.pill.on{font-weight:600}
+.hero-actions{gap:var(--space-3)}
+.steps-list{gap:var(--space-4)}
+.grid{gap:var(--space-6) var(--space-5)}

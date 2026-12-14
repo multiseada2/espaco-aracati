@@ -354,7 +354,14 @@ function buildCats() {
   /* categoria fora da ordem canônica (cadastrada no admin) entra no fim */
   allPieces.forEach(function (p) { if (p.category && cats.indexOf(p.category) === -1) cats.push(p.category); });
   var box = $('cats');
-  box.innerHTML = cats.map(function (c) {
+  /* v5.2 (receita 16): guarda onde o indicador estava antes de redesenhar
+     as pílulas, para ele deslizar da categoria antiga até a nova. */
+  var prevPill = box.querySelector('.t-tabs-pill');
+  var prevPos = prevPill && prevPill.dataset.placed ? {
+    x: parseFloat(prevPill.dataset.x) || 0, y: parseFloat(prevPill.dataset.y) || 0,
+    w: parseFloat(prevPill.dataset.w) || 0, h: parseFloat(prevPill.dataset.h) || 0
+  } : null;
+  box.innerHTML = '<span class="t-tabs-pill" aria-hidden="true"></span>' + cats.map(function (c) {
     return '<button type="button" class="pill' + (c === catFilter ? ' on' : '') + '" data-cat="' + esc(c) + '" aria-pressed="' + (c === catFilter) + '">' + esc(c) + '</button>';
   }).join('');
   var btns = box.querySelectorAll('button');
@@ -364,7 +371,39 @@ function buildCats() {
       applyFilter();
     });
   }
+  placeCatsPill(prevPos);
 }
+/* v5.2 (receita 16): posiciona o fundo deslizante sobre a pílula ativa.
+   Com posição anterior, nasce nela sem transição, força reflow e desliza;
+   sem anterior (primeira pintura) só encaixa, sem animar da origem. */
+function placeCatsPill(prevPos) {
+  var box = $('cats');
+  if (!box) return;
+  var pill = box.querySelector('.t-tabs-pill');
+  var active = box.querySelector('.pill.on');
+  if (!pill || !active) return;
+  function writePos(x, y, w, h) {
+    pill.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    pill.style.width = w + 'px';
+    pill.style.height = h + 'px';
+    pill.dataset.x = x; pill.dataset.y = y; pill.dataset.w = w; pill.dataset.h = h;
+    pill.dataset.placed = '1';
+  }
+  var x = active.offsetLeft, y = active.offsetTop, w = active.offsetWidth, h = active.offsetHeight;
+  if (prevPos && (prevPos.x !== x || prevPos.y !== y || prevPos.w !== w)) {
+    pill.style.transition = 'none';
+    writePos(prevPos.x, prevPos.y, prevPos.w, prevPos.h);
+    void pill.offsetWidth;
+    pill.style.transition = '';
+    writePos(x, y, w, h);
+  } else {
+    pill.style.transition = 'none';
+    writePos(x, y, w, h);
+    void pill.offsetWidth;
+    pill.style.transition = '';
+  }
+}
+window.addEventListener('resize', function () { placeCatsPill(null); });
 function filterPieces() {
   var q = query.trim().toLowerCase();
   return allPieces.filter(function (p) {
@@ -653,8 +692,14 @@ function openPieceBySku(sku, opts) {
     : (gridEl.querySelector('.card[data-sku="' + sku + '"]') || null);
   fillCard(p);
   state = 'pdp';
+  /* v5.2 (receita 06): cancela um fechamento ainda animando, mostra a
+     folha, força reflow e só então liga .is-open para a transição rodar. */
+  if (pdpCloseTimer) { clearTimeout(pdpCloseTimer); pdpCloseTimer = null; }
+  pdpEl.classList.remove('is-closing');
   pdpEl.hidden = false;
   pdpEl.setAttribute('aria-hidden', 'false');
+  void pdpEl.offsetWidth;
+  requestAnimationFrame(function () { if (state === 'pdp') pdpEl.classList.add('is-open'); });
   document.body.classList.add('no-scroll');
   setMenu(false);
   if (window.location.hash !== '#/peca/' + p.sku) { try { history.replaceState(null, '', '#/peca/' + p.sku); } catch (e) {} }
@@ -664,15 +709,28 @@ function openPieceBySku(sku, opts) {
   }
   try { closeEl.focus({ preventScroll: true }); } catch (e) { try { closeEl.focus(); } catch (e2) {} }
 }
+var pdpCloseTimer = null;
 function closeProduct() {
   if (state !== 'pdp') return;
   state = 'grid';
   openPiece = null;
-  pdpEl.hidden = true;
+  /* v5.2 (receita 06): fecha animando (.is-closing, mais rápido que a
+     abertura) e só esconde de verdade depois de --modal-close-dur,
+     lido do CSS para os dois ficarem em sincronia. O foco volta já. */
+  pdpEl.classList.remove('is-open');
+  pdpEl.classList.add('is-closing');
   pdpEl.setAttribute('aria-hidden', 'true');
   document.body.classList.remove('no-scroll');
-  $('avail').className = '';
-  $('avail').dataset.state = '';
+  var closeMs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--modal-close-dur')) || 150;
+  if (pdpCloseTimer) clearTimeout(pdpCloseTimer);
+  pdpCloseTimer = setTimeout(function () {
+    pdpCloseTimer = null;
+    if (state === 'pdp') return; /* reabriu no meio do fechamento */
+    pdpEl.hidden = true;
+    pdpEl.classList.remove('is-closing');
+    $('avail').className = '';
+    $('avail').dataset.state = '';
+  }, closeMs);
   try { history.replaceState(null, '', '#'); } catch (e) {}
   if (lastTriggerEl && document.contains(lastTriggerEl)) {
     try { lastTriggerEl.focus({ preventScroll: true }); } catch (e) {}
@@ -838,6 +896,8 @@ function showOrderForm(show) {
   form.hidden = !show;
   $('want').style.display = show ? 'none' : '';
   if (show) {
+    lastOfStep = 1;
+    form.dataset.dir = 'forward';
     $('of-step-1').checked = true;
     $('of-error').className = 'of-error';
     $('of-error').textContent = '';
@@ -876,6 +936,55 @@ function updateStepsFill() {
 }
 ['of-step-1', 'of-step-2', 'of-step-3'].forEach(function (id) { $(id).addEventListener('change', updateStepsFill); });
 updateStepsFill();
+/* v5.2 (receita 08): marca a direção da troca de etapa no formulário —
+   avançar entra da direita, voltar entra da esquerda (CSS lê data-dir). */
+var lastOfStep = 1;
+['of-step-1', 'of-step-2', 'of-step-3'].forEach(function (id, idx) {
+  $(id).addEventListener('change', function () {
+    var n = idx + 1;
+    $('order-form').dataset.dir = n >= lastOfStep ? 'forward' : 'back';
+    lastOfStep = n;
+  });
+});
+/* v5.2 (receita 12): nome vazio treme o campo e acende a borda de erro,
+   que reverte sozinha depois de --revert-hold; a mensagem fica. Digitar
+   cancela a reversão e limpa o erro na hora. */
+var nameErrorTimer = null;
+function shakeNameField() {
+  var input = $('of-name');
+  var cs = getComputedStyle(document.documentElement);
+  var ms = function (name, fb) { var v = parseFloat(cs.getPropertyValue(name)); return isFinite(v) ? v : fb; };
+  input.classList.add('is-error');
+  input.classList.remove('is-shaking');
+  void input.offsetWidth; /* reflow: o shake repete a cada tentativa */
+  input.classList.add('is-shaking');
+  var shakeMs = ms('--shake-dur-a', 80) * 2 + ms('--shake-dur-b', 60) * 2;
+  setTimeout(function () { input.classList.remove('is-shaking'); }, shakeMs + 20);
+  if (nameErrorTimer) clearTimeout(nameErrorTimer);
+  nameErrorTimer = setTimeout(function () {
+    nameErrorTimer = null;
+    input.classList.remove('is-error');
+  }, shakeMs + ms('--revert-hold', 3000));
+}
+$('of-name').addEventListener('input', function () {
+  if (nameErrorTimer) { clearTimeout(nameErrorTimer); nameErrorTimer = null; }
+  this.classList.remove('is-error');
+});
+/* avançar da etapa do nome com o nome vazio: fica na etapa, treme e avisa
+   (antes só o envio validava, com o campo já escondido na etapa 3). */
+document.querySelectorAll('#order-form .of-next[for="of-step-3"]').forEach(function (label) {
+  label.addEventListener('click', function (ev) {
+    if ($('of-name').value.trim().length >= 2) return;
+    ev.preventDefault();
+    var errEl = $('of-error');
+    errEl.textContent = 'Digite seu nome para fazer o pedido.';
+    errEl.className = 'of-error show';
+    $('of-name').setAttribute('aria-invalid', 'true');
+    $('of-name').setAttribute('aria-describedby', 'of-error');
+    shakeNameField();
+    $('of-name').focus();
+  });
+});
 /* Dados do pedido em formato curto para o QR (lido na loja pelo admin).
    Só vão nome, peça e quantidade — o telefone fica só neste aparelho e
    não entra no código. Preço, artesã e total o admin completa pela peça. */
@@ -947,6 +1056,10 @@ $('order-form').addEventListener('submit', function (ev) {
     fail('Digite seu nome para fazer o pedido.');
     nameInput.setAttribute('aria-invalid', 'true');
     nameInput.setAttribute('aria-describedby', 'of-error');
+    /* v5.2 (receita 12): se o campo está escondido (etapa 3), volta para
+       a etapa do nome antes de tremer, senão ninguém vê o erro. */
+    if (!$('of-step-2').checked) { $('of-step-2').checked = true; updateStepsFill(); }
+    shakeNameField();
     nameInput.focus();
     return;
   }
@@ -991,9 +1104,21 @@ $('order-form').addEventListener('submit', function (ev) {
     showOrderForm(false);
     var num = '#' + String(order.id).slice(-6).toUpperCase();
     var avail = $('avail');
-    avail.innerHTML = '<b>Pedido enviado! Nº ' + esc(num) + '</b><br>' + qty + ' un. de ' + esc(openPiece.name) + ', total ' + esc(fmtBRL(order.total)) + '.<br>Seu pedido já separou as peças no estoque. Retire na loja e pague lá. Centro de Artesanato, Aracati/CE, ' + esc(settings.address || '') + '.';
+    /* v5.2 (receita 10): check desenhado no lugar do ✓ estático. */
+    avail.innerHTML = '<span class="t-success-check" data-state="out" aria-hidden="true"><svg viewBox="0 0 52 52" width="52" height="52"><path d="M14 27 L22 35 L38 17"/></svg></span><b>Pedido enviado! Nº ' + esc(num) + '</b><br>' + qty + ' un. de ' + esc(openPiece.name) + ', total ' + esc(fmtBRL(order.total)) + '.<br>Seu pedido já separou as peças no estoque. Retire na loja e pague lá. Centro de Artesanato, Aracati/CE, ' + esc(settings.address || '') + '.';
     avail.className = 'show';
     avail.dataset.state = 'order';
+    var checkEl = avail.querySelector('.t-success-check');
+    if (checkEl) {
+      var checkPath = checkEl.querySelector('path');
+      if (checkPath && checkPath.getTotalLength) {
+        var len = Math.ceil(checkPath.getTotalLength()) + 1;
+        checkPath.style.strokeDasharray = String(len);
+        checkPath.style.strokeDashoffset = String(len);
+      }
+      void checkEl.offsetWidth; /* reflow: a animação começa do zero */
+      checkEl.setAttribute('data-state', 'in');
+    }
     showOrderQR(order);
     /* a grade e a PDP aberta passam a mostrar o estoque novo */
     if (openPiece) refreshOpenCard(openPiece);
@@ -1021,4 +1146,81 @@ window.__landing = {
   open: openPieceBySku,
   close: closeProduct
 };
+})();
+
+/* v6.0 refinada · figura Hairline do hero (skill hairline, regras
+   escritas aplicadas em vanilla, sem os scripts do pacote):
+   01 o cursor é testado contra faixas paradas da pose de repouso,
+   nunca contra a geometria em movimento; 02 cada parte responde
+   com atraso pela distância até a parte escolhida; 03 inclinação
+   e subida presas num limite; 04 um lugar brilha por vez, a marca
+   de repouso (vela) entrega o brilho à escolha; 07 o laço para
+   quando assenta e dorme fora da tela; 08 onde o cursor está é
+   mola (k 100, c 18, m 1), qual parte brilha é troca de 700ms no
+   CSS. Sem movimento reduzido, fica a pose de repouso desenhada. */
+(function () {
+  var hero = document.querySelector('.hero');
+  var fig = document.querySelector('.hero-lineart');
+  if (!hero || !fig || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var parts = Array.prototype.slice.call(fig.querySelectorAll('.hl-part'));
+  var REST = 0; /* vela carrega a marca de repouso */
+  var chosen = REST, visible = true, raf = 0, last = 0;
+  var springs = parts.map(function () {
+    return { lean: 0, leanV: 0, lift: 0, liftV: 0, tLean: 0, tLift: 0, at: 0 };
+  });
+  function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
+  function wake() { if (!raf && visible) { last = performance.now(); raf = requestAnimationFrame(tick); } }
+  function tick(now) {
+    raf = 0;
+    var dt = Math.min((now - last) / 1000, 0.05); last = now;
+    var moving = false;
+    springs.forEach(function (s, i) {
+      var tLean = now >= s.at ? s.tLean : 0;
+      var tLift = now >= s.at ? s.tLift : 0;
+      [['lean', 'leanV', tLean], ['lift', 'liftV', tLift]].forEach(function (k) {
+        var a = 100 * (k[2] - s[k[0]]) - 18 * s[k[1]];
+        s[k[1]] += a * dt; s[k[0]] += s[k[1]] * dt;
+        if (Math.abs(k[2] - s[k[0]]) > 0.01 || Math.abs(s[k[1]]) > 0.01) moving = true;
+        else { s[k[0]] = k[2]; s[k[1]] = 0; }
+      });
+      parts[i].style.transform =
+        'translateY(' + (-s.lift).toFixed(2) + 'px) rotate(' + s.lean.toFixed(2) + 'deg)';
+    });
+    if (moving) raf = requestAnimationFrame(tick);
+  }
+  function choose(i, nx, ny) {
+    if (i !== chosen) {
+      parts[chosen].classList.remove('is-hi');
+      parts[i].classList.add('is-hi');
+      chosen = i;
+    }
+    var now = performance.now();
+    springs.forEach(function (s, j) {
+      var d = Math.abs(j - i);
+      s.at = now + d * 45; /* regra 02: espalha a partir do toque */
+      s.tLean = clamp(nx * 2.2, -2.2, 2.2) * (1 - d * 0.25);
+      s.tLift = clamp((0.5 - ny) * 10, 0, 6) * (j === i ? 1 : 0.35);
+    });
+    wake();
+  }
+  hero.addEventListener('pointermove', function (ev) {
+    var r = hero.getBoundingClientRect(); /* pose de repouso: regra 01 */
+    var nx = clamp(((ev.clientX - r.left) / r.width - 0.5) * 2, -1, 1);
+    var ny = clamp((ev.clientY - r.top) / r.height, 0, 1);
+    var band = ny < 0.45 ? 0 : ny < 0.75 ? 1 : 2; /* vela, casco, ondas */
+    choose(band, nx, ny);
+  });
+  hero.addEventListener('pointerleave', function () {
+    parts[chosen].classList.remove('is-hi');
+    parts[REST].classList.add('is-hi');
+    chosen = REST;
+    springs.forEach(function (s) { s.tLean = 0; s.tLift = 0; s.at = 0; });
+    wake();
+  });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) {
+      visible = es[0].isIntersecting;
+      if (visible) wake();
+    }).observe(fig);
+  }
 })();

@@ -114,6 +114,19 @@
   /* Hallmark 64: o mono é a face outlier do tema (a voz utilitária). */
   --font-outlier: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --ease-studio: cubic-bezier(.22, 1, .36, 1);
+  /* v5.2 · tokens de movimento (transitions-dev, _root.css): escala
+     compartilhada; só os usados nesta folha. --ease-studio é o mesmo
+     cubic-bezier do --ease-smooth-out e fica como apelido histórico. */
+  --duration-micro: 80ms; --duration-quick: 150ms; --duration-fast: 250ms;
+  --duration-medium: 350ms; --duration-slow: 400ms; --duration-very-slow: 500ms;
+  --ease-smooth-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-bounce: cubic-bezier(.34, 1.36, .64, 1);
+  --distance-base: 8px; --scale-medium: .97; --blur-small: 2px;
+  /* receita 03 selo */ --badge-pop-dur: var(--duration-very-slow); --badge-pop-ease: var(--ease-bounce);
+  /* receita 22 toast: entra em 350ms, sai em 250ms (mais rápido) */
+  --toast-open: var(--duration-medium); --toast-close: var(--duration-fast);
+  --toast-distance: 16px; --toast-blur: var(--blur-small); --toast-scale: var(--scale-medium);
+  --toast-ease: var(--ease-smooth-out);
 }
 [data-theme="dark"] {
   /* Tema escuro Peach Sorbet: marrom escuro #7A2E1E como papel, pêssego
@@ -294,7 +307,7 @@ tbody tr:last-child td { border-bottom: 0; }
   from { opacity: .94; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.view-enter { animation: viewIn .22s var(--ease-studio); }
+.view-enter { animation: viewIn var(--duration-fast) var(--ease-smooth-out); }
 /* entrada em sequência (jorgedaweb-ux-motion): os KPIs do Painel entram
    um depois do outro, não todos de uma vez — 200 ms, atrasos de até
    90 ms, só opacidade e 6 px, para não piscar a cada redesenho. */
@@ -348,7 +361,7 @@ tbody tr:last-child td { border-bottom: 0; }
   .photo-frame:hover img.piece-photo { transform: scale(1.04); }
 }
 .modal-backdrop { animation: fadeIn .18s ease both; }
-.modal { animation: popIn .22s var(--ease-studio) both; }
+.modal { animation: popIn var(--duration-fast) var(--ease-smooth-out) both; }
 .toast { animation: toastIn .22s var(--ease-studio) both; }
 .toast.leaving { animation: toastOut .18s ease both; }
 /* v4.6: a barra cresce com scaleX, não com width — animar largura refaz o
@@ -1248,3 +1261,173 @@ details.advanced[open] > *:not(summary) { animation: fadeUp .3s var(--ease-studi
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- v5.2 · micro-interações (transitions-dev + princípios beUI) ----------
+   Receitas: 03 selo de notificação, 22 toast. beUI (sem React): spring
+   com leve overshoot no selo, press scale .97–.98 já existente, só
+   transform/opacity (blur curto no toast), reduced-motion desliga no
+   bloco acima. */
+/* 03 · selo de pedidos pendentes: pop de entrada com ease-bounce quando a
+   contagem sobe (o JS já só adiciona .bump nesse caso). Substitui o
+   badgePop antigo (escala 1.28 seca) por entrada com overshoot contido. */
+.nav-badge{transform-origin:center;will-change:transform,opacity}
+@keyframes t-badge-pop{
+  0%{transform:scale(.4) translate(-2px,4px);opacity:0;filter:blur(var(--blur-small))}
+  55%{transform:scale(1.18);opacity:1;filter:blur(0)}
+  100%{transform:scale(1);opacity:1;filter:blur(0)}
+}
+.nav-badge.bump{animation:t-badge-pop var(--badge-pop-dur) var(--badge-pop-ease) both}
+/* 22 · toast: sobe com fade + blur + escala .97 em --toast-open e sai em
+   --toast-close (mais rápido). O JS adiciona .is-open no frame seguinte
+   e tira no fim; a remoção espera --toast-close lido do CSS. */
+.toast{animation:none;opacity:0;transform:translateY(var(--toast-distance)) scale(var(--toast-scale));
+  filter:blur(var(--toast-blur));will-change:transform,opacity,filter;
+  transition:opacity var(--toast-close) var(--toast-ease),transform var(--toast-close) var(--toast-ease),filter var(--toast-close) var(--toast-ease)}
+.toast.is-open{opacity:1;transform:translateY(0) scale(1);filter:blur(0);
+  transition:opacity var(--toast-open) var(--toast-ease),transform var(--toast-open) var(--toast-ease),filter var(--toast-open) var(--toast-ease)}
+.toast.leaving{animation:none;opacity:0;transform:translateY(6px) scale(var(--toast-scale));filter:blur(var(--toast-blur))}
+/* selo sobre o item ativo (fundo escuro): areia com texto escuro, senão o
+   fundo do selo some no fundo do item e o pop não se vê. */
+.nav-link.active .nav-badge{background:var(--sand);color:var(--ink)}
+
+/* ============================================================
+   v6.0 · Trama viva no admin (redesign profundo)
+   Mesma direção da vitrine: Gloock no display, formas
+   arredondadas, faixa tecida, sidebar marrom profundo,
+   vidro só no flutuante (menu de baixo e topbar), KPIs como
+   cartões suaves, tabelas em contêiner arredondado.
+   Skills: hallmark, jorgedaweb (cores/motion/conversão),
+   design-taste, ui-ux-pro-max, impeccable, transitions-dev,
+   beUI, liquid glass. Funções e classes intactas.
+   ============================================================ */
+@font-face{font-family:'Gloock';font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/gloock-400.woff2) format('woff2')}
+:root{
+  --font-display:'Gloock',Georgia,serif;
+  --paper:#FFF8F1; --cream:#FFE9D6; --deep:#4A1D10; --deep-2:#5F2716;
+  --radius-s:14px; --radius-m:22px; --radius-l:32px; --radius-pill:999px;
+  --shadow-soft:0 18px 40px rgba(74,29,16,.14);
+  --shadow-card:0 4px 18px rgba(74,29,16,.07);
+  --glass:rgba(255,248,241,.78); --glass-line:rgba(122,46,30,.14);
+  --weave:repeating-linear-gradient(45deg,var(--accent) 0 10px,var(--peach) 10px 20px,var(--peach-soft) 20px 30px,var(--sand) 30px 40px);
+  --radius:var(--radius-m); --radius-lg:var(--radius-l);
+}
+[data-theme="dark"]{--paper:#3A180D;--cream:#5F2716;--deep:#2E1208;--deep-2:#3A180D;
+  --glass:rgba(58,24,13,.78);--glass-line:rgba(255,214,194,.2)}
+body{background:var(--paper)}
+h1,h2,.sidebar-brand,.hero h1{font-family:var(--font-display);letter-spacing:0}
+.woven-strip{height:8px;border-radius:var(--radius-pill);background:var(--weave);border:0}
+/* login: cartão arredondado sobre fundo quente com trama */
+.login-view{background:var(--cream)}
+.login-card{border:0;border-radius:var(--radius-l);box-shadow:var(--shadow-soft);background:var(--bg);padding:2rem}
+.login-card h1{font-size:2.2rem;color:var(--deep)}
+[data-theme="dark"] .login-card h1{color:var(--heading)}
+/* sidebar marrom profundo */
+.sidebar{background:var(--deep);color:var(--on-inverse);border-right:0}
+.sidebar .logo-block{text-align:left;padding:1.4rem 1.4rem .6rem}
+.sidebar .logo-mono{border:0;background:var(--accent-deep);color:var(--on-inverse);border-radius:var(--radius-s);
+  width:52px;height:52px;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:1.2rem}
+.sidebar-brand{color:var(--on-inverse);font-size:1.7rem;margin-top:.8rem}
+.sidebar .tagline{color:var(--peach-soft)}
+.sidebar .woven-strip{margin:.8rem 1.4rem}
+#main-nav{padding:.4rem .8rem}
+.nav-group{color:var(--peach-soft);font-family:var(--font-grotesque);padding:.9rem .8rem .35rem}
+.nav-link{border-radius:var(--radius-pill);color:var(--sand);font-family:var(--font-grotesque);font-size:.98rem;
+  min-height:48px;padding:.6rem 1rem;margin:.15rem 0}
+.nav-link:hover{background:rgba(255,214,194,.14);color:var(--on-inverse)}
+.nav-link.active{background:var(--on-inverse);color:var(--deep)}
+.nav-badge{border-radius:var(--radius-pill);background:var(--accent);color:var(--on-inverse);font-family:var(--font-grotesque)}
+.nav-link.active .nav-badge{background:var(--accent-deep)}
+.sidebar-footer{border-top:1px solid rgba(255,214,194,.2);color:var(--peach-soft)}
+.sidebar .btn-ghost{color:var(--sand)}
+.sidebar .btn-ghost:hover{background:rgba(255,214,194,.14);border-color:transparent;color:var(--on-inverse)}
+/* topbar de vidro */
+.topbar{background:var(--glass);backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);
+  border-bottom:1px solid var(--glass-line)}
+.topbar-title{font-family:var(--font-display);font-size:1.25rem;color:var(--deep)}
+[data-theme="dark"] .topbar-title{color:var(--heading)}
+.top-strip{display:none}
+.date-chip,.user-chip,.topbar-offline{border-radius:var(--radius-pill);border:1px solid var(--glass-line);
+  background:var(--cream);font-family:var(--font-grotesque)}
+.view{padding:1.6rem 1.8rem 2.2rem;max-width:1240px}
+/* hero do painel: painel marrom com selo pêssego */
+.hero{background:var(--deep);color:var(--on-inverse);border:0;border-radius:var(--radius-l);
+  padding:2rem 2.2rem;box-shadow:var(--shadow-soft);margin-bottom:1.2rem}
+.hero h1{color:var(--on-inverse);font-size:2.6rem}
+.page-kicker{font-family:var(--font-grotesque);font-size:.95rem;color:var(--peach-soft)}
+.hero .page-kicker{color:var(--peach-soft)}
+.hero-sub{color:var(--sand)}
+.hero-stamp{background:rgba(255,214,194,.12);border:1px solid rgba(255,214,194,.3);border-radius:var(--radius-m);color:var(--on-inverse)}
+.hero-stamp-label{font-family:var(--font-grotesque);color:var(--peach-soft)}
+.hero-stamp-num{font-family:var(--font-display);color:var(--on-inverse);font-size:2rem}
+.hero-stamp-sub{color:var(--sand)}
+/* KPIs e cartões suaves */
+.kpi-grid{gap:1rem}
+.kpi{background:var(--bg);border:1px solid var(--glass-line);border-radius:var(--radius-m);
+  padding:1.15rem 1.25rem;box-shadow:var(--shadow-card);border-top:6px solid var(--peach)}
+.kpi:nth-child(2){border-top-color:var(--accent)}
+.kpi:nth-child(3){border-top-color:var(--peach-soft)}
+.kpi:nth-child(4){border-top-color:var(--accent-deep)}
+.kpi .kpi-label{font-family:var(--font-grotesque);font-size:.9rem}
+.kpi .kpi-value{font-family:var(--font-display);font-size:2rem;color:var(--deep)}
+[data-theme="dark"] .kpi .kpi-value{color:var(--heading)}
+.kpi .kpi-sub{font-family:var(--font-grotesque)}
+.card{background:var(--bg);border:1px solid var(--glass-line);border-radius:var(--radius-m);
+  box-shadow:var(--shadow-card);padding:1.4rem 1.5rem}
+@media (hover:hover){.card:hover,.kpi:hover,.sector:hover{border-color:var(--peach-soft)}}
+/* botões pílula, entradas arredondadas */
+.btn{border-radius:var(--radius-pill);font-family:var(--font-grotesque);font-size:.95rem;
+  border:1.5px solid var(--glass-line);background:var(--bg);padding:.6rem 1.3rem;min-height:48px}
+.btn:hover:not(:disabled){background:var(--cream);border-color:var(--peach-soft)}
+.btn-primary{background:var(--btn-primary-bg);border-color:var(--btn-primary-bg);box-shadow:var(--shadow-card)}
+.btn-ghost{background:transparent;border-color:transparent}
+.tab{border-radius:var(--radius-pill);font-family:var(--font-grotesque);font-size:.95rem;border:1.5px solid var(--glass-line);min-height:48px}
+.tab.active{background:var(--deep);color:var(--on-inverse);border-color:var(--deep)}
+[data-theme="dark"] .tab.active{background:var(--on-inverse);color:var(--deep)}
+.badge{border-radius:var(--radius-pill);border:1px solid var(--glass-line);background:var(--cream);
+  font-family:var(--font-grotesque);font-size:.82rem;padding:.3rem .8rem}
+.badge-green{background:#E4EFE0}
+.badge-orange{background:var(--cream)}
+.badge-red{background:#F6DDD2}
+[data-theme="dark"] .badge{background:var(--cream)}
+input,select,textarea{border-radius:var(--radius-s) !important}
+.pay-card{border-radius:var(--radius-m);font-family:var(--font-grotesque);border:1.5px solid var(--glass-line)}
+.pay-card.selected{background:var(--cream);border-color:var(--accent)}
+.empty-state{border-radius:var(--radius-m);background:var(--cream);border:1.5px dashed var(--peach-soft)}
+.help-box{border-radius:var(--radius-m)}
+/* tabelas em contêiner arredondado */
+.table-wrap{border:1px solid var(--glass-line);border-radius:var(--radius-m);background:var(--bg);
+  box-shadow:var(--shadow-card);overflow:auto}
+table th{font-family:var(--font-grotesque);background:var(--cream);color:var(--deep)}
+[data-theme="dark"] table th{color:var(--heading)}
+table td,table th{padding:.8rem 1rem}
+tbody tr{transition:background var(--duration-quick) ease}
+@media (hover:hover){tbody tr:hover{background:var(--cream)}}
+/* modal e toast arredondados */
+.modal{border-radius:var(--radius-l);border:0;box-shadow:var(--shadow-soft)}
+.toast{border-radius:var(--radius-pill);box-shadow:var(--shadow-soft)}
+.consent-banner,.update-banner{border-radius:var(--radius-m);box-shadow:var(--shadow-soft)}
+/* menu de baixo: pílula de vidro flutuante */
+.bottom-nav{background:var(--glass);backdrop-filter:blur(20px) saturate(1.8);-webkit-backdrop-filter:blur(20px) saturate(1.8);
+  border:1px solid var(--glass-line);border-radius:var(--radius-pill);box-shadow:var(--shadow-soft)}
+.bottom-link{border-radius:var(--radius-pill);font-family:var(--font-grotesque)}
+.bottom-link.active{background:var(--deep);color:var(--on-inverse)}
+[data-theme="dark"] .bottom-link.active{background:var(--on-inverse);color:var(--deep)}
+.done-check{border-radius:50%}
+.sector{border-radius:var(--radius-m)}
+@media (max-width:820px){
+  .view{padding:1.1rem 1rem 6.5rem}
+  .hero{padding:1.5rem 1.3rem;border-radius:var(--radius-m)}
+  .hero h1{font-size:2rem}
+}
+.btn-danger{background:var(--bg);border-color:var(--accent);color:var(--accent-deep)}
+.btn-danger:hover:not(:disabled){background:var(--accent-deep);border-color:var(--accent-deep);color:var(--on-inverse)}
+.table-wrap table{min-width:860px}
+
+/* v6.0 refinada · princípios Astryx sem React (skill astryx):
+   mesmos tokens de estado da vitrine; anel de foco claro sobre a
+   sidebar escura; selecionado não depende só de cor. */
+:root{--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;
+  --space-5:20px;--space-6:24px;--space-8:32px;--space-12:48px}
+.sidebar :focus-visible{outline:3px solid var(--peach-soft);outline-offset:2px}
+.nav-link.active{font-weight:600}
+.btn:disabled{opacity:.52;cursor:not-allowed}
